@@ -118,6 +118,18 @@ class LanguageServerTests(unittest.TestCase):
         self.assertIn('println(literal)',hover['contents']['value'])
         self.assertFalse(c.marker.exists())
 
+    def test_hosted_net_literal_completion_and_hover(self):
+        c=self.client;c.init(self.root)
+        path=self.root/'net-demo.mor'
+        source='import socket "std:net";\nexport fn moraine_main(argc: i32) -> i32 { return socket.write_text(1, "OK", 0u64); }'
+        c.open(path,source)
+        self.assertEqual(c.diag(path,1),[])
+        completions=c.ask('completion',path,p(source,'write_text',4))['result']
+        self.assertIn('write_text',[entry['label'] for entry in completions])
+        hover=c.ask('hover',path,p(source,'write_text',4))['result']
+        self.assertIn('deadline: u64',hover['contents']['value'])
+        self.assertFalse(c.marker.exists())
+
     def test_protocol_and_position_encoding(self):
         c=self.client;caps=c.init(self.root)
         self.assertEqual(caps['capabilities']['positionEncoding'],'utf-16')

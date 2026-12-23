@@ -1,0 +1,88 @@
+import io "std:io";
+import text "std:text";
+fn scan(file: i32, line: borrow mut [u8], pattern: borrow [u8], pattern_size: u32) -> i32 {
+    var number: u64 = 0u64;
+    var matches: u64 = 0u64;
+    var count: u32 = io.read_line(file, borrow mut line);
+    while count != io.line_end() {
+        if count == io.input_error() {
+            let status: i32 = io.eprintln("morlog: 读取失败");
+            return 4;
+        }
+        if count == io.too_long() {
+            let status: i32 = io.eprintln("morlog: 单行超过 4096 字节，输出不完整");
+            return 4;
+        }
+        number = number + 1u64;
+        if text.contains(borrow line, count, borrow pattern, pattern_size) {
+            if io.print("line ") != 0 {
+                return 5;
+            }
+            if io.write_u64(1, number) != 0 {
+                return 5;
+            }
+            if io.println("") != 0 {
+                return 5;
+            }
+            matches = matches + 1u64;
+        }
+        count = io.read_line(file, borrow mut line);
+    }
+    if io.print("matches=") != 0 {
+        return 5;
+    }
+    if io.write_u64(1, matches) != 0 {
+        return 5;
+    }
+    if io.println("") != 0 {
+        return 5;
+    }
+    return 0;
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc == 2 {
+        if io.arg_is(1, "--help") {
+            if io.println("用法：morlog 日志文件 搜索词") != 0 {
+                return 5;
+            }
+            return 0;
+        }
+    }
+    if argc != 3 {
+        let status: i32 = io.eprintln("用法：morlog 日志文件 搜索词");
+        return 2;
+    }
+    using line = alloc_u8(4096u32);
+    using pattern = alloc_u8(256u32);
+    if !buffer_ok(line) {
+        return 6;
+    }
+    if !buffer_ok(pattern) {
+        return 6;
+    }
+    let size: u32 = io.read_arg(argc, 2, borrow mut pattern);
+    if size == 0u32 {
+        let status: i32 = io.eprintln("morlog: 搜索词不能为空");
+        return 2;
+    }
+    if size > len(pattern) {
+        let status: i32 = io.eprintln("morlog: 搜索词最多 256 字节");
+        return 2;
+    }
+    let file: i32 = io.open_file_arg(1);
+    if file < 0 {
+        let status: i32 = io.eprintln("morlog: 无法打开日志文件");
+        return 3;
+    }
+    let result: i32 = scan(file, borrow mut line, borrow pattern, size);
+    let closed: i32 = io.close(file);
+    if result != 0 {
+        return result;
+    }
+    if closed != 0 {
+        let status: i32 = io.eprintln("morlog: 无法关闭日志文件");
+        return 4;
+    }
+    return 0;
+}

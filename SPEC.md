@@ -1,4 +1,4 @@
-# Moraine v0.21 语言规范
+# Moraine v0.24 语言规范
 
 Moraine 是暂名。目标是少魔法的原生系统语言：默认不可变、严格静态类型、资源边界显式、无强制 GC，可与 C 互操作，也能发出不依赖标准库的代码。下面区分已经实现的语义和下一阶段设计，后者目前不是保证。
 
@@ -176,3 +176,25 @@ export fn accumulate(limit: u32) -> u32 {
 `std:io` 提供安全的字面量输出：`io.print("文本")`、`io.println("文本")`、`io.eprintln("文本")`、`io.write_text(stream, "文本")`。UTF-8 字面量支持转义，不支持嵌入 NUL；不会暴露指针，不是可变字符串或格式化系统。输出返回 0 或 -1；缓冲写成功不代表设备已接受，必要时调用 `io.flush(1)` / `io.flush(2)`。命令行参数从 1 开始，`argc` 包含可执行文件，`io.arg_is(1, "--help")` 只比较完整参数，`io.has_arg(argc, 1)` 检查位置。
 
 `io.open_file_arg(i)` 打开参数对应的普通文件读取、`io.create_file_arg(i)` 创建新文件供写入（0600 上限，绝不覆盖任何已存在路径，包括符号链接）；失败都返回 -1。文件句柄区分读写，失效句柄不可再使用；最多同时打开四个。读取返回 0–255 字节、EOF 或错误，用 `io.is_eof` / `io.is_error` 区分；`io.write_file_byte` 和 `io.close` 返回 0 或 -1。写入错误可能残留部分输出；调用者应处理并检查 close。不是原子保存，也不是路径沙箱。core/kernel/user 不提供宿主 API。
+
+## 0.22：行和字节文本
+
+- `std:text` 接收受借用规则限制的 `borrow [u8]`，不复制、不分配、不返回视图或裸指针。下标和长度以字节计，半开区间 `[start, end)`。匹配大小写敏感、逐字节；UTF-8 字符可以按原样匹配，但不进行 Unicode 正规化、忽略大小写或字素分割。
+- `ascii_space`、`skip_space`、`trim_end` 只认 ASCII 空格和 09–0D。非法范围分别从 `skip_space` 返回 end、从 `trim_end` 返回 start；`find_byte` 未找到或范围非法返回 end。 `equals_at` 和 `contains` 对超出任一视图的请求返回 false；有效范围内空搜索词是匹配。
+- `parse_i32(bytes, start, end)` 解析 ASCII 十进制整数，允许两边 ASCII 空白及一个正负号，不接受小数、指数或内嵌空白。返回 `outcome`：成功 `ok(i32)`，格式或范围错误 `err(1)`，数值越界 `err(2)`。 `narrow_u8(u32)` 大于 255 时陷阱，与别的受检窄化操作一致。
+- 宿主 `std:io`：`read_line(file, borrow mut buffer)` 和 `read_arg(argc, index, borrow mut buffer)` 返回有效字节长度或独立状态（`line_end()`、`input_error()`、`too_long()`）。`read_line` 丢弃 LF、保留 CR，支持空行和没有换行的末行；缓冲容不下时继续读到该行末尾，并返回超长，不可把截断前缀当完整行。 `read_arg` 里空字符串和值不存在不同；错误缓冲内容不可用。范围由提供的缓冲区决定。 `write_i32` 和 `write_u64` 以十进制写流并返回 0/-1。
+- `std:text` 可被 core/kernel/user 导入，不引入宿主 ABI。当前在这些目标上没有 hosted owned buffer 构造，不能把它当成完整裸机通用字符串库。日志与配置工具是 hosted 应用。
+
+## 0.23：只读目录 API
+
+- 仅宿主可导入 `std:fs`。 `open_arg(index)` 用命令行指定根目录，`next(handle)` 返回 1（有条目）、0（结束）或负错误；跳过 `.`、`..`，不按字母排序。每个条目属于当前句柄的一次观察，下一次 `next` 会使旧条目信息失效。
+- `kind(handle)` 区分普通文件、目录、符号链接、其他（1/2/3/4），`is_file` 等可判断。 `file_size(handle)` 返回最近观察的普通文件字节数；非普通文件、无条目或无效句柄返回 `unknown_size()`。 `read_name(handle, borrow mut buffer)` 复制 basename 原始字节而非 C 指针，返回长度或 `invalid_name()` / `name_too_long()`，不添加 NUL，不要求 UTF-8。
+- `open_child(handle)` 仅尝试打开当前的真实目录条目，`close(handle)` 关闭一个目录。24 个同时打开的槽；重新打开后旧句柄不再有效。错误：-1 I/O，-2 无效参数/句柄，-3 容量，-4 已观察条目变更，-5 权限，-6 不存在/不可作为根目录。临时文件名、路径和资源是否可用仍依赖文件系统。
+- 根目录的每个分量和递归子目录均使用 `openat` + `O_NOFOLLOW`（根锚点从当前目录或 `/` 打开）；根路径拒绝 `..`。元数据用 `fstatat` 不跟随链接；子目录描述符与先前的设备、inode 和类型比对。不会调用写盘、删除或文件内容读取。该机制不是文件系统快照或进程沙箱：已经打开后被移动的目录依然代表原描述符，挂载点也是可见目录，其他进程可并行更改树。
+
+## 0.24：仅本机 IPv4 的宿主 TCP
+
+- `std:net` 仅可在 hosted 程序导入，无法指定主机名、外部 IP、公网或任意接口；`listen(port)` 和 `connect(port, before)` 的地址固定为 `127.0.0.1`，监听可用端口 0 让系统挑选，由 `local_port(listener)` 返回实际端口。
+- 监听和连接均用不透明的整数令牌表示，有限 8 槽，句柄代际防止误用旧令牌。 `accept(listener, before)` 单独返回连接，分别 `close`；传错种类或关闭后复用是错误，程序按请求清理其未关闭槽。这不是编译期线性资源类型，应用负责调用关闭。
+- `deadline(milliseconds)` 返回基于单调时钟的同一绝对期限，允许 1–30000 毫秒，不合法返回 0。网络调用必须收到有效期限；可跨多次调用复用，避免慢速数据持续刷新超时。状态 -1 I/O、-2 参数或句柄无效、-3 容量限制、-4 已超时。`read_byte` 返回 0–255 字节、256 EOF、257 I/O、258 超时或 259 参数无效；内部每个连接有 1024 字节读缓冲。
+- `write_byte` 支持 0–255，`write_text` 支持最多 4096 个 UTF-8 字节的静态字面量，不含 NUL；应用不接触原始指针。写入处理短写和 SIGPIPE，0 表示整个请求已交给系统；错误返回时可能已有前缀发出，不重试整个消息。当前未提供 DNS、IPv6、TLS、任意地址或安全的高吞吐批量二进制写入接口。

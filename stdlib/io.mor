@@ -8,6 +8,7 @@ extern "C" fn moraine_os_open_arg(arg: i32) -> i32;
 extern "C" fn moraine_os_read(handle: i32) -> u64;
 extern "C" fn moraine_os_close(handle: i32) -> i32;
 extern "C" fn moraine_os_write(stream: i32, byte: u64) -> i32;
+extern "C" fn moraine_os_write_i32(stream: i32, value: i32) -> i32;
 extern "C" fn moraine_os_flush(stream: i32) -> i32;
 pub fn arg_byte(arg: i32, offset: u64) -> u64 {
     unsafe {
@@ -79,4 +80,70 @@ pub fn is_eof(value: u64) -> bool {
 
 pub fn is_error(value: u64) -> bool {
     return value == 257u64;
+}
+
+pub fn line_end() -> u32 {
+    return 4294967295u32;
+}
+
+pub fn input_error() -> u32 {
+    return 4294967294u32;
+}
+
+pub fn too_long() -> u32 {
+    return 4294967293u32;
+}
+// Excludes LF, keeps CR. An oversized line is consumed to its boundary.
+pub fn read_line(file: i32, buffer: borrow mut [u8]) -> u32 {
+    var count: u32 = 0u32;
+    var overflow: bool = false;
+    var byte: u64 = read_byte(file);
+    while byte <= 255u64 {
+        if byte == 10u64 {
+            if overflow {
+                return too_long();
+            }
+            return count;
+        }
+        if count < len(buffer) {
+            buffer[count] = narrow_u8(narrow_u32(byte));
+            count = count + 1u32;
+        } else {
+            overflow = true;
+        }
+        byte = read_byte(file);
+    }
+    if is_error(byte) {
+        return input_error();
+    }
+    if overflow {
+        return too_long();
+    }
+    if count == 0u32 {
+        return line_end();
+    }
+    return count;
+}
+// Missing and oversized arguments are different from an empty argument.
+pub fn read_arg(argc: i32, index: i32, buffer: borrow mut [u8]) -> u32 {
+    if !has_arg(argc, index) {
+        return input_error();
+    }
+    var count: u32 = 0u32;
+    var byte: u64 = arg_byte(index, 0u64);
+    while byte <= 255u64 {
+        if count == len(buffer) {
+            return too_long();
+        }
+        buffer[count] = narrow_u8(narrow_u32(byte));
+        count = count + 1u32;
+        byte = arg_byte(index, widen_u64(count));
+    }
+    return count;
+}
+
+pub fn write_i32(stream: i32, value: i32) -> i32 {
+    unsafe {
+        return moraine_os_write_i32(stream, value);
+    }
 }

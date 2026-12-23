@@ -1,0 +1,179 @@
+import fs "std:fs";
+import io "std:io";
+import text "std:text";
+import format "format.mor";
+fn walk(dir: i32, path: borrow mut [u8], prefix: u32, name: borrow mut [u8], term: borrow [u8], term_size: u32, depth: i32, max_depth: i32, stop_at_limit: bool) -> i32 {
+    var found: i32 = 0;
+    var state: i32 = fs.next(dir);
+    while state > 0 {
+        let kind: i32 = fs.kind(dir);
+        if kind < 0 {
+            return kind;
+        }
+        if fs.is_file(kind) {
+            let size: u32 = fs.read_name(dir, borrow mut name);
+            if size > len(name) {
+                return -3;
+            }
+            if text.contains(borrow name, size, borrow term, term_size) {
+                if size > len(path) - prefix {
+                    return -3;
+                }
+                var i: u32 = 0u32;
+                while i < size {
+                    path[prefix + i] = name[i];
+                    i = i + 1u32;
+                }
+                if format.relative_path(borrow path, prefix + size) != 0 {
+                    return -7;
+                }
+                found = 1;
+            }
+        }
+        if fs.is_directory(kind) {
+            if depth == max_depth {
+                if !stop_at_limit {
+                    return -3;
+                }
+            } else {
+                let size: u32 = fs.read_name(dir, borrow mut name);
+                if size > len(name) {
+                    return -3;
+                }
+                if size >= len(path) - prefix {
+                    return -3;
+                }
+                var i: u32 = 0u32;
+                while i < size {
+                    path[prefix + i] = name[i];
+                    i = i + 1u32;
+                }
+                path[prefix + size] = 47u8;
+                let child: i32 = fs.open_child(dir);
+                if child < 0 {
+                    return child;
+                }
+                let result: i32 = walk(child, borrow mut path, prefix + size + 1u32, borrow mut name, borrow term, term_size, depth + 1, max_depth, stop_at_limit);
+                let closed: i32 = fs.close(child);
+                if result < 0 {
+                    return result;
+                }
+                if closed < 0 {
+                    return closed;
+                }
+                if result > 0 {
+                    found = 1;
+                }
+            }
+        }
+        state = fs.next(dir);
+    }
+    if state < 0 {
+        return state;
+    }
+    return found;
+}
+
+fn usage() -> i32 {
+    let printed: i32 = io.eprintln("用法：morfind 根目录 搜索词 [深度0-16]");
+    return 2;
+}
+
+fn error(code: i32) -> i32 {
+    if code == -7 {
+        let printed: i32 = io.eprintln("morfind: 输出失败");
+        return 5;
+    }
+    if code == -3 {
+        let printed: i32 = io.eprintln("morfind: 达到目录深度、路径或资源上限，结果不完整");
+        return 4;
+    }
+    if code == -5 {
+        let printed: i32 = io.eprintln("morfind: 目录不可访问，结果不完整");
+        return 4;
+    }
+    if code == -4 {
+        let printed: i32 = io.eprintln("morfind: 遍历时目录发生变化，结果不完整");
+        return 4;
+    }
+    let printed: i32 = io.eprintln("morfind: 遍历失败，结果不完整");
+    return 4;
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc == 2 {
+        if io.arg_is(1, "--help") {
+            if io.println("用法：morfind 根目录 搜索词 [深度0-16]") != 0 {
+                return 5;
+            }
+            return 0;
+        }
+    }
+    if argc < 3 {
+        return usage();
+    }
+    if argc > 4 {
+        return usage();
+    }
+    using path = alloc_u8(4096u32);
+    using name = alloc_u8(1024u32);
+    using term = alloc_u8(256u32);
+    if !buffer_ok(path) {
+        return 6;
+    }
+    if !buffer_ok(name) {
+        return 6;
+    }
+    if !buffer_ok(term) {
+        return 6;
+    }
+    let term_size: u32 = io.read_arg(argc, 2, borrow mut term);
+    if term_size == 0u32 {
+        return usage();
+    }
+    if term_size > len(term) {
+        return usage();
+    }
+    let explicit: bool = argc == 4;
+    var depth: i32 = 16;
+    if explicit {
+        let count: u32 = io.read_arg(argc, 3, borrow mut name);
+        if count > 16u32 {
+            return usage();
+        }
+        match text.parse_i32(borrow name, 0u32, count) {
+            ok(value) {
+                depth = value;
+            }
+            err(reason) {
+                return usage();
+            }
+        }
+        if depth < 0 {
+            return usage();
+        }
+        if depth > 16 {
+            return usage();
+        }
+    }
+    let root: i32 = fs.open_arg(1);
+    if root < 0 {
+        let printed: i32 = io.eprintln("morfind: 无法打开根目录（不跟随符号链接，也不接受 ..）");
+        return 3;
+    }
+    let result: i32 = walk(root, borrow mut path, 0u32, borrow mut name, borrow term, term_size, 0, depth, explicit);
+    let closed: i32 = fs.close(root);
+    if result < 0 {
+        return error(result);
+    }
+    if closed != 0 {
+        return error(closed);
+    }
+    if io.flush(1) != 0 {
+        return 5;
+    }
+    if result == 0 {
+        return 1;
+    }
+    return 0;
+}

@@ -1,0 +1,91 @@
+// Read-only descriptor API. Each token identifies an open directory and its last entry.
+extern "C" fn moraine_fs_root_arg(index: i32) -> i32;
+extern "C" fn moraine_fs_next(directory: i32) -> i32;
+extern "C" fn moraine_fs_kind(directory: i32) -> i32;
+extern "C" fn moraine_fs_size(directory: i32) -> u64;
+extern "C" fn moraine_fs_name_length(directory: i32) -> u64;
+extern "C" fn moraine_fs_name_byte(directory: i32, index: u64) -> u64;
+extern "C" fn moraine_fs_open_child(directory: i32) -> i32;
+extern "C" fn moraine_fs_close(directory: i32) -> i32;
+pub fn open_arg(index: i32) -> i32 {
+    unsafe {
+        return moraine_fs_root_arg(index);
+    }
+}
+// 1 = entry ready; 0 = end; negative = error.
+pub fn next(directory: i32) -> i32 {
+    unsafe {
+        return moraine_fs_next(directory);
+    }
+}
+
+pub fn kind(directory: i32) -> i32 {
+    unsafe {
+        return moraine_fs_kind(directory);
+    }
+}
+
+pub fn is_file(kind: i32) -> bool {
+    return kind == 1;
+}
+
+pub fn is_directory(kind: i32) -> bool {
+    return kind == 2;
+}
+
+pub fn is_symlink(kind: i32) -> bool {
+    return kind == 3;
+}
+
+pub fn file_size(directory: i32) -> u64 {
+    unsafe {
+        return moraine_fs_size(directory);
+    }
+}
+
+pub fn unknown_size() -> u64 {
+    return 18446744073709551615u64;
+}
+
+pub fn invalid_name() -> u32 {
+    return 4294967295u32;
+}
+
+pub fn name_too_long() -> u32 {
+    return 4294967294u32;
+}
+
+pub fn read_name(directory: i32, buffer: borrow mut [u8]) -> u32 {
+    unsafe {
+        let size: u64 = moraine_fs_name_length(directory);
+        if size == unknown_size() {
+            return invalid_name();
+        }
+        if size > widen_u64(len(buffer)) {
+            return name_too_long();
+        }
+        let end: u32 = narrow_u32(size);
+        var index: u32 = 0u32;
+        while index < end {
+            let byte: u64 = moraine_fs_name_byte(directory, widen_u64(index));
+            if byte > 255u64 {
+                return invalid_name();
+            }
+            buffer[index] = narrow_u8(narrow_u32(byte));
+            index = index + 1u32;
+        }
+        return end;
+    }
+}
+// Opens the last entry only if it remains the same directory, not a substitute link.
+pub fn open_child(directory: i32) -> i32 {
+    unsafe {
+        return moraine_fs_open_child(directory);
+    }
+}
+
+pub fn close(directory: i32) -> i32 {
+    unsafe {
+        return moraine_fs_close(directory);
+    }
+}

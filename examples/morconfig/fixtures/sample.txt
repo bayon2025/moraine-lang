@@ -1,0 +1,4 @@
+# sample settings
+retries = 3
+连接超时 = 250
+offset = -2147483648

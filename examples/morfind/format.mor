@@ -1,0 +1,153 @@
+import io "std:io";
+fn continuation(byte: u8) -> bool {
+    if byte < 128u8 {
+        return false;
+    }
+    return byte <= 191u8;
+}
+
+fn printable_utf8(bytes: borrow [u8], from: u32, end: u32) -> u32 {
+    let lead: u8 = bytes[from];
+    var width: u32 = 0u32;
+    if lead >= 194u8 {
+        if lead <= 223u8 {
+            width = 2u32;
+        } else {
+            if lead <= 239u8 {
+                width = 3u32;
+            } else {
+                if lead <= 244u8 {
+                    width = 4u32;
+                }
+            }
+        }
+    }
+    if width == 0u32 {
+        return 0u32;
+    }
+    if width > end - from {
+        return 0u32;
+    }
+    let next: u8 = bytes[from + 1u32];
+    if !continuation(next) {
+        return 0u32;
+    }
+    if lead == 194u8 {
+        if next < 160u8 {
+            return 0u32;
+        }
+    }
+    if lead == 216u8 {
+        if next == 156u8 {
+            return 0u32;
+        }
+    }
+    if lead == 224u8 {
+        if next < 160u8 {
+            return 0u32;
+        }
+    }
+    if lead == 237u8 {
+        if next > 159u8 {
+            return 0u32;
+        }
+    }
+    if lead == 240u8 {
+        if next < 144u8 {
+            return 0u32;
+        }
+    }
+    if lead == 244u8 {
+        if next > 143u8 {
+            return 0u32;
+        }
+    }
+    if width >= 3u32 {
+        let tail: u8 = bytes[from + 2u32];
+        if !continuation(tail) {
+            return 0u32;
+        }
+        if lead == 226u8 {
+            if next == 128u8 {
+                if tail == 142u8 {
+                    return 0u32;
+                }
+                if tail == 143u8 {
+                    return 0u32;
+                }
+                if tail >= 168u8 {
+                    if tail <= 174u8 {
+                        return 0u32;
+                    }
+                }
+            }
+            if next == 129u8 {
+                if tail >= 166u8 {
+                    if tail <= 169u8 {
+                        return 0u32;
+                    }
+                }
+            }
+        }
+    }
+    if width == 4u32 {
+        if !continuation(bytes[from + 3u32]) {
+            return 0u32;
+        }
+    }
+    return width;
+}
+
+fn hex(digit: u64) -> i32 {
+    if digit < 10u64 {
+        return io.write_byte(1, digit + 48u64);
+    }
+    return io.write_byte(1, digit + 55u64);
+}
+
+fn escaped(byte: u8) -> i32 {
+    let value: u64 = widen_u64(widen_u32(byte));
+    if io.print("\\x") != 0 {
+        return -1;
+    }
+    if hex(value / 16u64) != 0 {
+        return -1;
+    }
+    return hex(value % 16u64);
+}
+// Print one path per line, not raw terminal control sequences.
+pub fn relative_path(bytes: borrow [u8], end: u32) -> i32 {
+    if end > len(bytes) {
+        return -1;
+    }
+    var at: u32 = 0u32;
+    while at < end {
+        let byte: u8 = bytes[at];
+        var width: u32 = 0u32;
+        if byte >= 32u8 {
+            if byte < 127u8 {
+                if byte != 92u8 {
+                    width = 1u32;
+                }
+            }
+        }
+        if byte >= 128u8 {
+            width = printable_utf8(borrow bytes, at, end);
+        }
+        if width == 0u32 {
+            if escaped(byte) != 0 {
+                return -1;
+            }
+            at = at + 1u32;
+        } else {
+            let limit: u32 = at + width;
+            while at < limit {
+                if io.write_byte(1, widen_u64(widen_u32(bytes[at]))) != 0 {
+                    return -1;
+                }
+                at = at + 1u32;
+            }
+        }
+    }
+    return io.println("");
+}

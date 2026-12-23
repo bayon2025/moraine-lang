@@ -1,0 +1,99 @@
+import net "std:net";
+import io "std:io";
+import text "std:text";
+import http "http.mor";
+fn usage() -> i32 {
+    let written: i32 = io.eprintln("用法：morserve 端口（0 = 自动选择，只监听 127.0.0.1）");
+    return 2;
+}
+
+fn announce(listener: i32) -> i32 {
+    let port: i32 = net.local_port(listener);
+    if port < 0 {
+        return 3;
+    }
+    if io.print("port=") != 0 {
+        return 5;
+    }
+    if io.write_i32(1, port) != 0 {
+        return 5;
+    }
+    if io.println("") != 0 {
+        return 5;
+    }
+    if io.flush(1) != 0 {
+        return 5;
+    }
+    return 0;
+}
+
+fn serve(port: i32) -> i32 {
+    using request = alloc_u8(2048u32);
+    if !buffer_ok(request) {
+        return 6;
+    }
+    let listener: i32 = net.listen(port);
+    if listener < 0 {
+        let written: i32 = io.eprintln("morserve: 无法监听本机端口");
+        return 3;
+    }
+    let announced: i32 = announce(listener);
+    if announced != 0 {
+        let closed: i32 = net.close(listener);
+        return announced;
+    }
+    let stream: i32 = net.accept(listener, net.deadline(15000));
+    let listener_closed: i32 = net.close(listener);
+    if stream < 0 {
+        let written: i32 = io.eprintln("morserve: 等待本机连接超时或失败");
+        return 4;
+    }
+    if listener_closed != 0 {
+        let closed: i32 = net.close(stream);
+        return 5;
+    }
+    let route: i32 = http.request(stream, borrow mut request, net.deadline(2000));
+    let response: i32 = http.respond(stream, route, net.deadline(1000));
+    let closed: i32 = net.close(stream);
+    if response != 0 {
+        return 5;
+    }
+    if closed != 0 {
+        return 5;
+    }
+    return 0;
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc != 2 {
+        return usage();
+    }
+    if io.arg_is(1, "--help") {
+        if io.println("用法：morserve 端口（0 = 自动选择，只监听 127.0.0.1）") != 0 {
+            return 5;
+        }
+        return 0;
+    }
+    using arg = alloc_u8(16u32);
+    if !buffer_ok(arg) {
+        return 6;
+    }
+    let length: u32 = io.read_arg(argc, 1, borrow mut arg);
+    if length > len(arg) {
+        return usage();
+    }
+    match text.parse_i32(borrow arg, 0u32, length) {
+        ok(port) {
+            if port < 0 {
+                return usage();
+            }
+            if port > 65535 {
+                return usage();
+            }
+            return serve(port);
+        }
+        err(reason) {
+            return usage();
+        }
+    }
+}

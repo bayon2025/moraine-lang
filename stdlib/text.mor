@@ -1,0 +1,161 @@
+// Byte-oriented text helpers: no C boundary, allocation or Unicode transforms.
+pub fn ascii_space(byte: u8) -> bool {
+    if byte == 32u8 {
+        return true;
+    }
+    if byte < 9u8 {
+        return false;
+    }
+    return byte <= 13u8;
+}
+
+pub fn skip_space(bytes: borrow [u8], start: u32, end: u32) -> u32 {
+    if end > len(bytes) {
+        return end;
+    }
+    if start > end {
+        return end;
+    }
+    var at: u32 = start;
+    while at < end {
+        if !ascii_space(bytes[at]) {
+            return at;
+        }
+        at = at + 1u32;
+    }
+    return end;
+}
+
+pub fn trim_end(bytes: borrow [u8], start: u32, end: u32) -> u32 {
+    if end > len(bytes) {
+        return start;
+    }
+    if start > end {
+        return start;
+    }
+    var at: u32 = end;
+    while start < at {
+        if !ascii_space(bytes[at - 1u32]) {
+            return at;
+        }
+        at = at - 1u32;
+    }
+    return start;
+}
+
+pub fn find_byte(bytes: borrow [u8], start: u32, end: u32, needle: u8) -> u32 {
+    if end > len(bytes) {
+        return end;
+    }
+    if start > end {
+        return end;
+    }
+    var at: u32 = start;
+    while at < end {
+        if bytes[at] == needle {
+            return at;
+        }
+        at = at + 1u32;
+    }
+    return end;
+}
+
+pub fn equals_at(bytes: borrow [u8], at: u32, end: u32, needle: borrow [u8], size: u32) -> bool {
+    if end > len(bytes) {
+        return false;
+    }
+    if at > end {
+        return false;
+    }
+    if size > len(needle) {
+        return false;
+    }
+    if size > end - at {
+        return false;
+    }
+    var i: u32 = 0u32;
+    while i < size {
+        if bytes[at + i] != needle[i] {
+            return false;
+        }
+        i = i + 1u32;
+    }
+    return true;
+}
+
+pub fn contains(bytes: borrow [u8], end: u32, needle: borrow [u8], size: u32) -> bool {
+    if end > len(bytes) {
+        return false;
+    }
+    if size > len(needle) {
+        return false;
+    }
+    if size > end {
+        return false;
+    }
+    if size == 0u32 {
+        return true;
+    }
+    var at: u32 = 0u32;
+    while at <= end - size {
+        if equals_at(borrow bytes, at, end, borrow needle, size) {
+            return true;
+        }
+        at = at + 1u32;
+    }
+    return false;
+}
+// err(1): invalid range or decimal syntax. err(2): outside signed i32.
+pub fn parse_i32(bytes: borrow [u8], start: u32, end: u32) -> outcome {
+    if end > len(bytes) {
+        return err(1);
+    }
+    if start >= end {
+        return err(1);
+    }
+    var at: u32 = skip_space(borrow bytes, start, end);
+    let stop: u32 = trim_end(borrow bytes, at, end);
+    if at >= stop {
+        return err(1);
+    }
+    let negative: bool = bytes[at] == 45u8;
+    if negative {
+        at = at + 1u32;
+    } else {
+        if bytes[at] == 43u8 {
+            at = at + 1u32;
+        }
+    }
+    if at >= stop {
+        return err(1);
+    }
+    var limit: i32 = 7;
+    if negative {
+        limit = 8;
+    }
+    var value: i32 = 0;
+    while at < stop {
+        let byte: u8 = bytes[at];
+        if byte < 48u8 {
+            return err(1);
+        }
+        if byte > 57u8 {
+            return err(1);
+        }
+        let digit: i32 = widen_i32(byte) - 48;
+        if value < -214748364 {
+            return err(2);
+        }
+        if value == -214748364 {
+            if digit > limit {
+                return err(2);
+            }
+        }
+        value = value * 10 - digit;
+        at = at + 1u32;
+    }
+    if negative {
+        return ok(value);
+    }
+    return ok(-value);
+}

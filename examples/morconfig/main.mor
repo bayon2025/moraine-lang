@@ -1,0 +1,122 @@
+import io "std:io";
+import text "std:text";
+fn find_value(file: i32, line: borrow mut [u8], key: borrow [u8], key_size: u32) -> outcome {
+    var seen: bool = false;
+    var found: i32 = 0;
+    var end: u32 = io.read_line(file, borrow mut line);
+    while end != io.line_end() {
+        if end == io.input_error() {
+            return err(5);
+        }
+        if end == io.too_long() {
+            return err(5);
+        }
+        let start: u32 = text.skip_space(borrow line, 0u32, end);
+        if start < end {
+            if line[start] != 35u8 {
+                let equal: u32 = text.find_byte(borrow line, start, end, 61u8);
+                if equal == end {
+                    return err(6);
+                }
+                let key_end: u32 = text.trim_end(borrow line, start, equal);
+                if key_end == start {
+                    return err(6);
+                }
+                if key_end - start == key_size {
+                    if text.equals_at(borrow line, start, key_end, borrow key, key_size) {
+                        if seen {
+                            return err(8);
+                        }
+                        match text.parse_i32(borrow line, equal + 1u32, end) {
+                            ok(value) {
+                                found = value;
+                            }
+                            err(reason) {
+                                return err(7);
+                            }
+                        }
+                        seen = true;
+                    }
+                }
+            }
+        }
+        end = io.read_line(file, borrow mut line);
+    }
+    if !seen {
+        return err(4);
+    }
+    return ok(found);
+}
+
+fn explain(code: i32) -> i32 {
+    if code == 4 {
+        let status: i32 = io.eprintln("morconfig: 未找到指定键");
+    }
+    if code == 5 {
+        let status: i32 = io.eprintln("morconfig: 读取失败或单行超过 4096 字节");
+    }
+    if code == 6 {
+        let status: i32 = io.eprintln("morconfig: 应为 key=value");
+    }
+    if code == 7 {
+        let status: i32 = io.eprintln("morconfig: 值不是有效的 32 位整数");
+    }
+    if code == 8 {
+        let status: i32 = io.eprintln("morconfig: 指定键重复");
+    }
+    return code;
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc == 2 {
+        if io.arg_is(1, "--help") {
+            if io.println("用法：morconfig 配置文件 键") != 0 {
+                return 9;
+            }
+            return 0;
+        }
+    }
+    if argc != 3 {
+        let status: i32 = io.eprintln("用法：morconfig 配置文件 键");
+        return 2;
+    }
+    using line = alloc_u8(4096u32);
+    using key = alloc_u8(256u32);
+    if !buffer_ok(line) {
+        return 10;
+    }
+    if !buffer_ok(key) {
+        return 10;
+    }
+    let size: u32 = io.read_arg(argc, 2, borrow mut key);
+    if size == 0u32 {
+        return 2;
+    }
+    if size > len(key) {
+        return 2;
+    }
+    let file: i32 = io.open_file_arg(1);
+    if file < 0 {
+        let status: i32 = io.eprintln("morconfig: 无法打开配置文件");
+        return 3;
+    }
+    let result: outcome = find_value(file, borrow mut line, borrow key, size);
+    let closed: i32 = io.close(file);
+    if closed != 0 {
+        return explain(5);
+    }
+    match result {
+        ok(value) {
+            if io.write_i32(1, value) != 0 {
+                return 9;
+            }
+            if io.println("") != 0 {
+                return 9;
+            }
+            return 0;
+        }
+        err(code) {
+            return explain(code);
+        }
+    }
+}

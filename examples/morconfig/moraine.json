@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "name": "morconfig",
+  "package_version": "0.1.0",
+  "entry": "main.mor",
+  "tests": [
+    {"name": "read-integer", "args": ["fixtures/sample.txt", "retries"], "exit": 0, "stdout": "3\n"},
+    {"name": "read-utf8-key", "args": ["fixtures/sample.txt", "连接超时"], "exit": 0, "stdout": "250\n"},
+    {"name": "read-min", "args": ["fixtures/sample.txt", "offset"], "exit": 0, "stdout": "-2147483648\n"}
+  ]
+}

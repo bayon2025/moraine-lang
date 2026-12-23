@@ -1,0 +1,4 @@
+INFO startup
+ERROR timeout
+INFO ready
+ERROR 连接失败

@@ -34,6 +34,7 @@ DOCS = {
     'alloc_u8':'Explicitly allocate and zero a byte buffer. Check buffer_ok before reading.',
     'widen_u64':'Convert u32 to u64 without changing its value.',
     'narrow_u32':'Convert u64 to u32, trapping if the value exceeds u32 max.',
+    'narrow_u8':'Convert u32 to u8, trapping if the value exceeds 255.',
     'buffer_ok':'Check whether a byte-buffer allocation succeeded.',
     'ok':'Construct the successful i32 branch of outcome.',
     'err':'Construct the error i32 branch of outcome.',
@@ -325,6 +326,8 @@ class Server:
                         if symbol.public:add(label,symbol.kind,symbol.detail)
                     if module.path==STD_MODULES['std:io']:
                         for label,detail in IO_DOCS.items():add(label,3,detail)
+                    if module.path==STD_MODULES['std:net']:
+                        add('write_text',3,'write_text(socket: i32, literal, deadline: u64) -> i32')
             else:
                 prefix=fragment[0] if fragment else ''
                 tail=before[:fragment.start()] if fragment else before
@@ -352,6 +355,8 @@ class Server:
                 member=imported.members.get(token.text)
                 if member and member.public:symbol=member;doc=imported
                 if imported.path==STD_MODULES['std:io']:intrinsic=IO_DOCS.get(token.text)
+                if imported.path==STD_MODULES['std:net'] and token.text=='write_text':
+                    intrinsic='write_text(socket: i32, literal, deadline: u64) -> i32'
         else:
             symbol=(local or {}).get(token.text) or index.members.get(token.text)
             if not symbol and token.text in index.imports:

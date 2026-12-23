@@ -24,7 +24,7 @@ TYPES = {t:'i'+str(n) for t,n in INTEGERS.items()} | {'bool':'i1','ptr':'ptr','u
 BORROWS = ('borrow[u8]', 'borrow mut[u8]')
 OUTCOME = 'outcome'
 STDLIB = Path(__file__).resolve().parent/'stdlib'
-STD_MODULES = {'std:core':STDLIB/'core.mor','std:io':STDLIB/'io.mor','std:stats':STDLIB/'stats.mor'}
+STD_MODULES = {'std:core':STDLIB/'core.mor','std:io':STDLIB/'io.mor','std:stats':STDLIB/'stats.mor','std:text':STDLIB/'text.mor','std:fs':STDLIB/'fs.mor','std:net':STDLIB/'net.mor'}
 # Literal-only hosted calls never expose a C pointer as a Moraine value.
 HOST_TEXT = {
     'print': ('moraine_os_text', '1', False, False),
@@ -33,7 +33,7 @@ HOST_TEXT = {
     'write_text': ('moraine_os_text', None, False, False),
     'arg_is': ('moraine_os_arg_equal', None, False, True),
 }
-BUILTINS = {'cstr','argv_at','null_ptr','slice','len','widen_u32','widen_u64','narrow_u32','widen_i32','unsafe_view_i16','ptr_aligned_i16','buffer_ok','ok','err'}
+BUILTINS = {'cstr','argv_at','null_ptr','slice','len','widen_u32','widen_u64','narrow_u32','narrow_u8','widen_i32','unsafe_view_i16','ptr_aligned_i16','buffer_ok','ok','err'}
 RESERVED = {'fn','extern','export','let','var','if','else','while','return','unsafe','true','false','struct','import','pub','defer','using','move','alloc_u8','borrow','mut','match',OUTCOME} | set(TYPES) | BUILTINS
 
 @dataclass
@@ -237,9 +237,9 @@ class Modules:
         try:value=json.loads(t.text)
         except ValueError:raise Error(t,'invalid module path') from None
         if value in STD_MODULES:
-            if value=='std:io':
+            if value in ('std:io','std:fs','std:net'):
                 if self.profile in ('core','kernel','user'):
-                    raise Error(t,f'profile {self.profile} forbids hosted std:io')
+                    raise Error(t,f'profile {self.profile} forbids hosted {value}')
                 self.hosted=True
             return STD_MODULES[value]
         if owner in STD_MODULES.values():raise Error(t,'bundled modules may import only bundled modules')
@@ -322,6 +322,8 @@ class Modules:
                 public[n.text]=names[n.text]
         if path == STD_MODULES['std:io']:
             public.update({name:'$io.'+name for name in HOST_TEXT})
+        if path == STD_MODULES['std:net']:
+            public['write_text']='$net.write_text'
         def rename(n,v):return Token(v,n.pos,n.origin)
         def typ(t):return names.get(t,t)
         def expr(e):
@@ -860,6 +862,11 @@ class Compiler:
             self.need(x[0][1],ty,'u64')
             self.checked(self.result(f'icmp ugt i64 {val}, 4294967295'))
             return 'u32',self.result(f'trunc i64 {val} to i32')
+        if t.text=='narrow_u8':
+            if len(x)!=1:raise Error(t,'narrow_u8 expects one u32 value')
+            ty,val=self.expr(x[0]);self.need(x[0][1],ty,'u32')
+            self.checked(self.result(f'icmp ugt i32 {val}, 255'))
+            return 'u8',self.result(f'trunc i32 {val} to i8')
         if t.text=='widen_u32':
             if len(x)!=1:raise Error(t,'widen_u32 expects one u8 value')
             ty,val=self.expr(x[0]);self.need(x[0][1],ty,'u8')
@@ -908,6 +915,12 @@ class Compiler:
             self.guard(t)
             if len(x)!=1:raise Error(t,'cstr expects one string literal')
             return 'ptr',self.text_constant(t,x[0])
+        if t.text=='$net.write_text':
+            if len(x)!=3:raise Error(t,'write_text expects a socket token, string literal and deadline')
+            handle_type,handle=self.expr(x[0]);self.need(x[0][1],handle_type,'i32')
+            pointer=self.text_constant(t,x[1])
+            deadline_type,deadline=self.expr(x[2]);self.need(x[2][1],deadline_type,'u64')
+            return 'i32',self.result(f'call i32 @moraine_net_write_text(i32 {handle}, ptr {pointer}, i64 {deadline})')
         if t.text.startswith('$io.'):
             name=t.text[4:]
             symbol,index,newline,boolean=HOST_TEXT[name]
@@ -1266,12 +1279,12 @@ def main(argv=None,package_graph=None):
         compiler=Compiler(parsed,target,DebugInfo(args.source.resolve(),graph.sources) if args.debug else None)
         module=compiler.compile()
         check_profile(compiler,args.profile)
-        if graph.hosted and args.command=='shared':ap.error('std:io is supported only by hosted executables, not shared libraries')
+        if graph.hosted and args.command=='shared':ap.error('std:io/std:fs/std:net are supported only by hosted executables, not shared libraries')
         if graph.hosted and args.command in ('check','build'):
             entry=compiler.funcs.get('moraine_main')
             if not entry or entry[4]!='export' or entry[2]!='i32' or [ty for _,ty in entry[1]]!=['i32']:
-                ap.error('std:io requires export fn moraine_main(argc: i32) -> i32')
-            if 'main' in compiler.funcs:ap.error('std:io supplies the native main; use moraine_main')
+                ap.error('using std:io, std:fs or std:net requires export fn moraine_main(argc: i32) -> i32')
+            if 'main' in compiler.funcs:ap.error('std:io/std:fs/std:net supply the native main; use moraine_main')
         if args.command=='check':return 0
         if args.output and args.output.resolve() in {args.source.resolve(), *(p.resolve() for p in args.link)}:ap.error('output cannot overwrite source or link input')
         if args.command in ('ir','header'):

@@ -1,0 +1,69 @@
+// Hosted IPv4 TCP on 127.0.0.1 only; tokens never expose raw descriptors or pointers.
+extern "C" fn moraine_net_deadline(milliseconds: i32) -> u64;
+extern "C" fn moraine_net_listen(port: i32) -> i32;
+extern "C" fn moraine_net_port(socket: i32) -> i32;
+extern "C" fn moraine_net_accept(socket: i32, deadline: u64) -> i32;
+extern "C" fn moraine_net_connect(port: i32, deadline: u64) -> i32;
+extern "C" fn moraine_net_read_byte(socket: i32, deadline: u64) -> u64;
+extern "C" fn moraine_net_write_byte(socket: i32, value: u64, deadline: u64) -> i32;
+extern "C" fn moraine_net_write_text(socket: i32, text: ptr, deadline: u64) -> i32;
+extern "C" fn moraine_net_close(socket: i32) -> i32;
+pub fn deadline(milliseconds: i32) -> u64 {
+    unsafe {
+        return moraine_net_deadline(milliseconds);
+    }
+}
+
+pub fn listen(port: i32) -> i32 {
+    unsafe {
+        return moraine_net_listen(port);
+    }
+}
+
+pub fn local_port(listener: i32) -> i32 {
+    unsafe {
+        return moraine_net_port(listener);
+    }
+}
+
+pub fn accept(listener: i32, before: u64) -> i32 {
+    unsafe {
+        return moraine_net_accept(listener, before);
+    }
+}
+
+pub fn connect(port: i32, before: u64) -> i32 {
+    unsafe {
+        return moraine_net_connect(port, before);
+    }
+}
+
+pub fn read_byte(socket: i32, before: u64) -> u64 {
+    unsafe {
+        return moraine_net_read_byte(socket, before);
+    }
+}
+
+pub fn eof(value: u64) -> bool {
+    return value == 256u64;
+}
+
+pub fn read_timed_out(value: u64) -> bool {
+    return value == 258u64;
+}
+
+pub fn timed_out(status: i32) -> bool {
+    return status == -4;
+}
+
+pub fn write_byte(socket: i32, value: u64, before: u64) -> i32 {
+    unsafe {
+        return moraine_net_write_byte(socket, value, before);
+    }
+}
+
+pub fn close(socket: i32) -> i32 {
+    unsafe {
+        return moraine_net_close(socket);
+    }
+}
