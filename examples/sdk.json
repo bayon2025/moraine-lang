@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "targets": {
+    "hosted": "stream-stat/main.mor",
+    "core": "core-stats/main.mor",
+    "user": "user-apps/stat.mor",
+    "kernel": "kernel-console/main.mor"
+  }
+}

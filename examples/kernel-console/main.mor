@@ -1,0 +1,1036 @@
+import memory "memory-map.mor";
+import archive "boot-archive.mor";
+
+extern "C" fn platform_boot_info() -> u32;
+extern "C" fn platform_write(text: ptr) -> unit;
+extern "C" fn platform_char(byte: u32) -> unit;
+extern "C" fn platform_read() -> u32;
+extern "C" fn platform_idle() -> unit;
+extern "C" fn platform_ticks() -> u32;
+extern "C" fn platform_archive_buf() -> u32;
+extern "C" fn platform_boot_u8(addr: u32) -> u32;
+extern "C" fn platform_user_copy(destination: u32, source: u32, length: u32) -> unit;
+extern "C" fn platform_user_enter(mode: u32) -> unit;
+extern "C" fn platform_user_word(index: u32) -> u32;
+extern "C" fn platform_user_set(index: u32, value: u32) -> unit;
+extern "C" fn platform_cr0() -> u32;
+extern "C" fn platform_cr2() -> u32;
+extern "C" fn platform_cr3() -> u32;
+extern "C" fn platform_cr4() -> u32;
+extern "C" fn platform_pg_on(directory: u32) -> u32;
+extern "C" fn platform_pg_off(cr0: u32, cr3: u32) -> unit;
+extern "C" fn platform_pg_use(directory: u32) -> unit;
+extern "C" fn platform_pg_invalidate(address: u32) -> unit;
+extern "C" fn platform_probe_ro(address: u32, value: u32) -> u32;
+extern "C" fn platform_probe_absent(address: u32) -> u32;
+extern "C" fn platform_schedule_word(slot: u32) -> u32;
+extern "C" fn platform_schedule_set(slot: u32, value: u32) -> unit;
+extern "C" fn platform_irq_off() -> u32;
+extern "C" fn platform_irq_restore(flags: u32) -> unit;
+extern "C" fn platform_context_init(id: u32, top: u32) -> unit;
+extern "C" fn platform_context_valid(id: u32, base: u32) -> u32;
+extern "C" fn platform_yield() -> unit;
+extern "C" fn platform_busy_probe(nonce: u32, duration: u32) -> u32;
+extern "C" fn platform_layout(index: u32) -> u32;
+extern "C" fn platform_breakpoint() -> unit;
+extern "C" fn platform_fault() -> unit;
+extern "C" fn platform_finish(code: u32) -> unit;
+
+extern "C" fn platform_page_slots() -> u32;
+extern "C" fn platform_physical_load(address: u32) -> u32;
+extern "C" fn platform_physical_store(address: u32, value: u32) -> unit;
+extern "C" fn platform_physical_zero(address: u32) -> unit;
+
+struct Pool { base: u32, count: u32 }
+struct Handle { address: u32, stamp: u32 }
+struct Check { passed: bool, first: u32, second: u32 }
+
+fn slot(index: u32) -> u32 {
+    unsafe { return platform_page_slots() + index * 4u32; }
+}
+
+fn load(address: u32) -> u32 {
+    unsafe { return platform_physical_load(address); }
+}
+
+fn store(address: u32, value: u32) -> unit {
+    unsafe { platform_physical_store(address, value); }
+}
+
+fn valid(pool: Pool, handle: Handle) -> bool {
+    if handle.address < pool.base { return false; }
+    let offset: u32 = handle.address - pool.base;
+    if offset % 4096u32 != 0u32 { return false; }
+    let index: u32 = offset / 4096u32;
+    if index >= pool.count { return false; }
+    if handle.stamp % 2u32 != 1u32 { return false; }
+    return load(slot(index)) == handle.stamp;
+}
+
+// Odd stamp is live; each even stamp invalidates the old handle. Never wrap.
+fn allocate_at(pool: Pool, index: u32) -> Handle {
+    if index >= pool.count { return Handle(0u32, 0u32); }
+    let current: u32 = load(slot(index));
+    if current >= 4294967294u32 { return Handle(0u32, 0u32); }
+    if current % 2u32 != 0u32 { return Handle(0u32, 0u32); }
+    let address: u32 = pool.base + index * 4096u32;
+    unsafe { platform_physical_zero(address); }
+    store(slot(index), current + 1u32);
+    return Handle(address, current + 1u32);
+}
+
+fn allocate(pool: Pool) -> Handle {
+    var i: u32 = 0u32;
+    while i < pool.count {
+        let handle: Handle = allocate_at(pool, i);
+        if handle.stamp != 0u32 { return handle; }
+        i = i + 1u32;
+    }
+    return Handle(0u32, 0u32);
+}
+
+fn free(pool: Pool, handle: Handle) -> bool {
+    if !valid(pool, handle) { return false; }
+    unsafe { platform_physical_zero(handle.address); }
+    store(slot((handle.address - pool.base) / 4096u32), handle.stamp + 1u32);
+    return true;
+}
+
+fn write(pool: Pool, handle: Handle, offset: u32, value: u32) -> bool {
+    if offset > 4092u32 { return false; }
+    if offset % 4u32 != 0u32 { return false; }
+    if !valid(pool, handle) { return false; }
+    store(handle.address + offset, value);
+    return true;
+}
+
+fn read_is(pool: Pool, handle: Handle, offset: u32, value: u32) -> bool {
+    if offset > 4092u32 { return false; }
+    if offset % 4u32 != 0u32 { return false; }
+    if !valid(pool, handle) { return false; }
+    return load(handle.address + offset) == value;
+}
+
+fn all_zero(pool: Pool, handle: Handle) -> bool {
+    if !valid(pool, handle) { return false; }
+    var offset: u32 = 0u32;
+    while offset < 4096u32 {
+        if load(handle.address + offset) != 0u32 { return false; }
+        offset = offset + 4u32;
+    }
+    return true;
+}
+
+fn check_pages(pool: Pool, reserved: u32) -> Check {
+    let a: Handle = allocate(pool);
+    let b: Handle = allocate(pool);
+    var passed: bool = true;
+    if a.stamp == 0u32 { passed = false; }
+    if b.stamp == 0u32 { passed = false; }
+    if a.address == b.address { passed = false; }
+    if !all_zero(pool, a) { passed = false; }
+    if !all_zero(pool, b) { passed = false; }
+    if !write(pool, a, 0u32, 305419896u32) { passed = false; }
+    if !write(pool, a, 4092u32, 2863311530u32) { passed = false; }
+    if !write(pool, b, 0u32, 1431655765u32) { passed = false; }
+    if !read_is(pool, a, 0u32, 305419896u32) { passed = false; }
+    if !read_is(pool, a, 4092u32, 2863311530u32) { passed = false; }
+    if !read_is(pool, b, 0u32, 1431655765u32) { passed = false; }
+    if write(pool, a, 4096u32, 0u32) { passed = false; }
+    if write(pool, a, 2u32, 0u32) { passed = false; }
+    if free(pool, Handle(reserved, a.stamp)) { passed = false; }
+    if free(pool, Handle(pool.base + pool.count * 4096u32, a.stamp)) { passed = false; }
+    if free(pool, Handle(a.address + 1u32, a.stamp)) { passed = false; }
+    if !free(pool, a) { passed = false; }
+    if free(pool, a) { passed = false; }
+    if write(pool, a, 0u32, 1u32) { passed = false; }
+    let reused: Handle = allocate(pool);
+    if reused.address != a.address { passed = false; }
+    if reused.stamp == a.stamp { passed = false; }
+    if !all_zero(pool, reused) { passed = false; }
+    if free(pool, a) { passed = false; }
+    if read_is(pool, a, 0u32, 0u32) { passed = false; }
+    if !write(pool, reused, 0u32, 42u32) { passed = false; }
+    if !read_is(pool, reused, 0u32, 42u32) { passed = false; }
+    if !free(pool, reused) { passed = false; }
+    if !free(pool, b) { passed = false; }
+    return Check(passed, a.address, b.address);
+}
+
+fn exhaust(pool: Pool) -> bool {
+    var i: u32 = 0u32;
+    while i < pool.count {
+        let handle: Handle = allocate_at(pool, i);
+        if handle.address != pool.base + i * 4096u32 { return false; }
+        if handle.stamp == 0u32 { return false; }
+        i = i + 1u32;
+    }
+    var passed: bool = allocate(pool).stamp == 0u32;
+    i = 0u32;
+    while i < pool.count {
+        if !free(pool, Handle(pool.base + i * 4096u32, load(slot(i)))) { passed = false; }
+        i = i + 1u32;
+    }
+    let reusable: Handle = allocate(pool);
+    if reusable.stamp == 0u32 { passed = false; }
+    if !all_zero(pool, reusable) { passed = false; }
+    if !free(pool, reusable) { passed = false; }
+    return passed;
+}
+
+// Slots: current, enabled; then ten fields per task for status, deadline,
+// stack base, started, finished-busy, resumed, preemptions, probe, slept-at.
+fn sched_read(slot: u32) -> u32 {
+    unsafe { return platform_schedule_word(slot); }
+}
+fn sched_write(slot: u32, value: u32) -> unit {
+    unsafe { platform_schedule_set(slot, value); }
+}
+fn task_get(id: u32, field: u32) -> u32 { return sched_read(2u32 + id * 10u32 + field); }
+fn task_set(id: u32, field: u32, value: u32) -> unit { sched_write(2u32 + id * 10u32 + field, value); }
+
+fn guard(id: u32) -> u32 { return 2709413616u32 + id; }
+
+fn assert_context(id: u32) -> unit {
+    if id == 0u32 { return; }
+    let base: u32 = task_get(id, 2u32);
+    unsafe {
+        if base == 0u32 { platform_fault(); }
+        if platform_context_valid(id, base) != 1u32 { platform_fault(); }
+        if platform_physical_load(base) != guard(id) { platform_fault(); }
+    }
+}
+
+export fn moraine_schedule(now: u32, irq: u32) -> u32 {
+    let current: u32 = sched_read(0u32);
+    assert_context(current);
+    var i: u32 = 1u32;
+    while i < 3u32 {
+        if task_get(i, 0u32) == 2u32 {
+            if now - task_get(i, 1u32) < 2147483648u32 { task_set(i, 0u32, 1u32); }
+        }
+        i = i + 1u32;
+    }
+    i = 1u32;
+    while i < 4u32 {
+        let next: u32 = (current + i) % 3u32;
+        if task_get(next, 0u32) == 1u32 {
+            assert_context(next);
+            if irq == 1u32 {
+                if current != 0u32 {
+                    if current != next { task_set(current, 6u32, task_get(current, 6u32) + 1u32); }
+                }
+            }
+            return next;
+        }
+        i = i + 1u32;
+    }
+    unsafe { platform_fault(); }
+    return 0u32;
+}
+
+fn sleep_task(id: u32) -> unit {
+    unsafe {
+        let flags: u32 = platform_irq_off();
+        let now: u32 = platform_ticks();
+        task_set(id, 8u32, now);
+        task_set(id, 1u32, now + 5u32);
+        task_set(id, 0u32, 2u32);
+        platform_yield();
+        platform_irq_restore(flags);
+    }
+}
+
+export fn moraine_task(id: u32) -> unit {
+    // Both frames execute the same function with different nonces and independent live locals.
+    var local: [u32; 2] = [0u32, 0u32];
+    local[0u32] = id * 1297u32;
+    local[1u32] = local[0u32] + 31u32;
+    unsafe {
+        task_set(id, 3u32, platform_ticks());
+        let registers: u32 = platform_busy_probe(local[0u32], 12u32);
+        task_set(id, 4u32, platform_ticks());
+        sleep_task(id);
+        task_set(id, 5u32, platform_ticks());
+        if registers == 1u32 {
+            if local[0u32] == id * 1297u32 {
+                if local[1u32] == id * 1297u32 + 31u32 { task_set(id, 7u32, 1u32); }
+            }
+        }
+        let flags: u32 = platform_irq_off();
+        task_set(id, 0u32, 3u32);
+        // A retired task never restores flags: it must not execute again.
+        platform_yield();
+        platform_fault();   // a dead context must never be resumed
+    }
+}
+
+fn precedes(a: u32, b: u32) -> bool {
+    if a == b { return false; }
+    return b - a < 2147483648u32;
+}
+
+fn completed(id: u32) -> bool { return task_get(id, 0u32) == 3u32; }
+
+fn task_trace(id: u32) -> unit {
+    unsafe {
+        platform_write(cstr("TASK "));
+        decimal(id);
+        platform_write(cstr(" stack="));
+        decimal(task_get(id, 2u32));
+        platform_write(cstr(" begin="));
+        decimal(task_get(id, 3u32));
+        platform_write(cstr(" busy-end="));
+        decimal(task_get(id, 4u32));
+        platform_write(cstr(" slept="));
+        decimal(task_get(id, 5u32) - task_get(id, 8u32));
+        platform_write(cstr(" preemptions="));
+        decimal(task_get(id, 6u32));
+        platform_write(cstr(" registers="));
+        decimal(task_get(id, 7u32));
+        platform_char(10u32);
+    }
+}
+
+fn schedule(pool: Pool) -> bool {
+    let a: Handle = allocate(pool);
+    let b: Handle = allocate(pool);
+    if a.stamp == 0u32 {
+        unsafe { platform_write(cstr("SCHED unavailable rollback=1\n")); }
+        return false;
+    }
+    if b.stamp == 0u32 {
+        var rolled_back: bool = free(pool, a);
+        if valid(pool, a) { rolled_back = false; }
+        let reused: Handle = allocate(pool);
+        if reused.address != a.address { rolled_back = false; }
+        if !all_zero(pool, reused) { rolled_back = false; }
+        if !free(pool, reused) { rolled_back = false; }
+        unsafe {
+            if rolled_back { platform_write(cstr("SCHED unavailable rollback=1\n")); }
+            else { platform_write(cstr("SCHED FAIL rollback\n")); }
+        }
+        return false;
+    }
+    unsafe {
+        let flags: u32 = platform_irq_off();
+        var i: u32 = 0u32;
+        while i < 32u32 {
+            sched_write(i, 0u32);
+            i = i + 1u32;
+        }
+        task_set(0u32, 0u32, 1u32);   // the console is the always-available thread
+        task_set(1u32, 0u32, 1u32);
+        task_set(2u32, 0u32, 1u32);
+        task_set(1u32, 2u32, a.address);
+        task_set(2u32, 2u32, b.address);
+        platform_physical_store(a.address, guard(1u32));
+        platform_physical_store(b.address, guard(2u32));
+        platform_context_init(1u32, a.address + 4096u32);
+        platform_context_init(2u32, b.address + 4096u32);
+        let started: u32 = platform_ticks();
+        sched_write(1u32, 1u32);
+        platform_irq_restore(flags);
+        var running: bool = true;
+        while running {
+            if completed(1u32) {
+                if completed(2u32) { running = false; }
+            }
+            if platform_ticks() - started >= 200u32 { running = false; }
+            if running { platform_idle(); }
+        }
+        let cleanup_flags: u32 = platform_irq_off();
+        // No other task is executing on this single CPU; stop dispatch before freeing.
+        if sched_read(0u32) != 0u32 { platform_fault(); }
+        sched_write(1u32, 0u32);
+        platform_irq_restore(cleanup_flags);
+    }
+
+    var passed: bool = true;
+    if !completed(1u32) { passed = false; }
+    if !completed(2u32) { passed = false; }
+    if !precedes(task_get(1u32, 3u32), task_get(2u32, 4u32)) { passed = false; }
+    if !precedes(task_get(2u32, 3u32), task_get(1u32, 4u32)) { passed = false; }
+    var id: u32 = 1u32;
+    while id < 3u32 {
+        task_trace(id);
+        if task_get(id, 6u32) == 0u32 { passed = false; }
+        if task_get(id, 7u32) != 1u32 { passed = false; }
+        let waited: u32 = task_get(id, 5u32) - task_get(id, 8u32);
+        if waited < 5u32 { passed = false; }
+        if waited > 20u32 { passed = false; }
+        id = id + 1u32;
+    }
+    if !free(pool, a) { passed = false; }
+    if !free(pool, b) { passed = false; }
+    if valid(pool, a) { passed = false; }
+    if valid(pool, b) { passed = false; }
+    let clean_a: Handle = allocate(pool);
+    let clean_b: Handle = allocate(pool);
+    if clean_a.address != a.address { passed = false; }
+    if clean_b.address != b.address { passed = false; }
+    if !all_zero(pool, clean_a) { passed = false; }
+    if !all_zero(pool, clean_b) { passed = false; }
+    if !free(pool, clean_a) { passed = false; }
+    if !free(pool, clean_b) { passed = false; }
+    unsafe {
+        if passed { platform_write(cstr("SCHED PASS overlap=1 wake=1 reaped=2\n")); }
+        else { platform_write(cstr("SCHED FAIL\n")); }
+    }
+    return passed;
+}
+
+// Non-PAE four-KiB pages. All mappings are supervisor-only, never global.
+// Slots 0/1 directories, 2/3 probe PTs, 4/5 data, 6 kernel PT, 7.. pool PTs.
+fn attach_pt(directory: u32, index: u32, table: u32) -> unit {
+    store(directory + index * 4u32, table + 3u32);
+}
+
+fn build_spaces(pool: Pool, frames: [u32]) -> unit {
+    let a: u32 = frames[0u32];
+    let b: u32 = frames[1u32];
+    let kernel: u32 = frames[6u32];
+    attach_pt(a, 0u32, kernel);
+    attach_pt(b, 0u32, kernel);
+    var cursor: u32 = 7u32;
+    let end: u32 = pool.base + pool.count * 4096u32;
+    var index: u32 = pool.base / 4194304u32;
+    while index <= (end - 1u32) / 4194304u32 {
+        if index != 0u32 {
+            attach_pt(a, index, frames[cursor]);
+            attach_pt(b, index, frames[cursor]);
+            cursor = cursor + 1u32;
+        }
+        index = index + 1u32;
+    }
+    unsafe {
+        var address: u32 = platform_layout(0u32);
+        let writable: u32 = platform_layout(2u32);
+        let limit: u32 = platform_layout(3u32);
+        while address < limit {
+            var flags: u32 = 1u32;
+            if address >= writable { flags = 3u32; }
+            store(kernel + address / 4096u32 * 4u32, address + flags);
+            address = address + 4096u32;
+        }
+    }
+    var page: u32 = pool.base;
+    while page < end {
+        let table: u32 = load(a + page / 4194304u32 * 4u32) / 4096u32 * 4096u32;
+        let slot_offset: u32 = page / 4096u32 % 1024u32 * 4u32;
+        store(table + slot_offset, page + 3u32);
+        page = page + 4096u32;
+    }
+    attach_pt(a, 256u32, frames[2u32]);   // 0x40000000 is outside physical-pool identity mappings.
+    attach_pt(b, 256u32, frames[3u32]);
+    store(frames[2u32], frames[4u32] + 3u32);
+    store(frames[3u32], frames[5u32] + 3u32);
+    store(frames[2u32] + 4u32, frames[4u32] + 1u32);   // read-only alias only in A
+}
+
+fn release_frames(pool: Pool, frames: [u32], stamps: [u32]) -> bool {
+    var i: u32 = len(frames);
+    var passed: bool = true;
+    while i > 0u32 {
+        i = i - 1u32;
+        let old: Handle = Handle(frames[i], stamps[i]);
+        if !free(pool, old) { passed = false; }
+        if valid(pool, old) { passed = false; }
+    }
+    return passed;
+}
+
+fn report_pf(kind: u32, address: u32, error: u32) -> unit {
+    unsafe {
+        if kind == 0u32 { platform_write(cstr("PANIC #PF")); }
+        if kind == 1u32 { platform_write(cstr("PF readonly")); }
+        if kind == 2u32 { platform_write(cstr("PF absent")); }
+        if kind == 3u32 { platform_write(cstr("PF kernel-ro")); }
+        platform_write(cstr(" addr="));
+        decimal(address);
+        platform_write(cstr(" error="));
+        decimal(error);
+        platform_char(10u32);
+    }
+}
+
+export fn moraine_page_panic(address: u32, error: u32) -> unit {
+    report_pf(0u32, address, error);
+}
+
+fn check_translation(pool: Pool, frames: [u32], mode: u32) -> bool {
+    let va: u32 = 1073741824u32;
+    let alias: u32 = va + 4096u32;
+    let pattern_a: u32 = 286331153u32;
+    let pattern_b: u32 = 572662306u32;
+    var passed: bool = true;
+    unsafe {
+        let old_directory: u32 = platform_cr3();
+        let old_control: u32 = platform_cr0();
+        if old_control >= 2147483648u32 { return false; }
+        if platform_cr4() / 32u32 % 2u32 != 0u32 { return false; }
+        let flags: u32 = platform_pg_on(frames[0u32]);
+        if flags != old_control { passed = false; }
+        if platform_cr0() < 2147483648u32 { passed = false; }
+        if platform_cr0() / 65536u32 % 2u32 != 1u32 { passed = false; }
+        if mode == 2u32 {
+            let unexpected: u32 = platform_physical_load(va + 8192u32);
+            platform_fault();    // neither instruction can return in the negative test
+        }
+        if platform_cr3() != frames[0u32] { passed = false; }
+        store(va, pattern_a);
+        if load(alias) != pattern_a { passed = false; }
+        platform_pg_use(frames[1u32]);
+        if platform_cr3() != frames[1u32] { passed = false; }
+        if load(va) != 0u32 { passed = false; }
+        store(va, pattern_b);
+        let b: u32 = load(va);
+        if b != pattern_b { passed = false; }
+        let absent_error: u32 = platform_probe_absent(alias);
+        let absent_cr2: u32 = platform_cr2();
+        if absent_error != 0u32 { passed = false; }
+        if absent_cr2 != alias { passed = false; }
+        platform_pg_use(frames[0u32]);
+        let a: u32 = load(va);
+        if a != pattern_a { passed = false; }
+        let ro_error: u32 = platform_probe_ro(alias, 0u32);
+        let ro_cr2: u32 = platform_cr2();
+        if ro_error != 3u32 { passed = false; }
+        if ro_cr2 != alias { passed = false; }
+        if load(alias) != pattern_a { passed = false; }
+        let text_start: u32 = platform_layout(0u32);
+        let kernel_error: u32 = platform_probe_ro(text_start, load(text_start));
+        let kernel_cr2: u32 = platform_cr2();
+        if kernel_error != 3u32 { passed = false; }
+        if kernel_cr2 != text_start { passed = false; }
+        // Replace a live PTE while keeping CR3 unchanged, and invalidate that one VA.
+        store(frames[2u32], frames[5u32] + 3u32);
+        platform_pg_invalidate(va);
+        if load(va) != pattern_b { passed = false; }
+        store(frames[2u32], frames[4u32] + 3u32);
+        platform_pg_invalidate(va);
+        if load(va) != pattern_a { passed = false; }
+        if load(frames[4u32]) != pattern_a { passed = false; }
+        if load(frames[5u32]) != pattern_b { passed = false; }
+        if platform_cr3() != frames[0u32] { passed = false; }
+        if load(frames[0u32]) % 8u32 != 3u32 { passed = false; }
+        if load(frames[2u32]) % 8u32 != 3u32 { passed = false; }
+        if load(frames[2u32] + 4u32) % 8u32 != 1u32 { passed = false; }
+
+        platform_write(cstr("PAGING va="));
+        decimal(va);
+        platform_write(cstr(" a-dir="));
+        decimal(frames[0u32]);
+        platform_write(cstr(" b-dir="));
+        decimal(frames[1u32]);
+        platform_write(cstr(" a-phys="));
+        decimal(frames[4u32]);
+        platform_write(cstr(" b-phys="));
+        decimal(frames[5u32]);
+        platform_write(cstr(" a="));
+        decimal(a);
+        platform_write(cstr(" b="));
+        decimal(b);
+        platform_char(10u32);
+        report_pf(1u32, ro_cr2, ro_error);
+        report_pf(2u32, absent_cr2, absent_error);
+        report_pf(3u32, kernel_cr2, kernel_error);
+
+        let before: u32 = platform_ticks();
+        // Both scheduler stack pages and control data share the supervisor mapping.
+        if pool.count >= len(frames) + 2u32 { if !schedule(pool) { passed = false; } }
+        else { platform_idle(); }
+        let after: u32 = platform_ticks();
+        if after == before { passed = false; }
+        if platform_cr3() != frames[0u32] { passed = false; }
+        platform_pg_off(flags, old_directory);
+        if platform_cr0() != old_control { platform_fault(); }
+        if platform_cr3() != old_directory { platform_fault(); }
+    }
+    return passed;
+}
+
+// Pointerless user ABI: ticks(1), scalar report(2), exit(3), or -1.
+fn user_word(index: u32) -> u32 {
+    unsafe { return platform_user_word(index); }
+}
+fn user_set(index: u32, value: u32) -> unit {
+    unsafe { platform_user_set(index, value); }
+}
+export fn moraine_syscall(number: u32, value: u32, cs: u32) -> u32 {
+    if cs != 27u32 { return 4294967295u32; }
+    user_set(7u32, user_word(7u32) + 1u32);
+    if number == 0u32 { if value == 0u32 { if user_word(9u32) == 1u32 { return 2u32; } return 1u32; } }
+    if user_word(9u32) == 1u32 {
+        if number == 4u32 {
+            var printable: bool = value == 10u32;
+            if value == 9u32 { printable = true; }
+            if value >= 32u32 { if value <= 126u32 { printable = true; } }
+            if printable { if user_word(12u32) < 4096u32 {
+                user_set(12u32, user_word(12u32) + 1u32);
+                unsafe { platform_char(value); }
+                return 0u32;
+            } }
+        }
+        if number == 5u32 { if value == 0u32 { return user_word(10u32); } }
+        if number == 6u32 { if value < user_word(10u32) {
+            unsafe { return platform_boot_u8(platform_archive_buf() + value); }
+        } }
+        if number == 7u32 { if value == 0u32 { return user_word(11u32); } }
+        if number == 8u32 { if value < user_word(11u32) {
+            return load(4096u32 + value * 4u32 + archive_base());
+        } }
+    }
+    if number == 1u32 {
+        if value == 0u32 { unsafe { return platform_ticks(); } }
+    }
+    if number == 2u32 {
+        if value <= 65535u32 {
+            if user_word(5u32) == 0u32 {
+                user_set(4u32, value);
+                user_set(5u32, 1u32);
+                return 0u32;
+            }
+        }
+    }
+    if number == 3u32 {
+        if value <= 255u32 {
+            user_set(0u32, 1u32);
+            user_set(1u32, value);
+            return 0u32;
+        }
+    }
+    user_set(6u32, user_word(6u32) + 1u32);
+    return 4294967295u32;
+}
+
+fn check_user(frames: [u32], mode: u32, source: u32, length: u32) -> bool {
+    // User page directory U/S=1 only for the high user region. Global low maps stay U/S=0.
+    store(frames[0u32] + 1024u32, frames[2u32] + 7u32);
+    store(frames[2u32], frames[4u32] + 5u32);       // user RX (no NX for data in this mode)
+    store(frames[2u32] + 4u32, 0u32);                // no present guard page
+    store(frames[2u32] + 8u32, frames[5u32] + 7u32); // user stack
+    unsafe {
+        platform_user_copy(frames[4u32], source, length);
+        let original_cr0: u32 = platform_cr0();
+        let original_cr3: u32 = platform_cr3();
+        if original_cr0 >= 2147483648u32 { return false; }
+        if platform_cr4() / 32u32 % 2u32 != 0u32 { return false; }
+        let flags: u32 = platform_pg_on(frames[0u32]);
+        platform_user_enter(mode);
+        if platform_cr3() != frames[0u32] { platform_fault(); }
+        platform_pg_off(flags, original_cr3);
+        if platform_cr0() != original_cr0 { platform_fault(); }
+        if platform_cr3() != original_cr3 { platform_fault(); }
+    }
+    let reason: u32 = user_word(0u32);
+    let value: u32 = user_word(1u32);
+    let error: u32 = user_word(2u32);
+    let cpl: u32 = user_word(8u32);
+    if cpl != 3u32 { return false; }
+    if reason == 1u32 {
+        unsafe {
+            platform_write(cstr("USER cpl=3 status=exit code="));
+            decimal(value);
+            platform_write(cstr(" report="));
+            decimal(user_word(4u32));
+            platform_write(cstr(" denied="));
+            decimal(user_word(6u32));
+            platform_write(cstr(" irqs="));
+            decimal(user_word(3u32));
+            platform_char(10u32);
+        }
+        if mode != 0u32 { return false; }
+
+        return true;
+    }
+    if reason == 2u32 {
+        unsafe {
+            platform_write(cstr("USER cpl=3 status=pf addr="));
+            decimal(value);
+            platform_write(cstr(" error="));
+            decimal(error);
+            platform_char(10u32);
+        }
+        if mode != 1u32 { return false; }
+        if value != 1048576u32 { return false; }
+        if error != 5u32 { return false; }
+        return true;
+    }
+    if reason == 3u32 {
+        unsafe {
+            platform_write(cstr("USER cpl=3 status=gp ip="));
+            decimal(value);
+            platform_write(cstr(" error="));
+            decimal(error);
+            platform_char(10u32);
+        }
+        if mode != 2u32 { return false; }
+        if value < 1073741824u32 { return false; }
+        if value >= 1073745920u32 { return false; }
+        if error != 0u32 { return false; }
+        return true;
+    }
+    if reason == 4u32 { unsafe { platform_write(cstr("USER timeout\n")); } return true; }
+    if reason == 5u32 { unsafe { platform_write(cstr("USER invalid opcode\n")); } return true; }
+    return false;
+}
+
+fn paging(pool: Pool, mode: u32) -> unit {
+    paging_loaded(pool, mode, pool.base);
+}
+
+fn archive_base() -> u32 { unsafe { return platform_archive_buf(); } }
+
+fn paging_loaded(pool: Pool, mode: u32, boot_pool_start: u32) -> unit {
+    var source: u32 = 0u32;
+    var length: u32 = 0u32;
+    if mode >= 3u32 {
+        unsafe {
+            let info: u32 = platform_boot_info();
+            let kernel_end: u32 = platform_layout(3u32);
+            source = memory.app_module(info, kernel_end, boot_pool_start, 0u32);
+            length = memory.app_module(info, kernel_end, boot_pool_start, 1u32);
+            if source == 0u32 { platform_write(cstr("USER no valid app\n")); return; }
+        }
+    }
+    execute_image(pool, mode, source, length);
+}
+
+fn execute_image(pool: Pool, mode: u32, source: u32, length: u32) -> unit {
+    if pool.count == 0u32 {
+        unsafe { platform_write(cstr("PAGING unavailable rollback=0\n")); }
+        return;
+    }
+    let first: u32 = pool.base / 4194304u32;
+    let last: u32 = (pool.base + pool.count * 4096u32 - 1u32) / 4194304u32;
+    var need: u32 = 8u32 + last - first;
+    if first == 0u32 { need = need - 1u32; }
+    var frames: [u32; 12] = [0u32,0u32,0u32,0u32,0u32,0u32,0u32,0u32,0u32,0u32,0u32,0u32];
+    var stamps: [u32; 12] = [0u32,0u32,0u32,0u32,0u32,0u32,0u32,0u32,0u32,0u32,0u32,0u32];
+    if need > len(frames) {
+        unsafe { platform_write(cstr("PAGING unavailable rollback=0\n")); }
+        return;
+    }
+    var count: u32 = 0u32;
+    while count < need {
+        let got: Handle = allocate(pool);
+        if got.stamp == 0u32 {
+            let clean: bool = release_frames(pool, slice(frames, 0u32, count), slice(stamps, 0u32, count));
+            unsafe {
+                if clean {
+                    if mode >= 3u32 { platform_write(cstr("USER unavailable rollback=")); }
+                    else { platform_write(cstr("PAGING unavailable rollback=")); }
+                    decimal(count);
+                    platform_char(10u32);
+                } else { platform_write(cstr("PAGING FAIL rollback\n")); }
+            }
+            return;
+        }
+        frames[count] = got.address;
+        stamps[count] = got.stamp;
+        count = count + 1u32;
+    }
+    build_spaces(pool, slice(frames, 0u32, count));
+    var passed: bool = false;
+    if mode >= 3u32 { passed = check_user(slice(frames, 0u32, count), mode - 3u32, source, length); }
+    else { passed = check_translation(pool, slice(frames, 0u32, count), mode); }
+    // check_translation restores CR0/CR3 before any directory, table or data is freed.
+    if !release_frames(pool, slice(frames, 0u32, count), slice(stamps, 0u32, count)) { passed = false; }
+    unsafe {
+        if passed {
+            if mode >= 3u32 { platform_write(cstr("USER PASS cr0-restored=1 reaped=")); }
+            else { platform_write(cstr("PAGING PASS cr0-restored=1 invlpg=1 reaped=")); }
+            decimal(count);
+            platform_char(10u32);
+        } else {
+            if mode >= 3u32 { platform_write(cstr("USER FAIL\n")); }
+            else { platform_write(cstr("PAGING FAIL\n")); }
+        }
+    }
+}
+
+fn decimal(value: u32) -> unit {
+    if value >= 10u32 { decimal(value / 10u32); }
+    unsafe { platform_char(48u32 + value % 10u32); }
+}
+
+fn range(index: u32) -> unit {
+    unsafe {
+        decimal(platform_layout(index));
+        platform_char(58u32);
+        decimal(platform_layout(index + 1u32));
+    }
+}
+
+fn equals(a: [u32], b: [u32]) -> bool {
+    if len(a) != len(b) { return false; }
+    var i: u32 = 0u32;
+    while i < len(a) {
+        if a[i] != b[i] { return false; }
+        i = i + 1u32;
+    }
+    return true;
+}
+
+fn next_space(line: [u32]) -> u32 {
+    var index: u32 = 4u32;
+    while index < len(line) {
+        if line[index] == 32u32 { return index; }
+        index = index + 1u32;
+    }
+    return index;
+}
+
+fn run_archive(line: [u32], pool: Pool) -> unit {
+    if len(line) < 7u32 { unsafe { platform_write(cstr("RUN usage: run app file\n")); } return; }
+    let split: u32 = next_space(line);
+    if split == 4u32 { unsafe { platform_write(cstr("RUN usage: run app file\n")); } return; }
+    if split + 1u32 >= len(line) { unsafe { platform_write(cstr("RUN usage: run app file\n")); } return; }
+    let arg_len: u32 = len(line) - split - 1u32;
+    if arg_len > 31u32 { unsafe { platform_write(cstr("RUN invalid filename\n")); } return; }
+    unsafe {
+        let info: u32 = platform_boot_info();
+        let top: u32 = platform_layout(3u32);
+        let base: u32 = memory.boot_module(info, top, pool.base, 0u32);
+        let size: u32 = memory.boot_module(info, top, pool.base, 1u32);
+        if !archive.validate(base, size) { platform_write(cstr("RUN no valid archive\n")); return; }
+        let app: u32 = archive.lookup(base, size, slice(line, 4u32, split - 4u32));
+        if archive.entry(base, size, app, 2u32) != 1u32 { platform_write(cstr("RUN unknown command\n")); return; }
+        let file: u32 = archive.lookup(base, size, slice(line, split + 1u32, arg_len));
+        if archive.entry(base, size, file, 2u32) != 2u32 { platform_write(cstr("RUN file not found\n")); return; }
+        let bytes: u32 = archive.entry(base, size, file, 1u32);
+        let file_offset: u32 = archive.entry(base, size, file, 0u32);
+        platform_user_copy(archive_base(), base + file_offset, bytes);
+        var i: u32 = 0u32;
+        while i < arg_len {
+            store(archive_base() + 4096u32 + i * 4u32, line[split + 1u32 + i]);
+            i = i + 1u32;
+        }
+        user_set(9u32, 1u32);
+        user_set(10u32, bytes);
+        user_set(11u32, arg_len);
+        user_set(12u32, 0u32);
+        let source: u32 = base + archive.entry(base, size, app, 0u32) + 12u32;
+        let length: u32 = archive.entry(base, size, app, 1u32) - 12u32;
+        execute_image(pool, 3u32, source, length);
+        user_set(9u32, 0u32);
+    }
+}
+
+fn run_prefix(line: [u32]) -> bool {
+    if len(line) < 4u32 { return false; }
+    if line[0u32] != 114u32 { return false; }
+    if line[1u32] != 117u32 { return false; }
+    if line[2u32] != 110u32 { return false; }
+    return line[3u32] == 32u32;
+}
+
+fn command(line: [u32], pool: Pool, records: u32, usable: u32) -> unit {
+    if run_prefix(line) { run_archive(line, pool); return; }
+    let mem: [u32; 3] = [109u32, 101u32, 109u32];
+    let ticks: [u32; 5] = [116u32, 105u32, 99u32, 107u32, 115u32];
+    let trap: [u32; 4] = [116u32, 114u32, 97u32, 112u32];
+    let panic: [u32; 5] = [112u32, 97u32, 110u32, 105u32, 99u32];
+    let help: [u32; 4] = [104u32, 101u32, 108u32, 112u32];
+    let pages: [u32; 5] = [112u32, 97u32, 103u32, 101u32, 115u32];
+    let pagecheck: [u32; 9] = [112u32, 97u32, 103u32, 101u32, 99u32, 104u32, 101u32, 99u32, 107u32];
+    let exhaust_cmd: [u32; 7] = [101u32, 120u32, 104u32, 97u32, 117u32, 115u32, 116u32];
+    let schedule_cmd: [u32; 8] = [115u32, 99u32, 104u32, 101u32, 100u32, 117u32, 108u32, 101u32];
+    let schedfail_cmd: [u32; 9] = [115u32, 99u32, 104u32, 101u32, 100u32, 102u32, 97u32, 105u32, 108u32];
+    let paging_cmd: [u32; 6] = [112u32, 97u32, 103u32, 105u32, 110u32, 103u32];
+    let pgfail_cmd: [u32; 6] = [112u32, 103u32, 102u32, 97u32, 105u32, 108u32];
+    let pgpanic_cmd: [u32; 7] = [112u32, 103u32, 112u32, 97u32, 110u32, 105u32, 99u32];
+    let user_cmd: [u32; 4] = [117u32, 115u32, 101u32, 114u32];
+    let userpf_cmd: [u32; 6] = [117u32, 115u32, 101u32, 114u32, 112u32, 102u32];
+    let usergp_cmd: [u32; 6] = [117u32, 115u32, 101u32, 114u32, 103u32, 112u32];
+    let userfail_cmd: [u32; 8] = [117u32, 115u32, 101u32, 114u32, 102u32, 97u32, 105u32, 108u32];
+    let quit: [u32; 4] = [101u32, 120u32, 105u32, 116u32];
+
+    if equals(line, slice(mem, 0u32, len(mem))) {
+        unsafe { platform_write(cstr("MEM rx=")); }
+        range(0u32);
+        unsafe { platform_write(cstr(" rw=")); }
+        range(2u32);
+        unsafe { platform_write(cstr(" stack=")); }
+        range(4u32);
+        unsafe { platform_write(cstr(" idt=")); }
+        range(6u32);
+        unsafe { platform_char(10u32); }
+        return;
+    }
+
+    if equals(line, slice(pages, 0u32, len(pages))) {
+        unsafe {
+            if pool.count == 0u32 { platform_write(cstr("PAGES unavailable\n")); return; }
+            platform_write(cstr("PAGES base="));
+            decimal(pool.base);
+            platform_write(cstr(" count="));
+            decimal(pool.count);
+            platform_write(cstr(" records="));
+            decimal(records);
+            platform_write(cstr(" usable-mib="));
+            decimal(usable);
+            platform_char(10u32);
+        }
+        return;
+    }
+    if equals(line, slice(pagecheck, 0u32, len(pagecheck))) {
+        unsafe {
+            if pool.count < 2u32 { platform_write(cstr("PAGECHECK unavailable\n")); return; }
+            let result: Check = check_pages(pool, platform_layout(0u32));
+            if !result.passed { platform_write(cstr("PAGECHECK FAIL\n")); return; }
+            platform_write(cstr("PAGECHECK PASS first="));
+            decimal(result.first);
+            platform_write(cstr(" second="));
+            decimal(result.second);
+            platform_write(cstr(" zero=1 reuse=1 stale=1\n"));
+        }
+        return;
+    }
+    if equals(line, slice(exhaust_cmd, 0u32, len(exhaust_cmd))) {
+        unsafe {
+            if pool.count == 0u32 { platform_write(cstr("EXHAUST unavailable\n")); return; }
+            if !exhaust(pool) { platform_write(cstr("EXHAUST FAIL\n")); return; }
+            platform_write(cstr("EXHAUST PASS count="));
+            decimal(pool.count);
+            platform_char(10u32);
+        }
+        return;
+    }
+    if equals(line, slice(schedule_cmd, 0u32, len(schedule_cmd))) {
+        let result: bool = schedule(pool);
+        return;
+    }
+    if equals(line, slice(schedfail_cmd, 0u32, len(schedfail_cmd))) {
+        if pool.count == 0u32 { let result: bool = schedule(pool); }
+        else { let result: bool = schedule(Pool(pool.base, 1u32)); }
+        return;
+    }
+    if equals(line, slice(paging_cmd, 0u32, len(paging_cmd))) {
+        paging(pool, 0u32);
+        return;
+    }
+    if equals(line, slice(pgfail_cmd, 0u32, len(pgfail_cmd))) {
+        if pool.count < 4u32 { paging(pool, 0u32); }
+        else { paging(Pool(pool.base, 4u32), 0u32); }
+        return;
+    }
+    if equals(line, slice(pgpanic_cmd, 0u32, len(pgpanic_cmd))) {
+        paging(pool, 2u32);
+        return;
+    }
+    if equals(line, slice(user_cmd, 0u32, len(user_cmd))) {
+        paging(pool, 3u32);
+        return;
+    }
+    if equals(line, slice(userpf_cmd, 0u32, len(userpf_cmd))) {
+        paging(pool, 4u32);
+        return;
+    }
+    if equals(line, slice(usergp_cmd, 0u32, len(usergp_cmd))) {
+        paging(pool, 5u32);
+        return;
+    }
+    if equals(line, slice(userfail_cmd, 0u32, len(userfail_cmd))) {
+        if pool.count < 4u32 { paging(pool, 3u32); }
+        else { paging_loaded(Pool(pool.base, 4u32), 3u32, pool.base); }
+        return;
+    }
+    if equals(line, slice(ticks, 0u32, len(ticks))) {
+        unsafe {
+            platform_write(cstr("TICKS "));
+            decimal(platform_ticks());
+            platform_char(10u32);
+        }
+        return;
+    }
+
+    if equals(line, slice(trap, 0u32, len(trap))) {
+        unsafe {
+            platform_breakpoint();
+            platform_write(cstr("TRAP returned\n"));
+        }
+        return;
+    }
+
+    if equals(line, slice(panic, 0u32, len(panic))) {
+        unsafe { platform_fault(); }
+        return;
+    }
+
+    if equals(line, slice(help, 0u32, len(help))) {
+        unsafe { platform_write(cstr("HELP mem pages pagecheck exhaust schedule schedfail paging pgfail pgpanic user userpf usergp userfail ticks trap panic help exit\n")); }
+        return;
+    }
+
+    if equals(line, slice(quit, 0u32, len(quit))) {
+        unsafe {
+            platform_write(cstr("BYE\n"));
+            platform_finish(0u32);
+        }
+        return;
+    }
+    unsafe { platform_write(cstr("ERR unknown-command\n")); }
+}
+
+export fn moraine_trap(vector: u32) -> unit {
+    unsafe {
+        platform_write(cstr("TRAP vector="));
+        decimal(vector);
+        platform_char(10u32);
+    }
+}
+
+export fn moraine_panic(vector: u32) -> unit {
+    unsafe {
+        platform_write(cstr("PANIC vector="));
+        decimal(vector);
+        platform_char(10u32);
+    }
+}
+
+export fn moraine_entry(negative: u32) -> u32 {
+    var input: [u32; 68] = [0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32];
+    var count: u32 = 0u32;
+    var too_long: bool = false;
+    unsafe {
+        let info: u32 = platform_boot_info();
+        let kernel_end: u32 = platform_layout(3u32);
+        let pool: Pool = Pool(memory.discover(info, kernel_end, 0u32), memory.discover(info, kernel_end, 1u32));
+        let records: u32 = memory.discover(info, kernel_end, 2u32);
+        let usable: u32 = memory.discover(info, kernel_end, 3u32);
+        platform_write(cstr("MORAINE KERNEL READY\n"));
+        if negative != 0u32 { platform_fault(); }
+        while true {
+            var byte: u32 = platform_read();
+            if byte == 13u32 { byte = 10u32; }
+            if byte == 256u32 {
+                platform_idle();
+            } else {
+                if byte == 10u32 {
+                    if too_long { platform_write(cstr("ERR line-too-long\n")); }
+                    else { if count != 0u32 { command(slice(input, 0u32, count), pool, records, usable); } }
+                    count = 0u32;
+                    too_long = false;
+                } else {
+                    if byte == 8u32 {
+                        if !too_long { if count > 0u32 { count = count - 1u32; } }
+                    } else {
+                        if byte >= 32u32 {
+                            if byte < 127u32 {
+                                var max_line: u32 = 16u32;
+                                if count >= 4u32 { if run_prefix(slice(input, 0u32, count)) { max_line = len(input); } }
+                                if count < max_line {
+                                    input[count] = byte;
+                                    count = count + 1u32;
+                                } else { too_long = true; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return 1u32;
+}

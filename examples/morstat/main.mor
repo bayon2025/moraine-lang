@@ -1,0 +1,80 @@
+import core "std:core";
+import io "std:io";
+
+extern "C" fn moraine_os_arg_equal(index: i32, value: ptr) -> i32;
+extern "C" fn moraine_os_text(stream: i32, value: ptr) -> i32;
+
+struct Stats { bytes: u64, newlines: u64, sum: u64, failed: bool }
+
+fn collect(file: i32) -> Stats {
+    var bytes: u64 = 0u64;
+    var newlines: u64 = 0u64;
+    var sum: u64 = 0u64;
+    var byte: u64 = io.read_byte(file);
+    while core.is_byte(byte) {
+        bytes = bytes + 1u64;
+        if core.is_line_feed(byte) { newlines = newlines + 1u64; }
+        sum = sum + byte;
+        byte = io.read_byte(file);
+    }
+    return Stats(bytes, newlines, sum, byte != 256u64);
+}
+
+fn output(result: Stats) -> i32 {
+    unsafe { if moraine_os_text(1, cstr("bytes=")) != 0 { return 5; } }
+    if io.write_u64(1, result.bytes) != 0 { return 5; }
+    unsafe { if moraine_os_text(1, cstr(" newlines=")) != 0 { return 5; } }
+    if io.write_u64(1, result.newlines) != 0 { return 5; }
+    unsafe { if moraine_os_text(1, cstr(" sum64=")) != 0 { return 5; } }
+    if io.write_u64(1, result.sum) != 0 { return 5; }
+    if io.write_byte(1, 10u64) != 0 { return 5; }
+    if io.flush(1) != 0 { return 5; }
+    return 0;
+}
+
+fn usage(help: bool) -> i32 {
+    if help {
+        unsafe {
+            if moraine_os_text(1, cstr("Usage: morstat [--] FILE\nPrint byte count, LF count, and non-cryptographic byte sum modulo 2^64.\n")) != 0 { return 5; }
+        }
+        if io.flush(1) != 0 { return 5; }
+        return 0;
+    }
+    unsafe {
+        let ignored: i32 = moraine_os_text(2, cstr("Usage: morstat [--] FILE\n"));
+    }
+    return 2;
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    var path_index: i32 = 1;
+    if argc == 2 {
+        unsafe {
+            if moraine_os_arg_equal(1, cstr("--help")) != 0 { return usage(true); }
+            if moraine_os_arg_equal(1, cstr("-h")) != 0 { return usage(true); }
+        }
+        if io.arg_byte(1, 0u64) == 45u64 { return usage(false); }
+    } else {
+        if argc != 3 { return usage(false); }
+        unsafe {
+            if moraine_os_arg_equal(1, cstr("--")) == 0 { return usage(false); }
+        }
+        path_index = 2;
+    }
+    let file: i32 = io.open_file_arg(path_index);
+    if file < 0 {
+        unsafe { let ignored: i32 = moraine_os_text(2, cstr("morstat: cannot open a readable regular file\n")); }
+        return 3;
+    }
+    let result: Stats = collect(file);
+    let closed: i32 = io.close(file);
+    if result.failed {
+        unsafe { let ignored: i32 = moraine_os_text(2, cstr("morstat: file read failed\n")); }
+        return 4;
+    }
+    if closed != 0 {
+        unsafe { let ignored: i32 = moraine_os_text(2, cstr("morstat: file close failed\n")); }
+        return 4;
+    }
+    return output(result);
+}

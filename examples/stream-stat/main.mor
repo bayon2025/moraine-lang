@@ -1,0 +1,44 @@
+import stats "std:stats";
+import io "std:io";
+
+extern "C" fn moraine_os_text(stream: i32, value: ptr) -> i32;
+
+fn output(bytes: u32, lines: u32, sum: u32) -> i32 {
+    unsafe { if moraine_os_text(1, cstr("bytes=")) != 0 { return 5; } }
+    if io.write_u64(1, widen_u64(bytes)) != 0 { return 5; }
+    unsafe { if moraine_os_text(1, cstr(" newlines=")) != 0 { return 5; } }
+    if io.write_u64(1, widen_u64(lines)) != 0 { return 5; }
+    unsafe { if moraine_os_text(1, cstr(" sum32=")) != 0 { return 5; } }
+    if io.write_u64(1, widen_u64(sum)) != 0 { return 5; }
+    if io.write_byte(1, 10u64) != 0 { return 5; }
+    if io.flush(1) != 0 { return 5; }
+    return 0;
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc != 2 {
+        unsafe { let ignored: i32 = moraine_os_text(2, cstr("Usage: stream-stat FILE\n")); }
+        return 2;
+    }
+    let file: i32 = io.open_file_arg(1);
+    if file < 0 { return 3; }
+    var bytes: u32 = 0u32;
+    var lines: u32 = 0u32;
+    var sum: u32 = 0u32;
+    var read: u64 = io.read_byte(file);
+    while read <= 255u64 {
+        if bytes == 4294967295u32 {
+            let closed: i32 = io.close(file);
+            return 4;
+        }
+        let byte: u32 = narrow_u32(read);
+        bytes = stats.count_byte(bytes, byte);
+        lines = stats.count_lf(lines, byte);
+        sum = stats.sum_byte(sum, byte);
+        read = io.read_byte(file);
+    }
+    let closed: i32 = io.close(file);
+    if read != 256u64 { return 4; }
+    if closed != 0 { return 4; }
+    return output(bytes, lines, sum);
+}

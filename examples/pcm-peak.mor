@@ -1,0 +1,24 @@
+// Contract: 0..65536 native-endian signed PCM16 samples (not bytes).
+// Caller owns the buffer and keeps it readable and unchanged until return.
+// Returns 0..32768 or -1 for null/nonempty, excessive count or odd alignment.
+export fn moraine_pcm_peak(samples: ptr, count: u32) -> i32 {
+    if count == 0u32 { return 0; }
+    if count > 65536u32 { return -1; }
+    unsafe {
+        if samples == null_ptr() { return -1; }
+        if !ptr_aligned_i16(samples) { return -1; }
+        return peak(unsafe_view_i16(samples, count));
+    }
+}
+
+fn peak(samples: [i16]) -> i32 {
+    var maximum: i32 = 0;
+    var i: u32 = 0u32;
+    while i < len(samples) {
+        var value: i32 = widen_i32(samples[i]);
+        if value < 0 { value = -value; }
+        if value > maximum { maximum = value; }
+        i = i + 1u32;
+    }
+    return maximum;
+}

@@ -1,0 +1,15 @@
+// This function needs no C calls or unsafe in the Moraine source.
+export fn moraine_buffer_demo(count: u32, early: i32) -> i32 {
+    using bytes = alloc_u8(count);
+    if !buffer_ok(bytes) { return -1; }
+    if early != 0 { return -2; }
+
+    // The allocation is initialized to zero, not uninitialized memory.
+    bytes[0u32] = bytes[0u32] + 7u8;
+    using result = move bytes;
+    let value: u8 = result[0u32];
+    free result;
+
+    if value == 7u8 { return 7; }
+    return -3;
+}

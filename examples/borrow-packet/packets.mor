@@ -1,0 +1,16 @@
+// Packet: one byte payload length, then exactly two 8-bit sample values.
+pub fn process(packet: borrow mut [u8]) -> outcome {
+    if len(packet) != 3u32 { return err(2); }
+    if packet[0u32] != 2u8 { return err(2); }
+    bump(borrow mut packet);
+    return ok(checksum(borrow packet, borrow packet));
+}
+
+fn bump(packet: borrow mut [u8]) -> unit {
+    packet[1u32] = packet[1u32] + 1u8;
+    packet[2u32] = packet[2u32] + 1u8;
+}
+
+fn checksum(left: borrow [u8], right: borrow [u8]) -> i32 {
+    return widen_i32(left[1u32]) + widen_i32(right[2u32]);
+}

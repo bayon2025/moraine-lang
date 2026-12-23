@@ -1,0 +1,35 @@
+// Binary game save: version byte, item count byte, then item values.
+struct Summary { valid: bool, items: u32, total: u32 }
+
+fn summarize(bytes: [u8]) -> Summary {
+    if len(bytes) < 2u32 { return Summary(false, 0u32, 0u32); }
+    if bytes[0u32] != 1u8 { return Summary(false, 0u32, 0u32); }
+    let count: u32 = widen_u32(bytes[1u32]);
+    if count != len(bytes) - 2u32 { return Summary(false, 0u32, 0u32); }
+    return Summary(true, count, sum(slice(bytes, 2u32, count)));
+}
+
+fn sum(items: [u8]) -> u32 {
+    var total: u32 = 0u32;
+    var i: u32 = 0u32;
+    while i < len(items) {
+        total = total + widen_u32(items[i]);
+        i = i + 1u32;
+    }
+    return total;
+}
+
+// Scalar C boundary; the parser itself has no C or OS dependency.
+export fn packet_demo() -> u32 {
+    let save: [u8; 5] = [1u8, 3u8, 5u8, 6u8, 7u8];
+    let result: Summary = summarize(slice(save, 0u32, len(save)));
+    if !result.valid { return 0u32; }
+    return result.items * 100u32 + result.total;
+}
+
+export fn malformed_demo() -> u32 {
+    let save: [u8; 3] = [1u8, 9u8, 5u8];
+    let result: Summary = summarize(slice(save, 0u32, len(save)));
+    if result.valid { return 1u32; }
+    return 0u32;
+}

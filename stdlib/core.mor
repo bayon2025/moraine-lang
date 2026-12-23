@@ -1,0 +1,3 @@
+// Pure helpers: no hosted calls, allocator, or mandatory runtime.
+pub fn is_byte(value: u64) -> bool { return value <= 255u64; }
+pub fn is_line_feed(value: u64) -> bool { return value == 10u64; }

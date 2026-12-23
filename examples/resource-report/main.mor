@@ -1,0 +1,15 @@
+import scoring "score.mor";
+
+extern "C" fn fixture_open(mode: i32) -> ptr;
+extern "C" fn fixture_read(file: ptr) -> i32;
+extern "C" fn fixture_close(file: ptr) -> unit;
+
+export fn moraine_report(mode: i32) -> i32 {
+    unsafe {
+        let file: ptr = fixture_open(mode);
+        if file == null_ptr() { return -1; }
+        defer fixture_close(file);
+        if mode == 1 { return -2; }
+        return scoring.reading_score(fixture_read(file));
+    }
+}

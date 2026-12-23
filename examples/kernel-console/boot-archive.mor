@@ -1,0 +1,130 @@
+// Immutable MFS1 boot module. Caller supplies independently reserved physical
+// range; no parser read may leave that range even for malformed input.
+extern "C" fn platform_boot_u32(addr: u32) -> u32;
+extern "C" fn platform_boot_u8(addr: u32) -> u32;
+fn read32(addr: u32) -> u32 { unsafe { return platform_boot_u32(addr); } }
+fn read8(addr: u32) -> u32 { unsafe { return platform_boot_u8(addr); } }
+
+fn alnum(c: u32) -> bool {
+    if c >= 97u32 { if c <= 122u32 { return true; } }
+    if c >= 48u32 { if c <= 57u32 { return true; } }
+    return false;
+}
+fn valid_name(addr: u32) -> bool {
+    if !alnum(read8(addr)) { return false; }
+    var index: u32 = 1u32;
+    var ended: bool = false;
+    while index < 32u32 {
+        let c: u32 = read8(addr + index);
+        if ended {
+            if c != 0u32 { return false; }
+        } else {
+            if c == 0u32 { ended = true; }
+            else {
+                if !alnum(c) {
+                    if c != 95u32 { if c != 46u32 { if c != 45u32 { return false; } } }
+                }
+            }
+        }
+        index = index + 1u32;
+    }
+    return ended;
+}
+fn same_name(left: u32, right: u32) -> bool {
+    var i: u32 = 0u32;
+    while i < 32u32 {
+        if read8(left + i) != read8(right + i) { return false; }
+        i = i + 1u32;
+    }
+    return true;
+}
+fn row(base: u32, id: u32) -> u32 { return base + 16u32 + (id - 1u32) * 48u32; }
+fn app(addr: u32, size: u32) -> bool {
+    if size < 13u32 { return false; }
+    if size > 4108u32 { return false; }
+    if read32(addr) != 1347436877u32 { return false; }
+    if read32(addr + 4u32) != 1u32 { return false; }
+    return read32(addr + 8u32) == size - 12u32;
+}
+
+pub fn validate(base: u32, length: u32) -> bool {
+    if length < 16u32 { return false; }
+    if length > 65536u32 { return false; }
+    if base < 4096u32 { return false; }
+    if base >= 1073741824u32 { return false; }
+    if length > 1073741824u32 - base { return false; }
+    if read32(base) != 827541069u32 { return false; }
+    if read32(base + 4u32) != 1u32 { return false; }
+    let count: u32 = read32(base + 8u32);
+    if count > 16u32 { return false; }
+    let table_bytes: u32 = count * 48u32;
+    if read32(base + 12u32) != table_bytes { return false; }
+    if table_bytes > length - 16u32 { return false; }
+    var next: u32 = 16u32 + table_bytes;
+    var id: u32 = 1u32;
+    while id <= count {
+        let addr: u32 = row(base, id);
+        if !valid_name(addr) { return false; }
+        var prev: u32 = 1u32;
+        while prev < id {
+            if same_name(addr, row(base, prev)) { return false; }
+            prev = prev + 1u32;
+        }
+        let kind: u32 = read32(addr + 32u32);
+        let offset: u32 = read32(addr + 36u32);
+        let size: u32 = read32(addr + 40u32);
+        if read32(addr + 44u32) != 0u32 { return false; }
+        if offset != next { return false; }
+        if size > length - next { return false; }
+        if kind == 1u32 {
+            if !app(base + offset, size) { return false; }
+        } else {
+            if kind != 2u32 { return false; }
+            if size > 4096u32 { return false; }
+        }
+        next = next + size;
+        id = id + 1u32;
+    }
+    return next == length;
+}
+pub fn count(base: u32, length: u32) -> u32 {
+    if !validate(base, length) { return 0u32; }
+    return read32(base + 8u32);
+}
+// Indexes are 1-based. Fields: 0 relative offset, 1 payload length
+// (includes MAPP header for kind 1), 2 kind. Zero on invalid input.
+pub fn entry(base: u32, length: u32, id: u32, field: u32) -> u32 {
+    if id == 0u32 { return 0u32; }
+    if id > count(base, length) { return 0u32; }
+    let addr: u32 = row(base, id);
+    if field == 0u32 { return read32(addr + 36u32); }
+    if field == 1u32 { return read32(addr + 40u32); }
+    if field == 2u32 { return read32(addr + 32u32); }
+    return 0u32;
+}
+pub fn name_byte(base: u32, length: u32, id: u32, index: u32) -> u32 {
+    if id == 0u32 { return 0u32; }
+    if index >= 32u32 { return 0u32; }
+    if id > count(base, length) { return 0u32; }
+    return read8(row(base, id) + index);
+}
+pub fn lookup(base: u32, length: u32, name: [u32]) -> u32 {
+    let n: u32 = len(name);
+    if n == 0u32 { return 0u32; }
+    if n > 31u32 { return 0u32; }
+    let entries: u32 = count(base, length);
+    var id: u32 = 1u32;
+    while id <= entries {
+        let addr: u32 = row(base, id);
+        var i: u32 = 0u32;
+        var same: bool = true;
+        while i < n {
+            if name[i] == 0u32 { return 0u32; }
+            if read8(addr + i) != name[i] { same = false; }
+            i = i + 1u32;
+        }
+        if same { if read8(addr + n) == 0u32 { return id; } }
+        id = id + 1u32;
+    }
+    return 0u32;
+}

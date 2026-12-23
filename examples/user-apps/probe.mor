@@ -1,0 +1,23 @@
+extern "C" fn user_call(number: u32, value: u32) -> u32;
+extern "C" fn user_supervisor_read() -> u32;
+extern "C" fn user_cli() -> unit;
+
+// Only this freestanding integer program is copied into the user executable page.
+export fn moraine_user_program(mode: u32) -> u32 {
+    unsafe {
+        if user_call(0u32, 0u32) != 1u32 { return 90u32; }
+        if mode == 1u32 { return user_supervisor_read(); }
+        if mode == 2u32 { user_cli(); return 91u32; }
+        if user_call(999u32, 0u32) != 4294967295u32 { return 92u32; }
+        let start: u32 = user_call(1u32, 0u32);
+        var now: u32 = start;
+        var budget: u32 = 0u32;
+        while now - start < 4u32 {
+            now = user_call(1u32, 0u32);
+            budget = budget + 1u32;
+            if budget == 4000000u32 { return 93u32; }
+        }
+        if user_call(2u32, 1337u32) != 0u32 { return 94u32; }
+        return 42u32;
+    }
+}

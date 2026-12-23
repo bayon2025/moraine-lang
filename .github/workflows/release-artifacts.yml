@@ -1,0 +1,69 @@
+name: Build source release artifact
+
+# Deliberately manual: no release, tag creation, registry publication, or deploy.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Run tests and hosted SDK smoke
+        run: |
+          python --version
+          clang --version
+          python moraine.py doctor
+          if command -v qemu-system-i386 >/dev/null || command -v qemu-system-x86_64 >/dev/null; then
+            echo "QEMU is present; QEMU tests run subject to their prerequisites."
+          else
+            echo "QEMU guest tests are skipped by their test guards."
+          fi
+          python -m unittest discover -s tests -v
+          python tools/sdk_smoke.py
+
+      - name: Build and verify the source archive
+        id: package
+        run: |
+          version="$(python -c 'from moraine_version import VERSION; print(VERSION)')"
+          [[ "$version" =~ ^[0-9]+[.][0-9]+([.][0-9]+)?$ ]]
+          artifact_dir="${RUNNER_TEMP}/moraine-release-artifact"
+          mkdir -- "$artifact_dir"
+          work="$(mktemp -d "${RUNNER_TEMP}/moraine-release.XXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          filename="moraine-${version}-source.tar.gz"
+          python moraine.py release build -o "$artifact_dir/$filename"
+          python moraine.py release verify "$artifact_dir/$filename"
+          python moraine.py release build -o "$work/second.tar.gz"
+          cmp "$artifact_dir/$filename" "$work/second.tar.gz"
+          tar -xzf "$artifact_dir/$filename" -C "$work"
+          python "$work/moraine-$version/tools/sdk_smoke.py"
+          (cd "$artifact_dir" && sha256sum "$filename" > "$filename.sha256" && sha256sum --check "$filename.sha256")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Upload runner artifact (not a published release)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: moraine-${{ steps.package.outputs.version }}-source-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/moraine-release-artifact/*
+          if-no-files-found: error
+          retention-days: 7

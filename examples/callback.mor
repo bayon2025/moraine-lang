@@ -1,0 +1,4 @@
+extern "C" fn c_scale(value: i32) -> i32;
+export fn moraine_score(value: i32) -> i32 {
+    unsafe { return c_scale(value) + 7; }
+}

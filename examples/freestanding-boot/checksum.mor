@@ -1,0 +1,10 @@
+// Bounded byte sum: no heap, OS, standard library, or crypto.
+pub fn checksum(data: [u8]) -> u32 {
+    var total: u32 = 0u32;
+    var i: u32 = 0u32;
+    while i < len(data) {
+        total = total + widen_u32(data[i]);
+        i = i + 1u32;
+    }
+    return total;
+}

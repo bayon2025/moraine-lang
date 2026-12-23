@@ -1,0 +1,8 @@
+import math "pkg:math";
+extern "C" fn user_call(number: u32, value: u32) -> u32;
+
+export fn moraine_user_program(mode: u32) -> u32 {
+    if math.answer(40) != 42 { return 1u32; }
+    unsafe { if user_call(2u32, 42u32) != 0u32 { return 2u32; } }
+    return 0u32;
+}

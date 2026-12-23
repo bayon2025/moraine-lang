@@ -1,0 +1,6 @@
+import core "std:core";
+export fn classify_byte(value: u64) -> u32 {
+    if !core.is_byte(value) { return 2u32; }
+    if core.is_line_feed(value) { return 1u32; }
+    return 0u32;
+}

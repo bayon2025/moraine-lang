@@ -1,0 +1,7 @@
+import abi "abi.mor";
+
+export fn moraine_user_program(mode: u32) -> u32 {
+    if abi.version() != 1u32 { return 90u32; }
+    if !abi.report(2026u32) { return 95u32; }
+    return 7u32;
+}

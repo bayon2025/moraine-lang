@@ -1,0 +1,24 @@
+import compute "checksum.mor";
+
+extern "C" fn platform_write(text: ptr) -> unit;
+extern "C" fn platform_char(byte: u32) -> unit;
+
+fn decimal(value: u32) -> unit {
+    if value >= 10u32 { decimal(value / 10u32); }
+    unsafe { platform_char(48u32 + value % 10u32); }
+}
+
+export fn moraine_entry(negative: u32) -> u32 {
+    let packet: [u8; 4] = [1u8, 4u8, 9u8, 16u8];
+    let actual: u32 = compute.checksum(slice(packet, 0u32, len(packet)));
+    let expected: u32 = 30u32 + negative;
+    let status: bool = actual == expected;
+    unsafe {
+        if status { platform_write(cstr("MORAINE PASS sum=")); }
+        else { platform_write(cstr("MORAINE FAIL sum=")); }
+    }
+    decimal(actual);
+    unsafe { platform_char(10u32); }
+    if status { return 0u32; }
+    return 1u32;
+}

@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15-intel]
+        python: ['3.11', '3.12']
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Identify toolchain and test scope
+        run: |
+          python --version
+          clang --version
+          python moraine.py doctor
+          if [[ "$(uname -s)" == Linux ]] && { command -v qemu-system-i386 >/dev/null || command -v qemu-system-x86_64 >/dev/null; }; then
+            echo "QEMU is present; Linux QEMU tests run subject to their prerequisites."
+          else
+            echo "QEMU guest tests are skipped by their test guards on this runner."
+          fi
+
+      - name: Run compiler, SDK and platform test suite
+        run: python -m unittest discover -s tests -v
+
+      - name: Run hosted SDK and stdio LSP smoke
+        run: python tools/sdk_smoke.py
+
+      - name: Verify reproducible source release and extracted SDK
+        run: |
+          work="$(mktemp -d "${RUNNER_TEMP}/moraine-ci.XXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          python moraine.py release build -o "$work/first.tar.gz"
+          python moraine.py release verify "$work/first.tar.gz"
+          python moraine.py release build -o "$work/second.tar.gz"
+          cmp "$work/first.tar.gz" "$work/second.tar.gz"
+          tar -xzf "$work/first.tar.gz" -C "$work"
+          python "$work"/moraine-*/tools/sdk_smoke.py

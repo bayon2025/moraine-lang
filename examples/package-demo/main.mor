@@ -1,0 +1,6 @@
+import math "pkg:math";
+
+export fn main() -> i32 {
+    if math.answer(40) == 42 { return 0; }
+    return 1;
+}

@@ -1,0 +1,13 @@
+import score "score.mor";
+
+export fn main() -> i32 {
+    using data = alloc_u8(1u32);
+    if !buffer_ok(data) { return 1; }
+    data[0u32] = 7u8;
+    let result: i32 = score.score_byte(data[0u32]);
+    free data;
+    // Uncomment to see the compiler's ownership diagnostic.
+    // let invalid: u8 = data[0u32];
+    if result != 8 { return 2; }
+    return 0;
+}

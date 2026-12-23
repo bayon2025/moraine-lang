@@ -1,0 +1,109 @@
+# Moraine 0.9 双平台验收
+
+| 平台 | 工具链 | 实际验证 |
+| --- | --- | --- |
+| macOS x86_64 | Apple Clang 14.0.3、Python 3.11.9、LLDB 1403.0.17.67 | Mach-O morstat 和动态库实际执行；项目测试 3/3；DWARF sidecar 用 LLDB 定到 `main.mor:14:5`（函数 `collect`）的地址。 |
+| Debian 13.7 x86_64 | 系统 libLLVM 19.1、GCC 14.2.0、binutils 2.44、glibc 2.41、Python 3.12.16，无 Clang CLI | Linux 本机 LLVM C API 生成 ELF 对象，GCC 本机链接；真实 ELF64 PIE morstat、项目测试 3/3、真实 ELF 共享库由 C 与 Python 分别成功调用。内嵌 DWARF 行表包含 `main.mor` 与标准库。 |
+
+两端统计同样的 4 字节样本：`bytes=4 newlines=2 sum64=151`。PCM 峰值示例的 C 与 Python 实际输出：`peak=2400 edge=32768 empty=0 invalid=-1`；Linux 的 `nm -D --defined-only` 只看到 `moraine_pcm_peak`。两端完整回归均为 37/37，含之前 35 组。
+
+最终 `moraine.py` 的 SHA-256 在两端相同：`3a3680d5398821135665e3412d178658aaab7fdd31fcf7959763b79070d0a96a`。Linux 端只使用隔离的源文件副本，无用户配置或项目数据。
+
+## 在已装 libLLVM 19 和 GCC 的 Linux 上复现
+
+```sh
+# 在源码根目录内；先确认该绝对路径是你机器上可信的系统 libLLVM。
+export MORAINE_LLVM_LIBRARY=/lib/x86_64-linux-gnu/libLLVM.so.19.1
+export CC=cc
+./moraine project check --project examples/morstat
+./moraine project test --project examples/morstat
+./moraine project run --project examples/morstat -- examples/morstat/fixtures/letters.txt
+./moraine project build --debug --project examples/morstat
+readelf --debug-dump=decodedline examples/morstat/.moraine/morstat-debug
+
+out="$(mktemp -d)"
+./moraine shared examples/pcm-peak.mor -o "$out/libmoraine_pcm.so"
+./moraine header examples/pcm-peak.mor -o "$out/pcm-peak.h"
+cc -Wall -Wextra -Werror -I"$out" examples/pcm-peak-host.c "$out/libmoraine_pcm.so" '-Wl,-rpath,$ORIGIN' -o "$out/pcm"
+"$out/pcm"
+python3 examples/pcm-peak.py "$out/libmoraine_pcm.so"
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
+```
+
+## 边界
+
+Mac 的开发者调试模式未开启，只运行 LLDB 的静态加载和地址解析，未启动调试进程或命中断点；Linux 没有 gdb/lldb，用 readelf 验证源码行地址。调试器暂不能显示 Moraine 局部变量。ARM64 裸机只有可重定位 ELF 对象，没有运行/启动证据。没有安装、下载编译器或改变系统配置。
+
+
+## v0.10 补充
+
+Linux 的无 libc 静态 ELF 分别实跑出 `MORAINE PASS sum=30`（0）与 `MORAINE FAIL sum=30`（1）；这不是裸机。另用真正 QEMU system i386 + SeaBIOS 加载了静态 ELF32 Multiboot 内核，真实串口取得同样的两种标记，测试设备退出 33 和 35；详见 [BOOT.md](BOOT.md)。
+
+
+## v0.11 真实 QEMU 串口和 IRQ
+
+复用云端 QEMU system i386 10.0.13 + SeaBIOS，运行 `kernel-x86`。串口 `mem` 报告 16 KiB 栈、2048 字节 IDT；宿主空闲期间 `ticks` 从 48 到 79；`trap` 确认向量 3 并正常返回，`panic` 在独立测试中确认向量 6 后停止。正常/panic退出分别为 33/37；故意不产生 READY 的测试镜像按 1 秒超时退出 1，未留下模拟器。Linux 原生回归 44/44；复现见 [KERNEL.md](KERNEL.md)。
+
+## v0.12 真实 QEMU 物理页
+
+- Mac：40 通过，6 个 Linux GNU / QEMU 专属测试跳过（46 个测试）。Apple Clang 单独生成原内核 Moraine 和启动汇编的 i386 ELF32 对象；未安装或启动本机 QEMU。
+- Linux x86_64 + 系统 libLLVM19 / GNU ld + QEMU system i386 10.0.13 / SeaBIOS，TCG、无窗口、网卡和磁盘；8、16、32、64 MiB 都从实际固件表得出不同的结果（管理页数分别 1747、3795、4096、4096）。每档检查实际物理读写、清零、代际失效、用尽后恢复。
+- 32 MiB 加载真实合成 Multiboot 模块，页池基址由 1101824 提高到 1105920，仍可分/清/回收。单独注入截断的映射长度后，生产解析器不会释放任何页，三条页命令返回 unavailable 并可正常退出。
+- 原时钟 IRQ0、INT3 返回和 UD2 panic 路径继续运行。ELF 不带 libc、动态依赖、未定义符号、重定位；仍无分页、SMP、实体机启动及对任意不可信固件指针提供安全保证。
+- Linux 全量 46/46 通过（含 5 个 kernel/内存表相关测试）；核心源码哈希与 Mac 一致。复现：`python3 -m unittest discover -s tests -v`；若运行环境使用隔离的 QEMU/固件，将其加入 PATH 并设置 `MORAINE_QEMU_FIRMWARE`。
+
+## v0.13 真实 QEMU 定时器抢占
+
+- 单核 i386 / QEMU 10.0.13 / SeaBIOS，TCG、无图形、网络或磁盘。8、32 MiB 均能在两个真实 ring0 框架中忙等，保存各自寄存器/栈，PIT IRQ0 抢占且时间重叠，分别睡 5 tick、退出并重复使用两个已经清零的 4 KiB 页。
+- 32 MiB 初次实际记录：不同栈地址 1105920/1110016，忙等 98–110/99–112 tick，IRQ0 抢占 4/5 次，`registers=1`，`SCHED PASS overlap=1 wake=1 reaped=2`。随后再次运行，并继续验证页池、空闲 IRQ0、INT3 和正常退出（33）。
+- 单页配额实测第二个栈申请失败，首个成功的栈被退回并验证可用；UD2 独立会话退出 37；合成 WAIT 镜像经过真 QEMU 后使 1 秒主机验证器超时，退出 1，无遗留模拟器。
+- 完整 ELF32 反汇编确认 pusha/popa、iret、软件向量 0x30，当前产物只有整数指令/控制与 I/O，无 FPU、SIMD 动作，也无动态、未定义符号、重定位。Mac 40 通过、6 项 GNU/Linux 或 QEMU 测试跳过，原调度主体与启动汇编已分别交叉编成 ELF32 对象。没有实体机、分页、SMP 或 FPU/SIMD 状态切换验证。
+- Linux 全量 46/46 通过（37.386 秒）。另外在 8 MiB 启动后真实从串口连续跑 5 轮栈失败回滚和正常调度，然后仍可以用尽同一个 1746 页的物理池，确认没有泄漏任务栈。核心源码和回归文件与 Mac 的 SHA-256 一致。
+
+## v0.14 真实 i386 MMU、保护与回收
+
+- Linux QEMU 10.0.13/SeaBIOS，单核 TCG、无图形/网卡/磁盘。8、32 MiB 都使用真实 CPU CR3/PG/WP、同一虚拟地址 `0x40000000` 的两份页目录和独立物理页，分别取回 `0x11111111`、`0x22222222`。保持某个 CR3 时，修改活跃 PTE 并用 `invlpg` 后能读到新映射，再恢复原始数据。
+- 三个受控 #PF：写只读别名 CR2=`0x40001000`，error=3；读另一地址空间中未呈现的同一地址 error=0；写只读内核映射 CR2=`0x00100000`，error=3。独立会话用同一个产物读取 `0x40002000`，未预期 #PF 打印 error=0 并停止（状态 37），此前的 UD2 panic 仍正常。
+- 开启分页期间原 PIT 调度器完成实际抢占、睡眠、退出和回收，之后恢复 CR0/CR3 再释放页表。内存不足用四个已分配页走回滚；多轮后 8 MiB 能用完 1745 页（每轮回收 8 页），32 MiB 能用完 4096 页（每轮回收 11 页），说明未泄漏页表或数据页。
+- Mac 40 通过、6 项 GNU/Linux/QEMU 跳过；主体 IR 与启动汇编都交叉编为 ELF32/i386 对象。Linux 正向 ELF32 无动态依赖、未定义符号或重定位。无 CPL3、NX（非 PAE）、实体机或多核验证。
+- 另做单独对照产物，只将 `invlpg` 替换为 `nop`：QEMU 仍启动，A/B、#PF 和调度正常，但活跃映射检查真实打印 `PAGING FAIL`。此对照镜像不交付，正常源未改。
+- Linux 完整回归 46/46 通过（41.567 秒、无跳过）。Linux 与 Mac 的五个编译/内核核心源和一份内核回归测试文件 SHA-256 相同。
+
+## v0.15 真实 CPL3 / syscall / fault 边界
+
+- Linux QEMU 10.0.13/SeaBIOS，单核 TCG、无 GUI/网卡/磁盘。正向内核为 ELF32，固定的独立用户载荷 233 字节，TSS 104 B、独立 ring0 陷阱栈 16384 B，无动态依赖、未定义符号或重定位。Mac 已分别构建内核主体、启动汇编和用户程序的 i386 ELF32 对象。
+- 32 MiB 真实串口：用户 CS 来自 CPL3；Moraine 用户程序执行 `int 0x80`，得到合法返回后报告 1337、退出 42，未知请求被拒绝 1 次，4 次 IRQ0 确实从 CPL3 进入内核。实读 supervisor 页 `0x00100000` 得 #PF error 5；执行 CLI 得 #GP error 0，EIP `0x40000028`。故障均只退出当前演示任务，同一内核随后继续接收命令并再次执行用户程序。
+- 8 MiB 独立同一会话重复三轮：四页部分准备失败后全部回滚；每轮正常、#PF、#GP 三条 CPL3 路径均恢复 CR0/CR3 且回收 8 页，之后完整耗尽同一物理池的 1740 页，并验证清零和复用。32 MiB 每次回收 11 页，仍能用完 4096 页。原分页、IRQ0、INT3、以及独立的内核 #PF/UD2 panic 回归通过。
+- Mac 40 通过、6 GNU/Linux/QEMU 专属检查跳过。只验证固定用户代码及无指针 syscall，不支持任意外部用户程序、进程调度、NX、多核或实体机。
+- Linux 全量 46/46 通过（41.569 秒，无跳过）。八个内核/编译与回归源文件 SHA-256 和 Mac 完全一致。实际 ELF 的用户段共六条相对 CALL 全部落在段内；唯一绝对数据访问是故意读取内核地址的测试负例。反汇编确认 LTR、IRET、INT 0x80 和用户 CLI。
+
+## v0.16 外部应用
+
+- 本机 Mac 42 通过、7 项 GNU/Linux/QEMU 跳过（49 项）。新增封装校验、单一 QEMU 模块参数及独立链接测试。内核代码交叉编译为 ELF32 对象。
+- 每个启动只接受一个经 Multiboot 交付的模块；换应用须用同一个内核重新启动，不是内核里的磁盘安装器。应用页固定虚拟入口，用户栈保持独立未映射间隔。仅针对内置 ABI 与受控生成应用，未做任意不可信程序隔离审计，没有签名、通用 ELF 加载、文件/网络或实体硬件验证。
+- 同一内核 ELF SHA-256 `454fa45f8897c3de890798c45dfad0b24f5763e918ba8a919fbeeb854879a063` 在 8 MiB QEMU 启动两次：外部 probe 经系统调用报告 1337、退出 42，独立 hello 导入 ABI 模块报告 2026、退出 7。内核无用户载荷符号；两次都回收所有 1739 个页。32 MiB 外部 probe 路径还通过原分页、抢占、#PF/#GP、低配额回滚和全部 4096 页恢复。
+- 实际空模块、错误魔数、未知版本、伪造长度的 QEMU 启动均由 guest 拒绝，并可继续使用串口和页分配器；无 syscall 的独立死循环应用由实际 IRQ0 watchdog 终止，恢复 CR0/CR3 后回收 8 页，余下控制台响应正常。
+- Linux 原仓匹配的回归 49/49（33.366 秒），十三个实现/测试文件 SHA-256 与 Mac 一致。额外物理截掉 probe 文件最后一个字节，同一实际内核报告 `USER no valid app` 并继续耗尽全部 1739 页。反汇编/符号检查确认内核没有 `.user_image` 或用户入口、用户函数符号。
+
+## v0.17 只读启动归档、参数和标准输出
+
+- Linux QEMU 10.0.13/SeaBIOS，单核 TCG、无 GUI/网卡/磁盘。实际 MFS1 归档含分别编译的 cat、count、deny 和 46 字节合成样本；8/32 MiB 启动后在同一 guest 内各执行 cat/count 两轮，cat 输出完全匹配真实样本两行，count 无正文输出，两者报告46、退出0，用户态退出后每次回收8/11页。
+- 独立 deny 应用实测6次拒绝：文件/argv 越界及 0xffffffff，stdout 非法控制字符及超大值。合法读取随后仍正确，说明没有错误写出或越界结果。无用户指针 ABI，参数和文件都由内核控制。
+- 未知命令、缺文件、无归档和实际坏魔数/截断模块都被拒绝，串口仍响应。正常归档回收后物理池全容量1737/4096页可耗尽；旧测试另验证 应用清理、IRQ 和分页路径。Mac 自动回归 47 通过、8个 Linux 平台项跳过。
+- Linux 原仓源匹配的回归 55/55 通过（35.843 秒、无跳过）。实际把归档中的样本换成不同的 39 字节，只重新打包归档、不更换内核或 cat/count 二进制；cat 输出新文本，count 报告39。另独立死循环应用由真实用户 IRQ watchdog 结束并回收8页；同一 guest 下一条 cat 正常，全部1737页可再申请。
+
+## v0.18 SDK、同源统计和编译器压力回归
+
+- `sdk check examples/sdk.json` 检查四个目标配置。Mac 和 Linux 实际原生统计程序运行；QEMU 8/32 MiB 中分别执行用户程序两轮。共用 `stdlib/stats.mor`；文本、空文件、二进制输出分别为 bytes/LF/sum32：46/2/4196、0/0/0、8/2/481，与 Python 独立参考相同。原生打开不存在的文件退出3，guest 在启动应用前报告文件不存在。guest 任务退出后全部1737/4096页仍可回收，旧 IRQ0 正常；Linux core 对象无未定义符号。
+- 四组固定种子测试：2548 个 32/64 位参考差分结果、1140 个 8/16 位结果、64 个所有权/移动/借用/结果分支用例、30 个坏源码诊断用例、12 个进程级预期陷阱。子进程有时间限制，不产生 core dump。由此发现并修复 i16/u16 在词法、字面量和数组类型三处缺失。新增 `widen_u64` 和检查式 `narrow_u32` 的 native 边界测试。
+- Mac 55 通过、8 个 Linux/GNU/QEMU 专属项跳过（63项），原生对象和三种实际输入都验证。无包安装、真实用户文件或实体机测试。固定种子是一套可重复的覆盖样本，不是所有输入、所有整数宽度或所有硬件的正确性证明。
+- 边界控制：只把输入换成 4096 字节（全部256个字节值各重复16次），保持原生工具、内核和用户 MAPP 不变。真实 Linux 原生及 QEMU 均得 bytes=4096/newlines=16/sum32=522240。v0.18 的实际内核 ELF SHA 与0.17相同，核心/编译器改动未改变内核结果。
+- Linux 63/63（50.603 秒、无跳过）。十一份编译器、SDK、测试及编辑器语法文件 SHA-256 与 Mac 一致。
+
+## v0.19 本地包重现、锁定及格式化
+
+- `package-demo → math@1.0.0 → offset@2.0.0` 已从 Mac 和 Linux 上各两个独立临时根实际编译运行（退出0）；每个平台同目标的两份可执行文件逐字相同，四份锁文件也逐字相同，锁 SHA-256 为 `555641a69d6fd521db1648397ee88adbb824dca4d95782233c02d24014ffe445`。不同操作系统的 Mach-O / ELF 不要求二进制相同。
+- 在另一份副本中，用户态入口使用同一 vendor 包；真实 QEMU 8/32 MiB 各连续三次从独立 MAPP 在 CPL3 报告42、退出0，页池仍可耗尽1737/4096页。构建无联网下载，guest 不访问宿主 vendor。
+- 真改传递依赖后，`--locked` 拒绝、锁保持原样，无锁 check 不写文件；显式重锁后才接受。验证重复 JSON、版本不符、越界路径、链接绕过及源码读入阶段内容变更。新建/空目录模板和非空目录拒绝均实测。
+- 五个格式器测试通过：33 份既有代码幂等，保留精确注释和字符串 token；原生行为改前改后相同；`--check` 不写，语法错误批次不写，链接或 FIFO 拒绝。格式器不检查依赖或符号，非多文件事务保存。
+- 最终安全加固后，Linux 75/75 通过（61.915秒），Mac 67 通过、8 个平台项跳过；Linux 重建的锁、原生 ELF、MAPP、内核与加固前已实测的产物逐字一致。在 Mac 把已验证的 vendor 中间目录替换为外部目录符号链接，后续源码读取实测拒绝。

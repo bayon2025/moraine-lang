@@ -1,0 +1,18 @@
+// Pure streaming byte statistics shared by hosted and freestanding applications.
+// Callers validate transport errors before updating. Sums wrap modulo 2^32.
+pub fn is_byte(value: u32) -> bool { return value <= 255u32; }
+
+pub fn count_byte(count: u32, value: u32) -> u32 {
+    if !is_byte(value) { return count; }
+    return count + 1u32;
+}
+
+pub fn count_lf(count: u32, value: u32) -> u32 {
+    if value == 10u32 { return count + 1u32; }
+    return count;
+}
+
+pub fn sum_byte(sum: u32, value: u32) -> u32 {
+    if !is_byte(value) { return sum; }
+    return sum + value;
+}

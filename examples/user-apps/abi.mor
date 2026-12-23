@@ -1,0 +1,5 @@
+extern "C" fn user_call(number: u32, value: u32) -> u32;
+
+pub fn version() -> u32 { unsafe { return user_call(0u32, 0u32); } }
+pub fn ticks() -> u32 { unsafe { return user_call(1u32, 0u32); } }
+pub fn report(value: u32) -> bool { unsafe { return user_call(2u32, value) == 0u32; } }

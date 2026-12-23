@@ -1,0 +1,17 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.moraine/
+dist/
+build/
+*.o
+*.so
+*.dylib
+*.elf
+*.morapp
+*.mfs
+*.tar.gz
+*.sha256
+*.log
+.env
+.env.*

@@ -1,0 +1,238 @@
+// Multiboot v1 (not Multiboot2). The entry stub verifies its magic before supplying
+// the firmware's physical pointer. Only plain bounded reads are delegated to assembly.
+extern "C" fn platform_boot_u32(addr: u32) -> u32;
+extern "C" fn platform_boot_u8(addr: u32) -> u32;
+
+struct Inventory { start: u32, pages: u32, records: u32, available_mib: u32 }
+struct Record { lo: u32, hi: u32, endlo: u32, endhi: u32, lenlo: u32, lenhi: u32, kind: u32, valid: bool }
+
+fn read32(addr: u32) -> u32 { unsafe { return platform_boot_u32(addr); } }
+fn read8(addr: u32) -> u32 { unsafe { return platform_boot_u8(addr); } }
+fn invalid() -> Inventory { return Inventory(0u32, 0u32, 0u32, 0u32); }
+fn maximum(a: u32, b: u32) -> u32 { if a > b { return a; } return b; }
+fn bit(flags: u32, power: u32) -> bool { return flags / power % 2u32 == 1u32; }
+
+// All accepted boot pointers are below the allocator's 1 GiB physical ceiling.
+// Bound string scans, fail closed if the NUL terminator is absent.
+fn pointer_ok(addr: u32, bytes: u32) -> bool {
+    if addr < 4096u32 { return false; }
+    if addr >= 1073741824u32 { return false; }
+    return bytes <= 1073741824u32 - addr;
+}
+fn string_end(addr: u32) -> u32 {
+    if !pointer_ok(addr, 1u32) { return 0u32; }
+    var i: u32 = 0u32;
+    while i < 4096u32 {
+        if !pointer_ok(addr, i + 1u32) { return 0u32; }
+        if read8(addr + i) == 0u32 { return addr + i + 1u32; }
+        i = i + 1u32;
+    }
+    return 0u32;
+}
+fn less(ahi: u32, alo: u32, bhi: u32, blo: u32) -> bool {
+    if ahi < bhi { return true; }
+    if ahi > bhi { return false; }
+    return alo < blo;
+}
+fn record(addr: u32) -> Record {
+    let lo: u32 = read32(addr + 4u32);
+    let hi: u32 = read32(addr + 8u32);
+    let lenlo: u32 = read32(addr + 12u32);
+    let lenhi: u32 = read32(addr + 16u32);
+    let kind: u32 = read32(addr + 20u32);
+    let endlo: u32 = lo + lenlo;
+    var carry: u32 = 0u32;
+    if endlo < lo { carry = 1u32; }
+    if lenhi > 4294967295u32 - hi { return Record(lo, hi, 0u32, 0u32, lenlo, lenhi, kind, false); }
+    let partial: u32 = hi + lenhi;
+    if carry > 4294967295u32 - partial { return Record(lo, hi, 0u32, 0u32, lenlo, lenhi, kind, false); }
+    let endhi: u32 = partial + carry;
+    return Record(lo, hi, endlo, endhi, lenlo, lenhi, kind, less(hi, lo, endhi, endlo));
+}
+fn overlap(a: Record, b: Record) -> bool {
+    if !less(a.hi, a.lo, b.endhi, b.endlo) { return false; }
+    return less(b.hi, b.lo, a.endhi, a.endlo);
+}
+
+fn inventory(info: u32, kernel_end: u32) -> Inventory {
+    if !pointer_ok(info, 116u32) { return invalid(); }
+    if kernel_end < 1048576u32 { return invalid(); }
+    if kernel_end >= 1073741824u32 { return invalid(); }
+    let flags: u32 = read32(info);
+    // Supported flags 0,1,2,3,6,9: memory size, disk, cmdline, modules, mmap,
+    // loader name. Other metadata may refer to structures we cannot reserve.
+    if flags >= 1024u32 { return invalid(); }
+    if bit(flags, 16u32) { return invalid(); }
+    if bit(flags, 32u32) { return invalid(); }
+    if !bit(flags, 64u32) { return invalid(); }
+    if bit(flags, 128u32) { return invalid(); }
+    if bit(flags, 256u32) { return invalid(); }
+    let length: u32 = read32(info + 44u32);
+    let map: u32 = read32(info + 48u32);
+    if length < 24u32 { return invalid(); }
+    if length > 65536u32 { return invalid(); }
+    if !pointer_ok(map, length) { return invalid(); }
+    let limit: u32 = map + length;
+    var reserved: u32 = maximum(kernel_end, maximum(info + 116u32, limit));
+    if bit(flags, 4u32) {
+        let end: u32 = string_end(read32(info + 16u32));
+        if end == 0u32 { return invalid(); }
+        reserved = maximum(reserved, end);
+    }
+    if bit(flags, 512u32) {
+        let end: u32 = string_end(read32(info + 64u32));
+        if end == 0u32 { return invalid(); }
+        reserved = maximum(reserved, end);
+    }
+    if bit(flags, 8u32) {
+        let count: u32 = read32(info + 20u32);
+        let table: u32 = read32(info + 24u32);
+        if count > 64u32 { return invalid(); }
+        if count != 0u32 {
+            if !pointer_ok(table, count * 16u32) { return invalid(); }
+            reserved = maximum(reserved, table + count * 16u32);
+            var i: u32 = 0u32;
+            while i < count {
+                let addr: u32 = table + i * 16u32;
+                let start: u32 = read32(addr);
+                let end: u32 = read32(addr + 4u32);
+                if end < start { return invalid(); }
+                if !pointer_ok(start, end - start) { return invalid(); }
+                reserved = maximum(reserved, end);
+                let command: u32 = read32(addr + 8u32);
+                if command != 0u32 {
+                    let finish: u32 = string_end(command);
+                    if finish == 0u32 { return invalid(); }
+                    reserved = maximum(reserved, finish);
+                }
+                i = i + 1u32;
+            }
+        }
+    }
+    // Conservatively reserve everything below the highest boot-object end,
+    // even if a lower gap could have been used.
+    let floor: u32 = (reserved + 4095u32) / 4096u32 * 4096u32;
+    var pos: u32 = map;
+    var count: u32 = 0u32;
+    var mib: u32 = 0u32;
+    var remainder: u32 = 0u32;
+    var best: u32 = 0u32;
+    var best_pages: u32 = 0u32;
+    while pos < limit {
+        if limit - pos < 24u32 { return invalid(); }
+        let size: u32 = read32(pos);
+        if size < 20u32 { return invalid(); }
+        if size > limit - pos - 4u32 { return invalid(); }
+        let item: Record = record(pos);
+        if !item.valid { return invalid(); }
+        count = count + 1u32;
+        if count > 256u32 { return invalid(); }
+        // Validate all pairs including unavailable ranges. A conflicting
+        // or overlapping map is ambiguous; release no pages.
+        var previous: u32 = map;
+        while previous < pos {
+            if overlap(record(previous), item) { return invalid(); }
+            previous = previous + read32(previous) + 4u32;
+        }
+        if item.kind == 1u32 {
+            // Count all 64-bit available lengths, not just the managed window.
+            // Keep the MiB sum in u32 and reject an unrepresentable total.
+            if item.lenhi > 1048575u32 { return invalid(); }
+            let whole: u32 = item.lenhi * 4096u32 + item.lenlo / 1048576u32;
+            if whole > 4294967295u32 - mib { return invalid(); }
+            mib = mib + whole;
+            remainder = remainder + item.lenlo % 1048576u32;
+            if remainder >= 1048576u32 {
+                if mib == 4294967295u32 { return invalid(); }
+                mib = mib + 1u32;
+                remainder = remainder - 1048576u32;
+            }
+            if item.hi == 0u32 {
+                if item.lo < 1073741824u32 {
+                    var top: u32 = 1073741824u32;
+                    if item.endhi == 0u32 {
+                        if item.endlo < top { top = item.endlo; }
+                    }
+                    let bottom: u32 = maximum(floor, (item.lo + 4095u32) / 4096u32 * 4096u32);
+                    let ceiling: u32 = top / 4096u32 * 4096u32;
+                    if ceiling > bottom {
+                        let pages: u32 = (ceiling - bottom) / 4096u32;
+                        if pages > best_pages {
+                            best = bottom;
+                            best_pages = pages;
+                        }
+                    }
+                }
+            }
+        }
+        pos = pos + size + 4u32;
+    }
+    if pos != limit { return invalid(); }
+    if best_pages > 4096u32 { best_pages = 4096u32; }
+    return Inventory(best, best_pages, count, mib);
+}
+
+// Module interfaces currently support only primitive types, not exported structs.
+// Indexes 0=start, 1=pages, 2=records, 3=total available MiB.
+// Each call validates the complete immutable boot map before exposing a field.
+pub fn discover(info: u32, kernel_end: u32, index: u32) -> u32 {
+    let result: Inventory = inventory(info, kernel_end);
+    if index == 0u32 { return result.start; }
+    if index == 1u32 { return result.pages; }
+    if index == 2u32 { return result.records; }
+    if index == 3u32 { return result.available_mib; }
+    return 0u32;
+}
+
+// Only a single loader-owned module in a validated available firmware range.
+pub fn boot_module(info: u32, kernel_end: u32, pool_start: u32, field: u32) -> u32 {
+    if pool_start == 0u32 { return 0u32; }
+    if !pointer_ok(info, 116u32) { return 0u32; }
+    if !bit(read32(info), 8u32) { return 0u32; }
+    if read32(info + 20u32) != 1u32 { return 0u32; }
+    let table: u32 = read32(info + 24u32);
+    if !pointer_ok(table, 16u32) { return 0u32; }
+    let start: u32 = read32(table);
+    let end: u32 = read32(table + 4u32);
+    if start < kernel_end { return 0u32; }
+    if end <= start { return 0u32; }
+    if end > pool_start { return 0u32; }
+    if start % 4096u32 != 0u32 { return 0u32; }
+    if end - start < 1u32 { return 0u32; }
+    if end - start > 65536u32 { return 0u32; }
+    if start < table + 16u32 { if table < end { return 0u32; } }
+    if start < info + 116u32 { if info < end { return 0u32; } }
+    let map: u32 = read32(info + 48u32);
+    let limit: u32 = map + read32(info + 44u32);
+    if start < limit { if map < end { return 0u32; } }
+    var cursor: u32 = map;
+    var physical: bool = false;
+    while cursor < limit {
+        let r: Record = record(cursor);
+        if r.kind == 1u32 {
+            if r.hi == 0u32 {
+                if r.lo <= start {
+                    if !less(r.endhi, r.endlo, 0u32, end) { physical = true; }
+                }
+            }
+        }
+        cursor = cursor + read32(cursor) + 4u32;
+    }
+    if !physical { return 0u32; }
+    if field == 0u32 { return start; }
+    return end - start;
+}
+
+pub fn app_module(info: u32, kernel_end: u32, pool_start: u32, field: u32) -> u32 {
+    let start: u32 = boot_module(info, kernel_end, pool_start, 0u32);
+    let size: u32 = boot_module(info, kernel_end, pool_start, 1u32);
+    if start == 0u32 { return 0u32; }
+    if size < 13u32 { return 0u32; }
+    if size > 4108u32 { return 0u32; }
+    if read32(start) != 1347436877u32 { return 0u32; }
+    if read32(start + 4u32) != 1u32 { return 0u32; }
+    let length: u32 = read32(start + 8u32);
+    if length != size - 12u32 { return 0u32; }
+    if field == 0u32 { return start + 12u32; }
+    return length;
+}

@@ -1,0 +1,51 @@
+import stats "std:stats";
+import abi "archive-abi.mor";
+
+fn decimal(value: u32) -> bool {
+    if value >= 10u32 { if !decimal(value / 10u32) { return false; } }
+    return abi.write_byte(value % 10u32 + 48u32);
+}
+
+fn text(bytes: [u32]) -> bool {
+    var i: u32 = 0u32;
+    while i < len(bytes) {
+        if !abi.write_byte(bytes[i]) { return false; }
+        i = i + 1u32;
+    }
+    return true;
+}
+
+fn output(bytes: u32, lines: u32, sum: u32) -> bool {
+    let prefix: [u32; 6] = [98u32,121u32,116u32,101u32,115u32,61u32];
+    let newline: [u32; 10] = [32u32,110u32,101u32,119u32,108u32,105u32,110u32,101u32,115u32,61u32];
+    let checksum: [u32; 7] = [32u32,115u32,117u32,109u32,51u32,50u32,61u32];
+    if !text(slice(prefix,0u32,len(prefix))) { return false; }
+    if !decimal(bytes) { return false; }
+    if !text(slice(newline,0u32,len(newline))) { return false; }
+    if !decimal(lines) { return false; }
+    if !text(slice(checksum,0u32,len(checksum))) { return false; }
+    if !decimal(sum) { return false; }
+    return abi.write_byte(10u32);
+}
+
+export fn moraine_user_program(mode: u32) -> u32 {
+    if abi.version() != 2u32 { return 90u32; }
+    let arg: u32 = abi.argv_size();
+    if arg == 0u32 { return 2u32; }
+    if arg > 31u32 { return 2u32; }
+    let size: u32 = abi.file_size();
+    if size > 4096u32 { return 3u32; }
+    var bytes: u32 = 0u32;
+    var lines: u32 = 0u32;
+    var sum: u32 = 0u32;
+    while bytes < size {
+        let byte: u32 = abi.file_byte(bytes);
+        if !stats.is_byte(byte) { return 4u32; }
+        lines = stats.count_lf(lines, byte);
+        sum = stats.sum_byte(sum, byte);
+        bytes = stats.count_byte(bytes, byte);
+    }
+    if !output(bytes, lines, sum) { return 5u32; }
+    if !abi.report(bytes) { return 6u32; }
+    return 0u32;
+}

@@ -1,0 +1,1 @@
+{"version":1,"name":"package-demo","entry":"main.mor","dependencies":{"math":{"path":"vendor/math","version":"1.0.0"}}}

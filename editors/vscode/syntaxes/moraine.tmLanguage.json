@@ -1,0 +1,18 @@
+{
+  "name": "Moraine",
+  "scopeName": "source.moraine",
+  "patterns": [
+    {"name":"comment.line.double-slash.moraine","match":"//[^\\n]*"},
+    {"name":"string.quoted.double.moraine","begin":"\"","end":"\"|$","patterns":[
+      {"name":"constant.character.escape.moraine","match":"\\\\(?:[\\/\"bfnrt]|u[0-9A-Fa-f]{4})"}
+    ]},
+    {"match":"\\b(fn)\\s+([A-Za-z_][A-Za-z_0-9]*)","captures":{"1":{"name":"keyword.declaration.function.moraine"},"2":{"name":"entity.name.function.moraine"}}},
+    {"name":"keyword.control.moraine","match":"\\b(?:if|else|while|return|match|defer|unsafe|import)\\b"},
+    {"name":"storage.modifier.moraine","match":"\\b(?:extern|export|pub|struct|let|var|using|move|free|borrow|mut)\\b"},
+    {"name":"storage.type.moraine","match":"\\b(?:bool|[iu](?:8|16|32|64)|ptr|unit|outcome)\\b"},
+    {"name":"constant.language.moraine","match":"\\b(?:true|false)\\b"},
+    {"name":"support.function.moraine","match":"\\b(?:alloc_u8|buffer_ok|widen_u32|widen_u64|narrow_u32|widen_i32|slice|len|ok|err|cstr|argv_at|null_ptr|ptr_aligned_i16|unsafe_view_i16)\\s*(?=\\()"},
+    {"name":"constant.numeric.moraine","match":"\\b[0-9]+(?:[iu](?:8|16|32|64))?\\b"},
+    {"name":"keyword.operator.moraine","match":"(?:->|==|!=|<=|>=|[+=!<>*/%-])"}
+  ]
+}

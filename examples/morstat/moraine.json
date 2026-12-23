@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "morstat",
+  "entry": "main.mor",
+  "tests": [
+    {"name":"two lines", "args":["fixtures/letters.txt"], "exit":0, "stdout":"bytes=4 newlines=2 sum64=151\n"},
+    {"name":"empty file", "args":["fixtures/empty.txt"], "exit":0, "stdout":"bytes=0 newlines=0 sum64=0\n"},
+    {"name":"missing file", "args":["fixtures/does-not-exist"], "exit":3, "stdout":"", "stderr":"morstat: cannot open a readable regular file\n"}
+  ]
+}

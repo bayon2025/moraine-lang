@@ -1,0 +1,6 @@
+fn add_bonus(n: i32) -> i32 { return n + 2; }
+
+pub fn reading_score(sample: i32) -> i32 {
+    if sample < 0 { return -3; }
+    return add_bonus(sample);
+}

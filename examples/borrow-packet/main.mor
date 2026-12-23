@@ -1,0 +1,27 @@
+import packets "packets.mor";
+
+fn run(count: u32, malformed: i32) -> outcome {
+    using bytes = alloc_u8(count);
+    if !buffer_ok(bytes) { return err(1); }
+    if len(bytes) < 3u32 { return err(2); }
+    bytes[0u32] = 2u8;
+    bytes[1u32] = 10u8;
+    bytes[2u32] = 20u8;
+    if malformed != 0 { bytes[0u32] = 9u8; }
+
+    match packets.process(borrow mut bytes) {
+        ok(total) {
+            if bytes[1u32] != 11u8 { return err(3); }
+            if bytes[2u32] != 21u8 { return err(3); }
+            return ok(total);
+        }
+        err(code) { return err(code); }
+    }
+}
+
+export fn moraine_packet_demo(count: u32, malformed: i32) -> i32 {
+    match run(count, malformed) {
+        ok(total) { return total; }
+        err(code) { return -code; }
+    }
+}

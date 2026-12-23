@@ -1,0 +1,18 @@
+import abi "archive-abi.mor";
+
+export fn moraine_user_program(mode: u32) -> u32 {
+    if abi.version() != 2u32 { return 90u32; }
+    let arg: u32 = abi.argv_size();
+    if arg == 0u32 { return 2u32; }
+    if arg > 31u32 { return 2u32; }
+    if abi.argv_byte(0u32) > 255u32 { return 2u32; }
+    let size: u32 = abi.file_size();
+    if size > 4096u32 { return 3u32; }
+    var i: u32 = 0u32;
+    while i < size {
+        if abi.file_byte(i) > 255u32 { return 4u32; }
+        i = i + 1u32;
+    }
+    if !abi.report(i) { return 6u32; }
+    return 0u32;
+}
