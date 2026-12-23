@@ -106,6 +106,18 @@ class LanguageServerTests(unittest.TestCase):
                 if not f.closed:f.close()
         self.addCleanup(clean)
 
+    def test_hosted_literal_helpers_complete_and_hover(self):
+        c=self.client;c.init(self.root)
+        path=self.root/'main.mor'
+        source='import host "std:io";\nexport fn moraine_main(argc: i32) -> i32 { return host.println("好"); }'
+        c.open(path,source)
+        self.assertEqual(c.diag(path,1),[])
+        completions=c.ask('completion',path,p(source,'println',2))['result']
+        self.assertIn('println',[entry['label'] for entry in completions])
+        hover=c.ask('hover',path,p(source,'println',2))['result']
+        self.assertIn('println(literal)',hover['contents']['value'])
+        self.assertFalse(c.marker.exists())
+
     def test_protocol_and_position_encoding(self):
         c=self.client;caps=c.init(self.root)
         self.assertEqual(caps['capabilities']['positionEncoding'],'utf-16')

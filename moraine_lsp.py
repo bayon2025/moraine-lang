@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from moraine import BUILTINS, Compiler, Error, LEX, Modules, STD_MODULES, Token
+from moraine import BUILTINS, HOST_TEXT, Compiler, Error, LEX, Modules, STD_MODULES, Token
 
 MAX_FRAME = 4 * 1024 * 1024
 MAX_DOC = 1024 * 1024
@@ -15,6 +15,12 @@ MAX_DOCS = 64
 WORD = r'[A-Za-z_][A-Za-z0-9_]*'
 from moraine_version import VERSION
 
+IO_DOCS = {
+    name: (f'{name}(literal) -> i32' if index is not None else
+           (f'{name}(index: i32, literal) -> bool' if boolean else
+            f'{name}(stream: i32, literal) -> i32'))
+    for name, (_, index, _, boolean) in HOST_TEXT.items()
+}
 TYPES = ('bool', 'i8', 'i16', 'i32', 'i64', 'u8', 'u16', 'u32', 'u64', 'ptr', 'unit', 'outcome')
 DOCS = {
     'using':'Allocate explicitly or receive a moved owner. Owners stay in their declaring block.',
@@ -317,6 +323,8 @@ class Server:
                 if module:
                     for label,symbol in module.members.items():
                         if symbol.public:add(label,symbol.kind,symbol.detail)
+                    if module.path==STD_MODULES['std:io']:
+                        for label,detail in IO_DOCS.items():add(label,3,detail)
             else:
                 prefix=fragment[0] if fragment else ''
                 tail=before[:fragment.start()] if fragment else before
@@ -337,12 +345,13 @@ class Server:
             return [items[k] for k in sorted(items) if k.startswith(prefix)][:100]
         token,alias=index.word(caret)
         if not token:return None
-        doc=index;symbol=None
+        doc=index;symbol=None;intrinsic=None
         if alias:
             imported=self.imported(index,alias)
             if imported:
                 member=imported.members.get(token.text)
                 if member and member.public:symbol=member;doc=imported
+                if imported.path==STD_MODULES['std:io']:intrinsic=IO_DOCS.get(token.text)
         else:
             symbol=(local or {}).get(token.text) or index.members.get(token.text)
             if not symbol and token.text in index.imports:
@@ -351,7 +360,7 @@ class Server:
             if not symbol:return None
             t=symbol.token
             return {'uri':self.uris.get(doc.path,doc.path.as_uri()),'range':span(doc.text,t.pos,t.pos+len(t.text))}
-        detail=symbol.detail if symbol else (DOCS.get(token.text) if not alias else None)
+        detail=symbol.detail if symbol else (DOCS.get(token.text) if not alias else intrinsic)
         if not detail:return None
         return {'contents':{'kind':'plaintext','value':detail},'range':span(index.text,token.pos,token.pos+len(token.text))}
 

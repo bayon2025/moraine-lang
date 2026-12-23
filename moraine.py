@@ -25,6 +25,14 @@ BORROWS = ('borrow[u8]', 'borrow mut[u8]')
 OUTCOME = 'outcome'
 STDLIB = Path(__file__).resolve().parent/'stdlib'
 STD_MODULES = {'std:core':STDLIB/'core.mor','std:io':STDLIB/'io.mor','std:stats':STDLIB/'stats.mor'}
+# Literal-only hosted calls never expose a C pointer as a Moraine value.
+HOST_TEXT = {
+    'print': ('moraine_os_text', '1', False, False),
+    'println': ('moraine_os_text', '1', True, False),
+    'eprintln': ('moraine_os_text', '2', True, False),
+    'write_text': ('moraine_os_text', None, False, False),
+    'arg_is': ('moraine_os_arg_equal', None, False, True),
+}
 BUILTINS = {'cstr','argv_at','null_ptr','slice','len','widen_u32','widen_u64','narrow_u32','widen_i32','unsafe_view_i16','ptr_aligned_i16','buffer_ok','ok','err'}
 RESERVED = {'fn','extern','export','let','var','if','else','while','return','unsafe','true','false','struct','import','pub','defer','using','move','alloc_u8','borrow','mut','match',OUTCOME} | set(TYPES) | BUILTINS
 
@@ -312,6 +320,8 @@ class Modules:
                 if any(t not in TYPES and t!=OUTCOME and '[' not in t for t in [ret]+[x for _,x in args]):
                     raise Error(n,'pub function signatures cannot expose private struct types')
                 public[n.text]=names[n.text]
+        if path == STD_MODULES['std:io']:
+            public.update({name:'$io.'+name for name in HOST_TEXT})
         def rename(n,v):return Token(v,n.pos,n.origin)
         def typ(t):return names.get(t,t)
         def expr(e):
@@ -763,7 +773,7 @@ class Compiler:
         if kind=='borrow':raise Error(t,'borrow is only allowed as a direct argument to a borrowed parameter')
         if kind=='lit':
             if t.text in ('true','false'):return 'bool','1' if t.text=='true' else '0'
-            if t.text.startswith('"'):raise Error(t,'string literals are only allowed in cstr("…")')
+            if t.text.startswith('"'):raise Error(t,'string literals belong in std:io text calls or unsafe cstr("…")')
             return self.literal_int(t)
         if kind=='name':
             ty,p,_=self.lookup(t)
@@ -896,18 +906,34 @@ class Compiler:
             return 'ptr',self.result(f'load ptr, ptr {address}')
         if t.text=='cstr':
             self.guard(t)
-            if len(x)!=1 or x[0][0]!='lit' or not x[0][1].text.startswith('"'):
-                raise Error(t,'cstr expects one string literal')
-            try: data=json.loads(x[0][1].text).encode('utf-8')
-            except (ValueError,UnicodeError):raise Error(x[0][1],'invalid UTF-8 string literal') from None
-            if b'\0' in data: raise Error(t,'C string cannot contain an embedded NUL')
-            data+=bytes([0]); name='@.str.'+str(len(self.globals))
-            literal=''.join(f'\\{b:02X}' for b in data)
-            self.globals.append(f'{name} = private unnamed_addr constant [{len(data)} x i8] c"{literal}", align 1')
-            return 'ptr',name
+            if len(x)!=1:raise Error(t,'cstr expects one string literal')
+            return 'ptr',self.text_constant(t,x[0])
+        if t.text.startswith('$io.'):
+            name=t.text[4:]
+            symbol,index,newline,boolean=HOST_TEXT[name]
+            if len(x)!=(2 if index is None else 1):
+                raise Error(t,f'{name} expects '+('an i32 and a string literal' if index is None else 'a string literal'))
+            if index is None:
+                ty,index=self.expr(x[0]);self.need(x[0][1],ty,'i32')
+            pointer=self.text_constant(t,x[-1],newline)
+            value=self.result(f'call i32 @{symbol}(i32 {index}, ptr {pointer})')
+            if boolean:return 'bool',self.result(f'icmp ne i32 {value}, 0')
+            return 'i32',value
         ret,call=self.function_call(t,x)
         if ret=='unit':self.emit(call); return ret,''
         return ret,self.result(call)
+
+    def text_constant(self,t,arg,newline=False):
+        if arg[0]!='lit' or not arg[1].text.startswith('"'):
+            raise Error(arg[1],'expected a string literal')
+        try: data=json.loads(arg[1].text).encode('utf-8')
+        except (ValueError,UnicodeError):raise Error(arg[1],'invalid UTF-8 string literal') from None
+        if bytes([0]) in data:raise Error(t,'text cannot contain an embedded NUL; write binary bytes instead')
+        if newline:data+=bytes([10])
+        data+=bytes([0]); name='@.str.'+str(len(self.globals))
+        literal=''.join(chr(92)+f'{b:02X}' for b in data)
+        self.globals.append(f'{name} = private unnamed_addr constant [{len(data)} x i8] c"{literal}", align 1')
+        return name
 
     def function_call(self,t,x,deferred=False):
         if t.text not in self.funcs: raise Error(t,'unknown function '+t.text)
@@ -1019,13 +1045,10 @@ def init_project(path,name,template):
         program='pub fn answer() -> i32 {\n    return 42;\n}\n' if library else 'export fn main() -> i32 {\n    return 0;\n}\n'
         if template=='starter':
             program=('import io "std:io";\n'
-                     'extern "C" fn moraine_os_text(stream: i32, value: ptr) -> i32;\n'
                      'export fn moraine_main(argc: i32) -> i32 {\n'
                      '    if argc != 1 {\n        return 2;\n    }\n'
-                     '    unsafe {\n'
-                     '        if moraine_os_text(1, cstr("Moraine SDK ready\\n")) != 0 {\n'
-                     '            return 3;\n        }\n    }\n'
-                     '    return io.flush(1);\n}\n')
+                     '    if io.println("Moraine SDK ready") != 0 {\n        return 3;\n    }\n'
+                     '    return 0;\n}\n')
             config['tests']=[{'name':'starter-output','args':[],'exit':0,'stdout':'Moraine SDK ready\n'}]
         for filename,content in (
             ('moraine.json',json.dumps(config,indent=2)+'\n'),(entry,program),

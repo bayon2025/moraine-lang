@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "morcopy",
+  "package_version": "0.1.0",
+  "entry": "main.mor",
+  "tests": [
+    {"name": "help", "args": ["--help"], "exit": 0, "stdout": "用法：morcopy 源文件 新目标文件\n"},
+    {"name": "missing-arguments", "args": [], "exit": 2, "stdout": "", "stderr": "用法：morcopy 源文件 新目标文件\n"}
+  ]
+}

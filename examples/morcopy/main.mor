@@ -1,0 +1,64 @@
+import io "std:io";
+fn explain(message_code: i32) -> i32 {
+    if message_code == 3 {
+        let shown: i32 = io.eprintln("morcopy: 无法打开源文件");
+    }
+    if message_code == 4 {
+        let shown: i32 = io.eprintln("morcopy: 无法创建新目标文件（不会覆盖已有文件）");
+    }
+    if message_code == 5 {
+        let shown: i32 = io.eprintln("morcopy: 读写或关闭失败，目标文件可能不完整");
+    }
+    return message_code;
+}
+
+fn copy(source: i32, target: i32) -> i32 {
+    var byte: u64 = io.read_byte(source);
+    while byte <= 255u64 {
+        if io.write_file_byte(target, byte) != 0 {
+            return 5;
+        }
+        byte = io.read_byte(source);
+    }
+    if !io.is_eof(byte) {
+        return 5;
+    }
+    return 0;
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc == 2 {
+        if io.arg_is(1, "--help") {
+            if io.println("用法：morcopy 源文件 新目标文件") != 0 {
+                return 5;
+            }
+            return 0;
+        }
+    }
+    if argc != 3 {
+        let shown: i32 = io.eprintln("用法：morcopy 源文件 新目标文件");
+        return 2;
+    }
+    let source: i32 = io.open_file_arg(1);
+    if source < 0 {
+        return explain(3);
+    }
+    let target: i32 = io.create_file_arg(2);
+    if target < 0 {
+        let closed_source: i32 = io.close(source);
+        return explain(4);
+    }
+    let copied: i32 = copy(source, target);
+    let closed: i32 = io.close(target);
+    let closed_source: i32 = io.close(source);
+    if closed_source != 0 {
+        return explain(5);
+    }
+    if copied != 0 {
+        return explain(5);
+    }
+    if closed != 0 {
+        return explain(5);
+    }
+    return 0;
+}

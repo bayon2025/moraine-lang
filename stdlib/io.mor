@@ -1,32 +1,82 @@
+// Literal-only print/println/eprintln/write_text/arg_is are lowered by the compiler.
+extern "C" fn moraine_os_text(stream: i32, text: ptr) -> i32;
+extern "C" fn moraine_os_arg_equal(arg: i32, text: ptr) -> i32;
+extern "C" fn moraine_os_create_arg(arg: i32) -> i32;
+extern "C" fn moraine_os_write_file(handle: i32, byte: u64) -> i32;
 extern "C" fn moraine_os_arg_byte(arg: i32, offset: u64) -> u64;
 extern "C" fn moraine_os_open_arg(arg: i32) -> i32;
 extern "C" fn moraine_os_read(handle: i32) -> u64;
 extern "C" fn moraine_os_close(handle: i32) -> i32;
 extern "C" fn moraine_os_write(stream: i32, byte: u64) -> i32;
 extern "C" fn moraine_os_flush(stream: i32) -> i32;
-
 pub fn arg_byte(arg: i32, offset: u64) -> u64 {
-    unsafe { return moraine_os_arg_byte(arg, offset); }
+    unsafe {
+        return moraine_os_arg_byte(arg, offset);
+    }
 }
+
 pub fn open_file_arg(arg: i32) -> i32 {
-    unsafe { return moraine_os_open_arg(arg); }
+    unsafe {
+        return moraine_os_open_arg(arg);
+    }
 }
+
 pub fn read_byte(file: i32) -> u64 {
-    unsafe { return moraine_os_read(file); }
+    unsafe {
+        return moraine_os_read(file);
+    }
 }
+
 pub fn close(file: i32) -> i32 {
-    unsafe { return moraine_os_close(file); }
+    unsafe {
+        return moraine_os_close(file);
+    }
 }
+
 pub fn write_byte(stream: i32, byte: u64) -> i32 {
-    unsafe { return moraine_os_write(stream, byte); }
+    unsafe {
+        return moraine_os_write(stream, byte);
+    }
 }
+
 pub fn flush(stream: i32) -> i32 {
-    unsafe { return moraine_os_flush(stream); }
+    unsafe {
+        return moraine_os_flush(stream);
+    }
 }
 
 pub fn write_u64(stream: i32, value: u64) -> i32 {
     if value >= 10u64 {
-        if write_u64(stream, value / 10u64) < 0 { return -1; }
+        if write_u64(stream, value / 10u64) < 0 {
+            return -1;
+        }
     }
     return write_byte(stream, value % 10u64 + 48u64);
+}
+// argv index starts at 1; the executable occupies index 0.
+pub fn has_arg(argc: i32, index: i32) -> bool {
+    if index < 1 {
+        return false;
+    }
+    return index < argc;
+}
+
+pub fn create_file_arg(arg: i32) -> i32 {
+    unsafe {
+        return moraine_os_create_arg(arg);
+    }
+}
+
+pub fn write_file_byte(file: i32, byte: u64) -> i32 {
+    unsafe {
+        return moraine_os_write_file(file, byte);
+    }
+}
+
+pub fn is_eof(value: u64) -> bool {
+    return value == 256u64;
+}
+
+pub fn is_error(value: u64) -> bool {
+    return value == 257u64;
 }

@@ -1,8 +1,12 @@
 # Moraine
 
-Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.20** is a developer SDK preview, not a stable language release or a production operating system.
+Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.21** is a developer SDK preview, not a stable language release or a production operating system.
 
-Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.20 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
+Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.21 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
+
+New in 0.21: hosted programs can print text, compare CLI arguments, and safely create a new output file without hand-written C declarations. See [morcopy](examples/morcopy/main.mor) and the [Chinese quick start](START.md).
+
+0.21 增加了不用写 C 或 `unsafe` 的打印与参数判断，并可创建新文件而不覆盖旧文件。先跑 [文件复制示例](examples/morcopy/main.mor)，用法见[中文入门指南](START.md)。
 
 ## Start here / 从这里开始
 
@@ -38,8 +42,8 @@ Expected output includes `Moraine SDK ready` and `PASS starter-output`. The SDK 
 ```sh
 python3 -m unittest discover -s tests -v
 out="$(mktemp -d)"
-./moraine release build -o "$out/moraine-0.20-sdk.tar.gz"
-./moraine release verify "$out/moraine-0.20-sdk.tar.gz"
+./moraine release build -o "$out/moraine-0.21-sdk.tar.gz"
+./moraine release verify "$out/moraine-0.21-sdk.tar.gz"
 ```
 
 The offline SDK has a strict file list and an internal SHA-256 manifest. It does not bundle Python, LLVM, GNU tools or QEMU. See [third-party tooling](THIRD_PARTY_NOTICES.md). Verification checks integrity against the manifest, not who published the archive. Use a trusted source for the archive's outer checksum.

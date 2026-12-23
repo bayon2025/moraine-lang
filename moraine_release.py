@@ -85,6 +85,8 @@ examples/kernel-console/boot-archive.mor
 examples/kernel-console/main.mor
 examples/kernel-console/memory-map.mor
 examples/kernel-console/user.mor
+examples/morcopy/main.mor
+examples/morcopy/moraine.json
 examples/morstat/fixtures/empty.txt
 examples/morstat/fixtures/letters.txt
 examples/morstat/main.mor
@@ -123,6 +125,7 @@ tests/test_compiler.py
 tests/test_compiler_stress.py
 tests/test_doctor.py
 tests/test_formatter.py
+tests/test_hosted_io.py
 tests/test_kernel.py
 tests/test_kernel_boot_archive.py
 tests/test_kernel_memory_map.py
