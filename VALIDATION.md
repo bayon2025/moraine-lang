@@ -1,6 +1,15 @@
 # Validation ledger / 验证记录
 
-## Active developer preview (0.99.7, 2026-12-28)
+## Active developer preview (0.99.8, 2026-12-28)
+
+| Exact candidate target | Actual result, 421 tests in 91 modules |
+|---|---|
+| Intel macOS x86_64 / Python 3.11 / Clang | 413 passed, 8 platform skips |
+| Linux x86_64 / Python 3.12 / LLVM 19.1 / QEMU 10.0.13 + SeaBIOS | 415 passed, 6 platform skips |
+
+All 19 changed source and guide files match SHA-256 across independently tested candidates. Both hosts pass 41 targeted tests (42.388 s macOS, 59.884 s Linux) and both execute the exact published Chinese-module package tutorial, producing the identical pricing@0.1.0 archive SHA-256 f76452422fae967518190d85eb95ec63c9c5c6de799b6e47591a776561fdefd9 and output 42 from the independent locked consuming application. The ordinary compiler rejects private/missing exports and type errors; Chinese module diagnostics accept unsaved independent author drafts without modifying the manifest, lock, or generated source. No module main, other package imports, hosted output, arguments or direct module execution is added. This preview's IDE grammar is versioned; remote CI is separate. Exact 0.99.5 source commit ef5c3be1f2303e631781c30322ee9cd1fa5641ab passed all four [CI #16](https://github.com/bayon2025/moraine-lang/actions/runs/52137518910) matrix combinations and source tag v0.99.5 is published.
+
+## Previous verified developer preview (0.99.7, 2026-12-28)
 
 | Exact candidate target | Actual result, 418 tests in 91 modules |
 |---|---|

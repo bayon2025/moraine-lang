@@ -24,7 +24,7 @@ def result_owner(parts):
     if not match:return None
     good=match[1]
     return good if good in OWNERS.values() or good in VECTOR_NATIVE or re.fullmatch(r"zh_[0-9a-f]+\.[A-Za-z_][A-Za-z0-9_]*",good) else None
-WORDS=set(TYPES)|set(VECTORS)|{"文本","导入","借用","函数","设","常量","令","若","否则","当","返回","输出","真","假","参数数量","参数匹配","参数文本有效","结果","匹配","成功","失败","字节数","追加参数文本","移动","元素数","追加元素","取末元素","向量","转入文本","取出文本","情形","尝试","且","或","跳出","继续"}
+WORDS=set(TYPES)|set(VECTORS)|{"文本","导入","借用","函数","模块","公开","设","常量","令","若","否则","当","返回","输出","真","假","参数数量","参数匹配","参数文本有效","结果","匹配","成功","失败","字节数","追加参数文本","移动","元素数","追加元素","取末元素","向量","转入文本","取出文本","情形","尝试","且","或","跳出","继续"}
 PUNCT=str.maketrans("（）［］，：＝＋－＊／％＜＞！；","()[],:=+-*/%<>!;")
 NUMBER=re.compile(r'[0-9]+\.[0-9]+(?:[eE][+-]?[0-9]+)?(?:f32|f64)?|[0-9]+(?:[iu](?:8|16|32|64))?')
 OPS=("&&","||","==","!=","<=",">=","+=","-=","*=","/=","%=","(",")",",",":",".","=","+","-","*","/","%","<",">","!")
@@ -233,8 +233,11 @@ class Line:
             if self.accept("."):
                 if t.text not in self.aliases:raise ZhError(t,"未声明的软件包别名；先显式导入固定版本包")
                 member=self.take()
-                if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*',member.text):raise ZhError(member,"包公开函数名必须是原生ASCII标识符")
-                out=[(encoded(t.text),t),('.',member),(member.text,member)]
+                native_member=bool(re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*',member.text))
+                if not native_member:
+                    if not ident(member.text) or member.text in WORDS or self.peek().text!="(":
+                        raise ZhError(member,"中文包成员仅支持明确的公开函数调用")
+                out=[(encoded(t.text),t),('.',member),(member.text if native_member else encoded(member.text),member)]
                 if self.peek().text==":" and self.i+2<len(self.tokens) and self.tokens[self.i+1].text==":" and self.tokens[self.i+2].text=="<":
                     first=self.need(":");second=self.need(":");lt=self.need("<")
                     out += [(":",first),(":",second),("<",lt),self.scalar()]
@@ -275,6 +278,9 @@ class Frontend:
     def __init__(self,source,dependencies=None):
         self.dependencies=dependencies;self.aliases={};self.imported_packages=set()
         self.rows=scan(source);self.i=0;self.out=Emitter();self.main=False;self.in_main=False;self.output=False;self.functions=set()
+        first=next((tokens for depth,tokens,_ in self.rows if tokens),[])
+        self.module_mode=bool(first and first[0].text=="模块")
+        self.out.module_mode=self.module_mode;self.public_count=0
         self.has_output=any(tokens and tokens[0].text=="输出" for _,tokens,_ in self.rows)
         self.has_arg_text=any(t.text in ("参数文本有效","追加参数文本") for _,tokens,_ in self.rows for t in tokens)
         self.has_args=self.has_arg_text or any(t.text in ("参数数量","参数匹配") for _,tokens,_ in self.rows for t in tokens)
@@ -463,17 +469,27 @@ class Frontend:
             self.out.emit(depth,parts)
         self.frames.pop()
     def compile(self):
+        if self.module_mode and self.hosted:
+            t=next(t for _,tokens,_ in self.rows for t in tokens if t.text in ("输出","参数数量","参数匹配","参数文本有效","追加参数文本"))
+            raise ZhError(t,"中文模块不支持宿主输出或运行参数；由调用方负责")
         if self.hosted:
             t=next(t for _,tokens,_ in self.rows for t in tokens if t.text in ("输出","参数数量","参数匹配","参数文本有效","追加参数文本"))
             self.out.emit(0,[("import",t),("io",t),('"std:io"',t),(";",t)])
             if self.has_arg_text:self.out.emit(0,[("import",t),("cli",t),('"std:cli"',t),(";",t)])
         self.comments(0)
+        if self.module_mode:
+            depth,tokens,comment=self.rows[self.i];self.i+=1
+            line=Line(tokens,self.aliases);head=line.need("模块");line.done()
+            if depth!=0:raise ZhError(head,"模块声明必须顶格")
+            if comment:self.out.emit(0,[(comment.text,comment)])
+            self.comments(0)
         while self.i<len(self.rows):
             depth,tokens,comment=self.rows[self.i];self.i+=1
             line=Line(tokens,self.aliases)
             if line.peek().text=="导入":
                 head=line.take()
                 if depth!=0 or self.functions:raise ZhError(head,"导入必须顶格，位于所有函数之前")
+                if self.module_mode:raise ZhError(head,"预览中文模块暂只允许独立纯逻辑；不导入其他软件包")
                 if self.dependencies is None:raise ZhError(head,"软件包导入仅支持显式中文项目模式")
                 alias=line.name();literal=line.literal(allow_nul=False);line.done()
                 spec=json.loads(literal.text)
@@ -484,9 +500,15 @@ class Frontend:
                 self.aliases[alias.text]=package;self.imported_packages.add(package)
                 self.out.emit(0,[("import",head),(encoded(alias.text),alias),(literal.text,literal),(";",head)]+([(comment.text,comment)] if comment else []))
                 self.comments(0);continue
+            public=line.accept("公开")
+            if public and not self.module_mode:raise ZhError(public,"公开函数仅支持 模块 源码")
             head=line.need("函数")
             if depth!=0:raise ZhError(head,"函数声明必须顶格")
             name=line.name()
+            if self.module_mode and name.text=="主":raise ZhError(name,"模块不能声明主函数")
+            if public:
+                if name.text.isascii():raise ZhError(name,"中文公开函数名至少包含一个汉字，保留原生ASCII包接口")
+                self.public_count+=1
             if name.text in self.functions or name.text in self.aliases:raise ZhError(name,"重复函数或软件包别名 "+name.text)
             self.functions.add(name.text)
             main=name.text=="主";self.in_main=main
@@ -509,10 +531,12 @@ class Frontend:
                 self.main=True
                 if self.hosted:params=[("__zh_argc",name),(":",name),("i32",name)]
                 fn=[("export",head),("fn",head),("moraine_main" if self.hosted else "main",name)]
-            else:fn=[("fn",head),(encoded(name.text),name)]
+            else:fn=([("pub",public)] if public else [])+[("fn",head),(encoded(name.text),name)]
             self.out.emit(0,fn+[("(",name)]+params+[(")",name),("->",ret)]+kind+[("{",head)]+([(comment.text,comment)] if comment else []))
             self.body(1,head,bindings);self.out.emit(0,[("}",head)]);self.comments(0)
-        if not self.main:raise ZhError(Tok("",1,1,1),"需要函数 主() 返回 整数")
+        if self.module_mode:
+            if not self.public_count:raise ZhError(Tok("",1,1,1),"模块至少需要一个公开函数")
+        elif not self.main:raise ZhError(Tok("",1,1,1),"需要函数 主() 返回 整数")
         self.out.capabilities=(["stdout","stderr"] if self.has_output else [])+(["heap"] if self.has_text or self.has_arg_text else [])+(["args"] if self.has_args else [])
         return self.out
 
@@ -653,8 +677,10 @@ def diagnose_overlay(source,path,project_root,target):
     if len(source.encode("utf-8"))>65536:raise ValueError("中文实验源码最多64 KiB")
     if len(source.split("\n"))>2048:raise ValueError("中文实验源码最多2048行")
     if "\x00" in source:raise ValueError("源码不可包含NUL")
-    root,config=load_project(project_root) if project_root is not None else (path.parent,None)
-    out=Frontend(source,config.get("dependencies",{}) if config else None).compile()
+    frontend=Frontend(source)
+    root,config=load_project(project_root) if project_root is not None and not frontend.module_mode else (path.parent,None)
+    if config:frontend.dependencies=config.get("dependencies",{})
+    out=frontend.compile()
     mor=out.source()
     if config is not None:
         if not set(out.capabilities)<=set(config["capabilities"]):
@@ -746,6 +772,8 @@ def main(argv=None):
         if len(source.split("\n"))>2048:raise ValueError("中文实验源码最多2048行")
         if "\x00" in source:raise ValueError("源码不可包含NUL")
         out=Frontend(source,config.get("dependencies",{}) if config else None).compile()
+        if out.module_mode and (args.project or args.command=="run"):
+            raise ValueError("中文模块只支持独立 check/transpile/map；包由普通 project lock/package pack 管理，不能直接运行模块")
         if args.arg and "args" not in (config["capabilities"] if config is not None else out.capabilities):
             raise ValueError("--arg 需要中文参数表达式或锁定项目显式 args 权限")
         mor=out.source();compiler=Path(__file__).with_name("moraine.py").resolve()

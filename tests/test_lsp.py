@@ -171,6 +171,16 @@ class LanguageServerTests(unittest.TestCase):
             self.assertEqual(reply['error']['code'],-32602)
         self.assertEqual(c.stop(),(0,b''))
 
+    def test_chinese_module_diagnostics_in_ordinary_package_author_workspace(self):
+        c=self.client;c.init(self.root)
+        (self.root/'moraine.json').write_text('{"version":1,"name":"pricing","entry":"lib.mor","package_version":"0.1.0","capabilities":[]}')
+        path=self.root/'lib.zh';valid='模块\n公开 函数 合计(值: 整数) 返回 整数\n    设 结果值: 整数 = 值\n    返回 结果值\n'
+        c.open(path,valid);self.assertEqual(c.diag(path,1),[])
+        bad=valid.replace('= 值','= 真');c.change(path,2,{'text':bad});d=c.diag(path,2)[0]
+        self.assertIn('expected i32, found bool',d['message']);self.assertEqual(d['range'],{'start':p(bad,'真'),'end':p(bad,'真',1)})
+        c.change(path,3,{'text':valid});self.assertEqual(c.diag(path,3),[])
+        self.assertFalse(path.exists());self.assertFalse((self.root/'lib.mor').exists());self.assertFalse((self.root/'moraine.lock').exists());self.assertFalse(c.marker.exists());self.assertEqual(c.stop(),(0,b''))
+
     def test_chinese_draft_cannot_expand_capabilities(self):
         c=self.client;c.init(self.root)
         project=self.root/'restricted';project.mkdir()
@@ -571,6 +581,7 @@ class LanguageServerTests(unittest.TestCase):
         pkg=json.loads((path/'package.json').read_text())
         self.assertEqual(pkg['contributes']['languages'][0]['extensions'],['.mor'])
         self.assertEqual(pkg['main'],'./extension.js')
+        self.assertEqual(pkg['version'],'0.99.8')
         self.assertEqual(pkg['dependencies']['vscode-languageclient'],'9.0.1')
         self.assertEqual(pkg['devDependencies']['@vscode/vsce'],'4.1.1')
         self.assertEqual(pkg['overrides']['@vscode/vsce']['minimatch'],'11.0.28')
@@ -584,6 +595,10 @@ class LanguageServerTests(unittest.TestCase):
             and 'integrity' in p for name,p in lock['packages'].items() if name))
         cfg=json.loads((path/'language-configuration.json').read_text())
         self.assertEqual(cfg['comments']['lineComment'],'//')
+        zh_rules=[re.compile(r['match']) for r in json.loads((path/'syntaxes/moraine-zh.tmLanguage.json').read_text())['patterns'] if r.get('name')=='keyword.control.moraine.zh' and 'match' in r]
+        for keyword in ('模块','公开'):
+            self.assertTrue(any(r.search(keyword) for r in zh_rules),keyword)
+            self.assertFalse(any(r.search(keyword+'化') for r in zh_rules),keyword)
         grammar=json.loads((path/'syntaxes/moraine.tmLanguage.json').read_text())
         rules=[re.compile(rule['match']) for rule in grammar['patterns'] if 'match' in rule]
         for example in ('// comment','fn score','borrow','u32','4u32','=>'):

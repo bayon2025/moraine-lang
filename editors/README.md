@@ -30,7 +30,7 @@ vim.api.nvim_create_autocmd("FileType", {
 })
 ```
 
-## VS Code 本地语言扩展（0.99.7）
+## VS Code 本地语言扩展（0.99.7+）
 
 源码包含 TextMate 高亮、注释、括号与正式 stdio LSP 客户端。可安装本地 VSIX，无需 GitHub 登录、Marketplace 账号、系统权限或 AI Token。使用者需已有 SDK、Node.js 22+、npm 以及 VS Code 1.82+。在源码 SDK 目录执行：
 
@@ -39,10 +39,10 @@ SDK="$(pwd -P)"
 cd "$SDK/editors/vscode"
 npm ci --ignore-scripts
 npm test
-npm run package:local -- --out /tmp/moraine-language-0.99.7.vsix
+npm run package:local -- --out /tmp/moraine-language-0.99.8.vsix
 ```
 
-在 VS Code 扩展面板右上角选择“从 VSIX 安装”（Install from VSIX），选中上面文件。或使用已安装的 `code --install-extension /tmp/moraine-language-0.99.7.vsix`。安装是使用者明确触发的本机操作，不修改系统或已有其他扩展。其他兼容编辑器如支持同一扩展宿主接口，可选择安装 VSIX；尚未对其逐一验证。
+在 VS Code 扩展面板右上角选择“从 VSIX 安装”（Install from VSIX），选中上面文件。或使用已安装的 `code --install-extension /tmp/moraine-language-0.99.8.vsix`。安装是使用者明确触发的本机操作，不修改系统或已有其他扩展。其他兼容编辑器如支持同一扩展宿主接口，可选择安装 VSIX；尚未对其逐一验证。
 
 在编辑器打开**一个可信本地工程目录**，命令面板依次选择 `Moraine: Select Local SDK / 选择本地 SDK`（选择 SDK 根目录）、`Moraine: Start Language Server / 启动语言服务`。打开 `.mor` / `.zh` 即可接收支持范围内的诊断。`Moraine: Stop Language Server / 停止语言服务` 断开。被拒绝的/未信任工作区仍可被动高亮；不自动启动、下载、编译、更新锁、执行项目或联网。SDK 路径只读取用户机器级设置，工程配置不能覆盖；远程/多根工作区暂不支持。
 
@@ -52,4 +52,6 @@ npm run package:local -- --out /tmp/moraine-language-0.99.7.vsix
 
 0.71: optional .zh TextMate grammar/language configuration now covers the actual borrow/result/append syntax. At 0.71 Chinese used only zh check/diagnose/map. No extension is installed by the SDK.
 
-0.99.6: `.zh` 同一个 stdio LSP 支持未保存源码的语法、类型和锁定依赖/能力诊断，定位回原中文 UTF-16 范围，关闭文档清除诊断。项目须在编辑器工作区之内；单文件无 manifest 时用独立中文模式。不会运行程序、安装包、读私有配置或重写 `.mor`/锁；中文补全、悬停、跳转、格式化仍不支持。VS Code 0.99.7 本地扩展同样不自动启动 LSP，须从命令面板显式选择并启动本地 SDK。
+0.99.6: `.zh` 同一个 stdio LSP 支持未保存源码的语法、类型和锁定依赖/能力诊断，定位回原中文 UTF-16 范围，关闭文档清除诊断。项目须在编辑器工作区之内；单文件无 manifest 时用独立中文模式。不会运行程序、安装包、读私有配置或重写 `.mor`/锁；中文补全、悬停、跳转、格式化仍不支持。VS Code 0.99.7+ 本地扩展同样不自动启动 LSP，须从命令面板显式选择并启动本地 SDK。
+
+0.99.8：增加 `模块` / `公开` 高亮，中文模块作者缓冲也实时诊断；普通包的最终锁定与权限仍由 project check 负责。

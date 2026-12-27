@@ -180,6 +180,9 @@ examples/zh-http-demo/app/moraine.json
 examples/zh-http-demo/app/main.zh
 examples/zh-http-demo/petapi/moraine.json
 examples/zh-http-demo/petapi/api.mor
+examples/zh-module-library/README.md
+examples/zh-module-library/lib.zh
+examples/zh-module-library/main.zh
 examples/zh-package-demo/app/moraine.json
 examples/zh-package-demo/app/main.zh
 examples/zh-package-demo/petmath/moraine.json
