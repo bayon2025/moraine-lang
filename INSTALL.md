@@ -1,14 +1,17 @@
-# 安装与官方扩展规划（0.97）
+# 安装与官方扩展规划（0.98）
+
+[GitHub source installation, extension export and project quickstart / GitHub 安装与实用开发](GETTING-STARTED.md)
+
 ## 目前真实可用：离线 SDK
-Moraine SDK 是源码工具链预览，Apache-2.0 项目，尚未公开网络安装服务或官方IDE商店扩展。SDK 不包含 Python、LLVM/Clang、C工具链。预览支持目标为 Python 3.11/3.12（实际组合见 VALIDATION.md，3.9/3.10 未执行验证）；macOS Intel 实测用 Python 3.11 与 Xcode Command Line Tools 提供的 clang；Linux x86_64 使用现有 Clang，或已配置的 LLVM 库和 C 编译器（已有可信 LLVM dynamic library 的 Linux 用户需明确设置 MORAINE_LLVM_LIBRARY 为该库的绝对路径，例如已验证云环境 /lib/x86_64-linux-gnu/libLLVM.so.19.1；各机器路径不同，不自动安装或猜测。doctor 可能显示 present_unverified，此时参考真实本地 starter 能否编译运行；并不代表已验证或自动安装）。Apple Silicon/Windows 未实机验收。QEMU 只为内核例程，普通 CLI 不需要；OpenSSL仅可信registry操作需要。
+Moraine SDK 是源码工具链预览，Apache-2.0 项目，尚未公开网络安装服务或官方IDE商店扩展。SDK 不包含 Python、LLVM/Clang、C工具链。预览支持目标为 Python 3.11/3.12（实际组合见 VALIDATION.md，3.9/3.10 未执行验证）；macOS Intel 实测用 Python 3.11 与 Xcode Command Line Tools 提供的 clang；Linux x86_64 使用现有 Clang，或已配置的 LLVM 库和 C 编译器（已有可信 LLVM dynamic library 的 Linux 用户需明确设置 MORAINE_LLVM_LIBRARY 为该库的绝对路径，例如已验证云环境 /lib/x86_64-linux-gnu/libLLVM.so.19.1；各机器路径不同，不自动安装或猜测。doctor 可能显示 present_unverified，此时参考真实本地 starter 能否编译运行；并不代表已验证或自动安装）。Apple Silicon 有历史 CI 验收；当前提交以 GitHub Actions 为准，Windows 未验证。QEMU 只为内核例程，普通 CLI 不需要；OpenSSL仅可信registry操作需要。
 1. 获取已受信来源提供的指定版本归档和独立核验的外部 SHA-256；本预览归档不是数字签名。对照外部 SHA 后，已有可信SDK可用 release verify 验证归档成员/安全路径/每项内容，不等同发布者验证。不要从未知来源执行SDK。
 2. 把已核验归档解包到新空目录（不覆盖旧SDK、不修改全局环境）。例如：
 
-    ARCHIVE=/absolute/path/moraine-0.97-sdk.tar.gz
+    ARCHIVE=/absolute/path/moraine-0.98-sdk.tar.gz
     shasum -a 256 "$ARCHIVE"  # Linux 可用 sha256sum
     install_dir="$(mktemp -d)"
     tar -xzf "$ARCHIVE" -C "$install_dir"
-    SDK="$install_dir/moraine-0.97"
+    SDK="$install_dir/moraine-0.98"
     "$SDK/moraine" --version
     "$SDK/moraine" doctor
 
@@ -31,7 +34,7 @@ macOS 若缺 Python/clang，请先在官方渠道自行准备并授权安装；d
     "$SDK/moraine" zh transpile "$work/hello.zh"
     "$SDK/moraine" zh run "$work/hello.zh"
 
-输出两行 你好，世界！ / Moraine，欢迎你 😀。中文与原生共享编译器，完全离线，不配置模型/Token。中文实验单文件暂没有正式 project init 模板或 .zh LSP；复制样例即可。
+输出两行 你好，世界！ / Moraine，欢迎你 😀。中文与原生共享编译器，完全离线，不配置模型/Token。中文项目可通过 tools/quickstart.py create zh-* 初始化普通锁包项目；.zh LSP 仍有限。
 5. 业务库：明确在 moraine.json 声明依赖，使用既有本地 .morpkg、签名仓库缓存、resolve、project lock、--locked；不要把第三方源码直接写入SDK。签名 registry 认证包来源/版本和内容，**不能**用来冒称SDK发布归档已有签名。使用者仍须独立审批 capability，安装不执行脚本。
 
 ## 计划：官方IDE扩展与安全一键安装

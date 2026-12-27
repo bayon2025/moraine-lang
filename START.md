@@ -1,4 +1,6 @@
-# Moraine 0.95 SDK 预览：离线起步
+# Moraine 0.98 SDK 预览：离线起步
+
+[GitHub 安装和实用开发项目快速创建](GETTING-STARTED.md)。
 
 这是可解包使用的 SDK：包含编译器 Python 源、CLI、标准库、LSP、语法和示例。它不自带 Python、LLVM、Clang、GNU 工具或 QEMU，不会自动联网、装包或改系统设置。建议把 SDK 文件夹和自己的工程放在不同目录。
 
@@ -9,10 +11,10 @@
 3. 仅解包通过校验的文件，使用新建的私有空目录。将下例 `ARCHIVE` 换成已保存的绝对路径：
 
 ```sh
-ARCHIVE=/absolute/path/moraine-0.95-sdk.tar.gz
+ARCHIVE=/absolute/path/moraine-0.98-sdk.tar.gz
 install_dir="$(mktemp -d)"
 tar -xzf "$ARCHIVE" -C "$install_dir"
-cd "$install_dir/moraine-0.95"
+cd "$install_dir/moraine-0.98"
 SDK="$(pwd -P)"
 "$SDK/moraine" --version
 "$SDK/moraine" doctor
@@ -49,7 +51,7 @@ python3 "$SDK/tools/sdk_smoke.py"
 | QEMU 运行 | 另需 QEMU system x86 和适配固件；SDK 不附带模拟器/固件。 |
 | IDE 接入 | 可选，使用 stdio LSP 和显式 CLI 操作。[接入约定](IDE.md)，无扩展安装。 |
 
-SDK 容器格式为 1，语言/工具版本为 0.72 预览，与容器格式不是同一概念。1.0 之前，语法、包清单、锁格式、调试接口、ABI 等仍可能改变；固定整份工具版本，升级后重跑验证。SDK 不承诺跨架构实机启动、完整进程隔离或生产级可用性。
+SDK 容器格式为 1，语言/工具版本为 0.98 预览，与容器格式不是同一概念。1.0 之前，语法、包清单、锁格式、调试接口、ABI 等仍可能改变；固定整份工具版本，升级后重跑验证。SDK 不承诺跨架构实机启动、完整进程隔离或生产级可用性。
 
 ## 做个实际能用的工具：复制文件，不覆盖
 

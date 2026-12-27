@@ -217,6 +217,17 @@ export fn accumulate(limit: u32) -> u32 {
 - `std:net.try_read_byte(socket)` 单次调用不等待；先消费 1024 字节内部缓冲，再尝试非阻塞 recv。0–255 为数据、256 EOF、257 I/O、259 无效/关闭令牌，260 为当前无数据或系统调用中断（`net.would_block`）；不把无数据当 EOF。仍受 net.loopback 能力及 8 槽限制；调用者通过 `wait_readable` 与固定绝对期限控制事件循环，不应忙轮询。
 - `std:http.header_byte(buffer: borrow mut [u8], used: u32, byte: u8) -> i32` 一次追加一个字节；调用者为每条连接从 used=0 维护独立缓冲和计数；0 尚未完成（下次 used+1），1 完整且符合原 GET 请求头约束（实际长度 used+1），-400/-405/-431 终止。越界不写，最多 2048 字节，恰好 2048 字节合法头可成功；终止后不得继续追加。阻塞 `request` 和原 JSON POST 仍使用同一验证实现，接口和状态不变。只为 GET 头部增量处理，不提供增量正文、传输编码、公网、写就绪或完整 async/await。
 
+### 候选扩展：增量 JSON 请求正文
+
+- `std:http.json_header_byte(buffer,used,byte)` 与 GET 增量接口同契约，允许 POST 请求行；返回 1 后必须调用 `json_body_size(header,size)` 校验精确完整头、local Host、严格 framing 与媒体类型。该查询可独立调用，先验证边界与完整请求头，不接受伪造/截断长度；0 = GET，正值 1–8192 = POST 正文长度，负值 = HTTP 错误。
+- `json_body_byte(body,used,expected,byte)` 在已验证 Content-Length 下按字节追加；0 未完、1 完成且严格 JSON/UTF-8 验证通过；-413 超量/空间不足，-400 无效长度、越界或无效正文。每个连接单独借用缓冲和递增计数；参数无效时不写、正文末尾验证失败后不得使用缓冲。调用者保持同一绝对期限并在 EOF/超时或错误时终止连接。阻塞 `request_json` 共享这套校验，不改变错误状态。禁止分块编码、Origin、非本机 Host、压缩、Expect、pipeline；目前不提供增量响应、公网监听或通用异步运行时。
+
+### 候选扩展：统一读写就绪、有界部分写与预构建响应
+
+- `std:net.wait_io(tokens:borrow [i32],reads:u32,writes:u32,before:u64)->i32` 一次等待最多8个唯一有效令牌的指定方向。低8位读取/接收兴趣、高8位输出就绪仅出现在返回值；输入 reads/writes 各自按 token 索引取位，二者并集必须恰好覆盖输入列表，禁止对监听令牌请求写、重复或超范围位。结果1–65535，`io_readable(mask,index)`、`io_writable(mask,index)` 分别读取低/高8位；-1 I/O、-2参数、-4期限。缓冲可读优先，EOF/HUP/ERR只通知已请求方向，实际读写仍需检查结果；不消费数据或连接。原 `wait_readable` 语义不变。
+- `net.try_write_some(socket,borrow bytes,offset,count)` 只发送 1–64 字节合法前缀，无等待、无全局暂存或裸指针。正值为系统实际接受的部分字节数、0为需稍后重试（EAGAIN/EINTR）、-1 I/O、-2参数/错误令牌。不得重发已接受的前缀、不得误认0为发送完成；调用者遵循绝对期限和有限预算，通过 wait_io 决定重试及关闭。只允许本机 IPv4、8槽和既有 net.loopback 能力。此为原型有界块接口，不宣称高吞吐或生产网络。
+- `http.prepare_json_response(status,borrow body,size)->outcome<string_utf8,u8>` 在内存中生成 200/201 响应的完整精确字节，包括安全头和 Content-Length、最大8192字节合法 JSON；成功才获得拥有型字符串，错误1为无效状态/范围/JSON、2为容量/分配。需要堆能力而非网络权限，不发送数据；调用者可对拥有型响应借用并使用 try_write_some 逐步发送。旧阻塞响应 API 不变。
+
 ## 0.26：能力声明
 
 项目的可选 capabilities 是唯一已知字符串列表：stdout、stderr、args、file.read、file.write、fs.directory、net.loopback、heap、ffi、unsafe。若声明存在，实际编译使用的已解析项目源码必须满足根声明；导入的用户函数体全部审计，受信标准库只沿调用分析。外部函数声明即要求 ffi（即使未调用）；用户 unsafe 块要求 unsafe；using 保守要求 heap。根清单及实际依赖源经原有锁哈希覆盖。未声明为迁移兼容状态，不代表无权限；能力审计不是 OS 隔离。

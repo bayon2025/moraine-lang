@@ -61,6 +61,9 @@ KERNEL.md
 SDK.md
 PACKAGES.md
 tools/sdk_smoke.py
+tools/quickstart.py
+tests/test_quickstart.py
+GETTING-STARTED.md
 tools/release_preflight.py
 INSTALL.en.md
 tests/test_release_preflight.py
@@ -453,6 +456,8 @@ examples/record-crud/provider/api.mor
 examples/record-crud/provider/storage.mor
 examples/record-crud/zh-app/moraine.json
 examples/record-crud/zh-app/main.zh
+examples/record-crud/zh-dev-app/main.zh
+examples/record-crud/zh-dev-app/moraine.json
 tests/test_record_crud.py
 stdlib/httpclient.c
 stdlib/httpclient.mor

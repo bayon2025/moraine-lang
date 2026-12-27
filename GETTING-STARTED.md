@@ -1,0 +1,113 @@
+# Moraine 0.98 开发者预览：在另一台电脑开始开发
+
+这是可从受信 GitHub 源码安装使用的开发者预览，不是 1.0 稳定版、已签名的公网安装器或公共扩展商店。使用自己的 GitHub 账号访问私有仓库；无需 AI Token。
+
+## 1. 安装（macOS / Linux）
+
+先准备 Git、Python 3.11 或 3.12、可用的本机 Clang/LLVM 和 C 工具链。Mac 需要 Xcode Command Line Tools；桌面开发另需 **经典 SDL2**（不是 SDL3 兼容别名）、系统 zlib，聊天还需 libcurl 和 OpenSSL 3；SQLite 需要系统 SQLite ≥3.31。Linux 字体绘制另需 Pango/Cairo/Fontconfig 和系统中英文字体；MySQL 仅在安装现有 Oracle MySQL 8.x 客户端开发库和服务时能运行实际本机试验。缺项由 `doctor` 报告，不自动安装工具链。普通终端程序不需要这些桌面、数据库或 QEMU 可选依赖。
+
+```sh
+mkdir -p "$HOME/dev"
+git clone git@github.com:bayon2025/moraine-lang.git "$HOME/dev/moraine-0.98"
+cd "$HOME/dev/moraine-0.98"
+# 若已另行收到验收通过的 commit SHA，请先核对并 git checkout --detach 该 SHA。
+git rev-parse HEAD
+./moraine --version
+./moraine doctor
+SDK="$(pwd -P)"
+python3 "$SDK/tools/sdk_smoke.py"
+```
+
+私库无 SSH 权限时，先在自己的 GitHub 账号配置授权；也可用受信的 HTTPS Git 凭据助手克隆同一私库。不要把 Token 写进命令、仓库或项目。安装到新目录，不覆盖旧 SDK，不必改全局 PATH；编辑器可选择这份 SDK。新建项目要放 SDK 之外：
+
+```sh
+mkdir -p "$HOME/dev/projects"
+cd "$HOME/dev/projects"
+"$SDK/moraine" project init --template starter --project hello
+"$SDK/moraine" project lock --project hello
+"$SDK/moraine" project run --locked --project hello
+python3 "$SDK/tools/quickstart.py" list
+```
+
+## 2. 中文接口开发（可持续运行的本机 SQLite CRUD）
+
+```sh
+python3 "$SDK/tools/quickstart.py" create zh-crud-dev "$HOME/dev/projects/records"
+cd "$HOME/dev/projects/records"
+"$SDK/moraine" project build --locked
+./.moraine/zhcruddev
+```
+
+终端出现 `port=8765` 即可在另一个终端调用（若端口占用，修改 main.zh 的端口，然后重新 lower/lock/build；不要停止其它服务）。数据写入该项目目录自己的 `items.db`，只放合成数据。显式开发模式在空闲时保持监听，最多处理 100000 次连接，可 Ctrl+C 停止；单次接收和响应仍有明确的短 deadline。普通短样例原有 20 秒/64 请求上限不变。
+
+```sh
+base=http://127.0.0.1:8765
+curl --noproxy '*' "$base/health"
+curl --noproxy '*' -H 'Content-Type: application/json' --data-binary '{"id":7,"value":21,"label":"你好"}' "$base/records/create"
+curl --noproxy '*' "$base/record?id=7"
+curl --noproxy '*' -H 'Content-Type: application/json' --data-binary '{"id":7,"value":22,"label":"已更新"}' "$base/records/update"
+curl --noproxy '*' "$base/records"
+curl --noproxy '*' -H 'Content-Type: application/json' --data-binary '{"id":7}' "$base/records/delete"
+```
+
+真实 GET、JSON POST、参数校验、Unicode、事务、分页、201/400/403/404/409/503 状态。当前框架是本机单连接串行开发服务，没有公网上线、登录鉴权、通用 REST PUT/PATCH/DELETE 或高并发生产保证。Vue3 前端可用同源开发代理接入；目前服务严格拒绝任何 Origin 和非本机 Host，不应在浏览器直接跨域访问，也不要为此关闭安全检查。完整 Vue3 Dev Proxy 尚未作为本 SDK 的兼容功能验收。先用 curl 验证接口，再按实际工程做可信本机代理及授权设计。
+
+`main.zh` 中的普通语言调用：
+
+```text
+导入 记录 "pkg:records"
+
+函数 主() 返回 整数
+    设 允许修改: 布尔 = 真
+    输出 "本机记录管理开发服务"
+    返回 记录.serve_dev(8765, 100000, 允许修改)
+```
+
+编辑中文代码后：
+
+```sh
+"$SDK/moraine" zh check --project "$PWD" main.zh
+"$SDK/moraine" zh lower --project "$PWD" main.zh > main.mor
+"$SDK/moraine" project lock
+"$SDK/moraine" project build --locked
+./.moraine/zhcruddev
+```
+
+短程序可直接使用 `zh run`，长期运行的网络/桌面程序用上述编译后的 native 二进制（预览 runner 有五秒限制）。其它样例 `api / zh-api` 提供无存储 JSON echo + summary；`crud / zh-crud` 提供短运行 SQLite。详情 [record-crud](examples/record-crud/README.md)。
+
+## 3. 桌面软件与本机 MySQL
+
+```sh
+python3 "$SDK/tools/quickstart.py" create desktop "$HOME/dev/projects/canvas"
+cd "$HOME/dev/projects/canvas"
+"$SDK/moraine" project build --locked
+SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./.moraine/morcanvas hidden
+./.moraine/morcanvas show    # 主动打开窗口
+```
+
+这是实际 SDL2 原生画布、点击/键盘、绘制、RGBA/PNG 和系统字体能力的入门，不是全功能 GUI 设计器。中文 `zh-desktop` 同样可用。选择 `chat / zh-chat` 生成独立依赖锁和可编译的原生聊天项目，按 [配置化桌面说明](examples/configured-desktop/README.md) 启动本机合成 TLS fixture 并传三条明确文件路径；真实百炼和公网模型还未开放。选择 `mysql / zh-mysql` 生成可锁定本机 MySQL 样例，按 [独立 MySQL fixture](examples/mysql-records/README.md) 测试真实 MySQL 8.x Unix socket，非远程集群或生产数据库。
+
+## 4. 扩展安装与自己的项目
+
+扩展并非编译器新语法：这是普通可审计 `.morpkg` 源码包。在任意独立项目目录显式声明依赖，安装、导入和重锁。SDK 中已提供 `records@1.0.0`、`recordcrud@1.1.0`、`mysqlrecords@1.0.0`、`desktopcanvas@1.0.0`、`modelclient@1.2.0`、`modelsettings@1.0.0`、`petdemo@1.3.1`，不是公共网络仓库的独立发行。
+
+```sh
+# 导出普通扩展和全部传递依赖（目标必须是新目录）
+python3 "$SDK/tools/quickstart.py" export recordcrud "$HOME/dev/records-packages"
+# 拿到 .morpkg 后检查版号、内容和校验摘要
+"$SDK/moraine" package verify "$HOME/dev/records-packages/recordcrud.morpkg"
+```
+
+在自己的 `moraine.json` 声明 `"dependencies": {"records":{"path":"vendor/recordcrud","version":"1.1.0"}}`，并独立审核和声明所需能力（本例 heap、net.loopback、db.local、stdout、stderr；若读取 argv 再加 args）。然后：
+
+```sh
+"$SDK/moraine" package install --project "$PWD" --alias records "$HOME/dev/records-packages/recordcrud.morpkg"
+"$SDK/moraine" project lock
+"$SDK/moraine" project check --locked
+```
+
+源码 `import records "pkg:records";` 或 `导入 记录 "pkg:records"`，使用包公开函数。需要聊天完整依赖树时，`export petdemo` 会得到三个精确固定的归档，安装时把完整依赖集合一同传给 `package install`。可验证、缓存、比较接口及固定版本；无自动脚本执行。已有签名 registry 客户端，但公共索引和 IDE 插件市场还未部署。参见 [包规范](PACKAGES.md)、[标准库](STANDARD-LIBRARY.md)、[中文语法](CHINESE.md)、[IDE](IDE.md)。
+
+## 5. 安全更新
+
+取得下一版受信 commit 后克隆到新目录，验证版本和 SDK smoke，再明确切换项目工具链、检查包版本/源码变更并重新锁定。旧 SDK 仍可独立使用。Git SHA 和归档 SHA 是完整性证据，不是发行者签名或公共生产认证。

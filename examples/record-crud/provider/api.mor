@@ -195,7 +195,7 @@ fn announce(listener: i32) -> i32 {
     return io.flush(1);
 }
 
-fn session(conn: i32, port: i32, limit: i32, write: bool) -> i32 {
+fn session(conn: i32, port: i32, limit: i32, write: bool, dev: bool) -> i32 {
     using header = alloc_u8(2048u32);
     using body = alloc_u8(8192u32);
     if !buffer_ok(header) {
@@ -212,35 +212,50 @@ fn session(conn: i32, port: i32, limit: i32, write: bool) -> i32 {
         let closed: i32 = net.close(listener);
         return 5;
     }
-    let deadline: u64 = net.deadline(20000);
+    var deadline: u64 = net.deadline(20000);
     var handled: i32 = 0;
     while handled < limit {
+        if dev {
+            deadline = net.deadline(30000);
+        }
         let stream: i32 = net.accept(listener, deadline);
         if stream < 0 {
-            let closed: i32 = net.close(listener);
+            if net.timed_out(stream) {
+                if !dev {
+                    let closed: i32 = net.close(listener);
+                    if closed != 0 {
+                        return 5;
+                    }
+                    return 0;
+                }
+            } else {
+                let closed: i32 = net.close(listener);
+                if closed != 0 {
+                    return 5;
+                }
+                return 4;
+            }
+            // Development listener survives idle periods; each poll is bounded.
+        } else {
+            if dev {
+                deadline = net.deadline(3000);
+            }
+            let status: i32 = http.request_json(stream, borrow mut header, borrow mut body, earlier(deadline, net.deadline(1000)));
+            let sent: i32 = respond(stream, conn, borrow header, borrow body, status, write, earlier(deadline, net.deadline(2000)));
+            let closed: i32 = net.close(stream);
             if closed != 0 {
+                let done: i32 = net.close(listener);
                 return 5;
             }
-            if net.timed_out(stream) {
-                return 0;
+            if sent == -3 {
+                let done: i32 = net.close(listener);
+                return 7;
             }
-            return 4;
+            if sent != 0 {
+                let report: i32 = io.eprintln("response incomplete");
+            }
+            handled = handled + 1;
         }
-        let status: i32 = http.request_json(stream, borrow mut header, borrow mut body, earlier(deadline, net.deadline(1000)));
-        let sent: i32 = respond(stream, conn, borrow header, borrow body, status, write, earlier(deadline, net.deadline(2000)));
-        let closed: i32 = net.close(stream);
-        if closed != 0 {
-            let done: i32 = net.close(listener);
-            return 5;
-        }
-        if sent == -3 {
-            let done: i32 = net.close(listener);
-            return 7;
-        }
-        if sent != 0 {
-            let report: i32 = io.eprintln("response incomplete");
-        }
-        handled = handled + 1;
     }
     if net.close(listener) != 0 {
         return 5;
@@ -248,7 +263,7 @@ fn session(conn: i32, port: i32, limit: i32, write: bool) -> i32 {
     return 0;
 }
 // Explicit mutation mode; query mode still initializes schema, not a read-only SQLite connection.
-pub fn serve(port: i32, limit: i32, write: bool) -> i32 {
+fn run(port: i32, limit: i32, write: bool, dev: bool) -> i32 {
     if port < 0 {
         return 2;
     }
@@ -258,16 +273,31 @@ pub fn serve(port: i32, limit: i32, write: bool) -> i32 {
     if limit < 1 {
         return 2;
     }
-    if limit > 64 {
+    if limit > 100000 {
         return 2;
+    }
+    if !dev {
+        if limit > 64 {
+            return 2;
+        }
     }
     let conn: i32 = store.open();
     if conn < 0 {
         return 8;
     }
-    let status: i32 = session(conn, port, limit, write);
+    let status: i32 = session(conn, port, limit, write, dev);
     if store.close(conn) != 0 {
         return 7;
     }
     return status;
+}
+
+pub fn serve(port: i32, limit: i32, write: bool) -> i32 {
+    return run(port, limit, write, false);
+}
+
+// Opt-in loopback development service: bounded requests/waits, no global
+// twenty-second demo timeout. Stop with Ctrl-C or when the request cap is met.
+pub fn serve_dev(port: i32, limit: i32, write: bool) -> i32 {
+    return run(port, limit, write, true);
 }

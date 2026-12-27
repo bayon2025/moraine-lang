@@ -337,6 +337,162 @@ export fn moraine_main(argc: i32) -> i32 {
         manifest.write_text(json.dumps(config))
         self.assertIn(b"net.loopback", self.command(CLI, "project", "lock", "--project", self.root, status=1).stderr)
 
+
+    def test_nonblocking_write_backpressure_and_dual_readiness(self):
+        source = self.root / "writer.mor"
+        source.write_text(r'''
+import net "std:net";
+import io "std:io";
+fn announce(label:i32,value:i32)->i32 {
+    if label==0 {if io.print("port=")!=0 {return 1;}}
+    if label==1 {if io.print("blocked=")!=0 {return 1;}}
+    if label==2 {if io.print("total=")!=0 {return 1;}}
+    if io.write_i32(1,value)!=0 {return 1;}
+    if io.println("")!=0 {return 1;}
+    return io.flush(1);
+}
+export fn moraine_main(argc:i32)->i32 {
+    let listener:i32=net.listen(0);
+    if listener<0 {return 1;}
+    using one=vec_i32();
+    if !vec_push(one,listener) {return 2;}
+    if net.wait_io(borrow one,0u32,1u32,net.deadline(20))!=-2 {return 3;}
+    if net.wait_io(borrow one,0u32,0u32,net.deadline(20))!=-2 {return 3;}
+    if net.wait_io(borrow one,2u32,0u32,net.deadline(20))!=-2 {return 3;}
+    if net.wait_io(borrow one,1u32,0u32,net.deadline(20))!=-4 {return 3;}
+    if announce(0,net.local_port(listener))!=0 {return 4;}
+    let before:u64=net.deadline(15000);
+    let slow:i32=net.accept(listener,before);
+    let fast:i32=net.accept(listener,before);
+    if slow<0 {return 5;}
+    if fast<0 {return 5;}
+    using both=vec_i32();
+    if !vec_push(both,slow) {return 6;}
+    if !vec_push(both,fast) {return 6;}
+    if net.wait_io(borrow both,0u32,1u32,before)!=-2 {return 7;}
+    if net.wait_io(borrow both,2u32,5u32,before)!=-2 {return 7;}
+    let w:i32=net.wait_io(borrow both,2u32,1u32,before);
+    if w!=256 {return 8;}
+    if !net.io_writable(w,0u32) {return 8;}
+    if net.io_readable(w,1u32) {return 8;}
+    if net.io_writable(65536,0u32) {return 8;}
+    if net.io_readable(-4,0u32) {return 8;}
+    using payload=alloc_u8(64u32);
+    if !buffer_ok(payload) {return 9;}
+    var i:u32=0u32;
+    while i<64u32 {
+        payload[i]=narrow_u8((i*17u32)%256u32);
+        i=i+1u32;
+    }
+    if net.try_write_some(listener,borrow payload,0u32,1u32)!=-2 {return 10;}
+    if net.try_write_some(slow,borrow payload,0u32,65u32)!=-2 {return 10;}
+    if net.try_write_some(slow,borrow payload,64u32,1u32)!=-2 {return 10;}
+    if net.try_write_some(slow,borrow payload,4294967295u32,1u32)!=-2 {return 10;}
+    if net.try_write_some(slow,borrow payload,0u32,0u32)!=-2 {return 10;}
+    var total:i32=0;
+    var blocked:bool=false;
+    // The peer never reads until the other connection receives its response.
+    while !blocked {
+        if total>=16777216 {return 12;}
+        let offset:u32=to_u32(to_f64(total%64));
+        let sent:i32=net.try_write_some(slow,borrow payload,offset,64u32-offset);
+        if sent<0 {return 11;}
+        if sent==0 {blocked=true;}
+        total=total+sent;
+    }
+    if !blocked {return 12;}
+    if total==0 {return 12;}
+    if announce(1,total)!=0 {return 13;}
+    // A blocked writer must not prevent servicing another stream.
+    var ready:i32=net.wait_io(borrow both,2u32,1u32,before);
+    var ready_fast:bool=false;
+    while !ready_fast {
+        if ready<0 {return 14;}
+        if net.io_readable(ready,1u32) {ready_fast=true;}
+        else {ready=net.wait_io(borrow both,2u32,1u32,before);}
+    }
+    if net.try_read_byte(fast)!=97u64 {return 15;}
+    ready=net.wait_io(borrow both,3u32,2u32,before);
+    if !net.io_readable(ready,1u32) {return 16;}
+    if !net.io_writable(ready,1u32) {return 16;}
+    if net.try_read_byte(fast)!=98u64 {return 17;}
+    if net.try_read_byte(fast)!=99u64 {return 17;}
+    using response=alloc_u8(4u32);
+    if !buffer_ok(response) {return 18;}
+    response[0u32]=99u8;
+    response[1u32]=255u8;
+    response[2u32]=0u8;
+    response[3u32]=128u8;
+    var offset:u32=1u32;
+    one[0u32]=fast;
+    while offset<4u32 {
+        if !net.io_writable(net.wait_io(borrow one,0u32,1u32,before),0u32) {return 19;}
+        let sent:i32=net.try_write_some(fast,borrow response,offset,4u32-offset);
+        if sent<0 {return 20;}
+        offset=offset+to_u32(to_f64(sent));
+    }
+    if net.close(fast)!=0 {return 21;}
+    if net.try_write_some(fast,borrow response,0u32,1u32)!=-2 {return 21;}
+    if net.wait_io(borrow both,3u32,1u32,before)!=-2 {return 21;}
+    one[0u32]=slow;
+    // Resume exactly from the actual accepted prefix after the client reads.
+    let goal:i32=total+257;
+    while total<goal {
+        if !net.io_writable(net.wait_io(borrow one,0u32,1u32,before),0u32) {return 22;}
+        let at:u32=to_u32(to_f64(total%64));
+        var count:u32=64u32-at;
+        let remain:u32=to_u32(to_f64(goal-total));
+        if remain<count {count=remain;}
+        let sent:i32=net.try_write_some(slow,borrow payload,at,count);
+        if sent<0 {return 23;}
+        total=total+sent;
+    }
+    if net.close(slow)!=0 {return 24;}
+    if announce(2,total)!=0 {return 25;}
+    return net.close(listener);
+}
+''')
+        executable = self.root / "writer"
+        self.command(CLI,"build",source,"-o",executable)
+        # Native TCP peer with a deliberately small receive window. No external
+        # address, no system socket-limit changes, no mocked send/poll.
+        server = subprocess.Popen([executable],stdout=subprocess.PIPE,stderr=subprocess.PIPE,bufsize=0)
+        def read_line():
+            self.assertTrue(select.select([server.stdout],[],[],20)[0],"native writer stalled")
+            return server.stdout.readline()
+        try:
+            port=int(read_line().split(b"=")[1])
+            with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as slow:
+                slow.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,32768)
+                slow.settimeout(15)
+                slow.connect(("127.0.0.1",port))
+                with socket.create_connection(("127.0.0.1",port),timeout=15) as fast:
+                    blocked=int(read_line().split(b"=")[1])
+                    self.assertGreater(blocked,0)
+                    self.assertLess(blocked,16777216)
+                    fast.sendall(b"abc")
+                    self.assertEqual(self.exchange(fast),b"\xff\x00\x80")
+                    received=bytearray()
+                    while True:
+                        chunk=slow.recv(65536)
+                        if not chunk: break
+                        received.extend(chunk)
+                        self.assertLessEqual(len(received),16777216+257)
+                    total=int(read_line().split(b"=")[1])
+                    self.assertEqual(total,blocked+257)
+                    self.assertEqual(len(received),total)
+                    pattern=bytes((i*17)%256 for i in range(64))
+                    self.assertEqual(received,(pattern*((total+63)//64))[:total])
+            self.assertEqual(server.wait(timeout=3),0,server.stderr.read())
+        finally:
+            if server.poll() is None:server.kill()
+            server.communicate(timeout=2)
+
+        manifest=self.root/"moraine.json"
+        manifest.write_text(json.dumps({"version":1,"name":"boundedwriter","entry":"writer.mor","capabilities":["heap","stdout","stderr"]}))
+        denied=self.command(CLI,"project","lock","--project",self.root,status=1)
+        self.assertIn(b"net.loopback",denied.stderr)
+
     def test_socket_slots_and_literal_requirement(self):
         source = self.root / "limit.mor"
         source.write_text('''import net "std:net";

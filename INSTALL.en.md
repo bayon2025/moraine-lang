@@ -1,4 +1,7 @@
-# Install Moraine 0.97 (source SDK preview)
+# Install Moraine 0.98 (source SDK preview)
+
+[GitHub source installation, extension export and project quickstart / GitHub 安装与实用开发](GETTING-STARTED.md)
+
 
 Moraine is not yet a stable release. This source SDK requires a separately
 installed Python and native toolchain. See [verified platforms](VALIDATION.md).
@@ -14,12 +17,12 @@ extension, bundled compiler, or signed SDK update is claimed.
 2. Extract into a new private directory. Example commands (replace the path):
 
 ```sh
-ARCHIVE=/absolute/path/moraine-0.97-sdk.tar.gz
+ARCHIVE=/absolute/path/moraine-0.98-sdk.tar.gz
 shasum -a 256 "$ARCHIVE"       # on Linux: sha256sum "$ARCHIVE"
 # Stop unless the digest matches the independently trusted value.
 install_dir="$(mktemp -d)"
 tar -xzf "$ARCHIVE" -C "$install_dir"
-SDK="$install_dir/moraine-0.97"
+SDK="$install_dir/moraine-0.98"
 "$SDK/moraine" --version
 "$SDK/moraine" doctor
 ```

@@ -9,6 +9,8 @@ extern "C" fn moraine_net_read_byte(socket: i32, deadline: u64) -> u64;
 extern "C" fn moraine_net_write_byte(socket: i32, value: u64, deadline: u64) -> i32;
 extern "C" fn moraine_net_write_text(socket: i32, text: ptr, deadline: u64) -> i32;
 extern "C" fn moraine_net_close(socket: i32) -> i32;
+extern "C" fn moraine_net_wait_io(count: u32, t0:i32,t1:i32,t2:i32,t3:i32,t4:i32,t5:i32,t6:i32,t7:i32,reads:u32,writes:u32,deadline:u64)->i32;
+extern "C" fn moraine_net_try_write_some(socket:i32,count:u32,w0:u64,w1:u64,w2:u64,w3:u64,w4:u64,w5:u64,w6:u64,w7:u64)->i32;
 extern "C" fn moraine_net_wait_readable(count: u32, t0: i32, t1: i32, t2: i32, t3: i32, t4: i32, t5: i32, t6: i32, t7: i32, deadline: u64) -> i32;
 pub fn deadline(milliseconds: i32) -> u64 {
     unsafe {
@@ -111,4 +113,60 @@ pub fn is_readable(mask: i32, index: u32) -> bool {
         i = i + 1u32;
     }
     return bits % 2 == 1;
+}
+
+// Wait for selected directions. Each token must have at least one interest.
+// Lower bits 0..7 readable; upper bits 8..15 writable. Listeners are read-only.
+pub fn wait_io(tokens:borrow [i32],reads:u32,writes:u32,before:u64)->i32 {
+    let count:u32=len(tokens);
+    if count==0u32 {return -2;}
+    if count>8u32 {return -2;}
+    var selected:[i32;8]=[0,0,0,0,0,0,0,0];
+    var i:u32=0u32;
+    while i<count {
+        selected[i]=tokens[i];
+        i=i+1u32;
+    }
+    unsafe {
+        return moraine_net_wait_io(count,selected[0u32],selected[1u32],selected[2u32],selected[3u32],
+            selected[4u32],selected[5u32],selected[6u32],selected[7u32],reads,writes,before);
+    }
+}
+pub fn io_readable(mask:i32,index:u32)->bool {
+    if mask<=0 {return false;}
+    if mask>65535 {return false;}
+    return is_readable(mask%256,index);
+}
+pub fn io_writable(mask:i32,index:u32)->bool {
+    if mask<=0 {return false;}
+    if mask>65535 {return false;}
+    return is_readable(mask/256,index);
+}
+
+// One nonblocking send of at most 64 bytes. Positive result is the actual
+// number of bytes accepted; zero means retry later, never completion.
+pub fn try_write_some(socket:i32,bytes:borrow [u8],offset:u32,count:u32)->i32 {
+    if count==0u32 {return -2;}
+    if count>64u32 {return -2;}
+    if offset>len(bytes) {return -2;}
+    if count>len(bytes)-offset {return -2;}
+    var words:[u64;8]=[0u64,0u64,0u64,0u64,0u64,0u64,0u64,0u64];
+    var i:u32=0u32;
+    while i<count {
+        let start:u32=i;
+        var end:u32=start+8u32;
+        if end>count {end=count;}
+        var packed:u64=0u64;
+        var at:u32=end;
+        while at>start {
+            at=at-1u32;
+            packed=packed*256u64+widen_u64(widen_u32(bytes[offset+at]));
+        }
+        words[start/8u32]=packed;
+        i=end;
+    }
+    unsafe {
+        return moraine_net_try_write_some(socket,count,words[0u32],words[1u32],words[2u32],words[3u32],
+            words[4u32],words[5u32],words[6u32],words[7u32]);
+    }
 }

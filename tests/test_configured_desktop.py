@@ -193,25 +193,36 @@ sys.exit(moraine.main(['build',str(root/'main.mor'),'--link',sys.argv[3],'-o',sy
             self.assertEqual(server.attempts,1)
             self.assertEqual(server.requests[0]['messages'][1]['content'],PROMPT)
     def test_async_real_window_cancel_resend_repeat_and_close(self):
-        import time
+        import queue,threading,time
         d=self.private_fixture();app=self.install('app')
         manifest=app/'moraine.json';cfg=json.loads(manifest.read_text())
         cfg['capabilities']+=['ffi','unsafe'];manifest.write_text(json.dumps(cfg))
         link=self.root/'async_events.c'
         link.write_text('#include "'+str(ROOT/'stdlib/desktop_abi.h')+'"\n'+r'''
 #include <pthread.h>
-#include <time.h>
+#include <stdio.h>
 #include <string.h>
 extern SDL_Window *SDL_GetWindowFromID(Uint32);
 static pthread_t worker; static Uint32 window; static int mode;
-static void pause_ms(int ms){struct timespec t={ms/1000,(ms%1000)*1000000L};nanosleep(&t,0);}
 static int key(int sym){SDL_Event e;memset(&e,0,sizeof e);e.type=SDL_KEYDOWN;e.key.windowID=window;e.key.keysym.sym=sym;return SDL_PushEvent(&e)==1;}
 static int input(const char *s){SDL_Event e;memset(&e,0,sizeof e);e.type=SDL_TEXTINPUT;e.text.windowID=window;strcpy(e.text.text,s);return SDL_PushEvent(&e)==1;}
-static void click(int x,int y){SDL_Event e;memset(&e,0,sizeof e);e.type=SDL_MOUSEBUTTONUP;e.button.windowID=window;e.button.button=1;e.button.x=x;e.button.y=y;SDL_PushEvent(&e);}
-static void shut(void){SDL_Event e;memset(&e,0,sizeof e);e.type=SDL_WINDOWEVENT;e.window.windowID=window;e.window.event=SDL_WINDOWEVENT_CLOSE;SDL_PushEvent(&e);}
+static int click(int x,int y){SDL_Event e;memset(&e,0,sizeof e);e.type=SDL_MOUSEBUTTONUP;e.button.windowID=window;e.button.button=1;e.button.x=x;e.button.y=y;return SDL_PushEvent(&e)==1;}
+static int shut(void){SDL_Event e;memset(&e,0,sizeof e);e.type=SDL_WINDOWEVENT;e.window.windowID=window;e.window.event=SDL_WINDOWEVENT_CLOSE;return SDL_PushEvent(&e)==1;}
 static void *events(void *unused){(void)unused;
-  if(mode==2){pause_ms(1500);key(27);input("第二次X");key(8);click(375,132);pause_ms(1500);click(435,132);input("新对话");click(375,132);pause_ms(1500);shut();}
-  else {pause_ms(850);if(mode==1)shut();else {click(375,132);pause_ms(350);click(375,132);}}
+  /* Test-only control pipe. The parent advances only after it has observed
+     the real TLS request and the app's acknowledged state, never based on
+     a sleep measured from process/window startup. */
+  int c=getchar();
+  if(mode==2){
+    if(c!='n'||!key(27)||!input("第二次X")||!key(8)||!click(375,132))return (void*)1;
+    if(getchar()!='r'||!click(435,132)||!input("新对话")||!click(375,132))return (void*)1;
+    if(getchar()!='q'||!shut())return (void*)1;
+  } else if(mode==1){
+    if(c!='q'||!shut())return (void*)1;
+  } else {
+    if(c!='c'||!click(375,132))return (void*)1;
+    if(getchar()!='s'||!click(375,132))return (void*)1;
+  }
   return 0;
 }
 int fixture_async_events(int choice){mode=choice;window=0;
@@ -219,7 +230,7 @@ int fixture_async_events(int choice){mode=choice;window=0;
   if(!window||!input("你好😀é👩‍💻")||!key(13))return -1;
   return pthread_create(&worker,0,events,0);
 }
-int fixture_async_join(void){return pthread_join(worker,0);}
+int fixture_async_join(void){void *result=0;return pthread_join(worker,&result)||result!=0;}
 ''')
         (app/'main.mor').write_text(r'''import pet "pkg:pet";import desk "std:desktop";import io "std:io";
 extern "C" fn fixture_async_events(choice:i32)->i32;
@@ -257,10 +268,67 @@ graph=resolve_project(manifest,read_json(manifest),locked=True)
 sys.exit(moraine.main(['build',str(root/'main.mor'),'--link',sys.argv[3],'-o',sys.argv[4]],package_graph=graph))
 '''
         self.cmd(sys.executable,'-c',runner,ROOT,app,link,exe)
+        # Observe request receipt before allowing cancellation or window close.
+        # A delayed font initialization used to race a fixed 850ms click:
+        # libcurl could be cancelled before the server saw a first request,
+        # incorrectly making the *resend* the fixture's slow-once request.
+        requests=queue.Queue()
+        class ObservedRequests(list):
+            def append(self,value):
+                super().append(value)
+                requests.put(value)
         def run(mode):
-            start=time.monotonic();r=self.cmd(exe,*self.args()[:3],mode)
-            return r.stdout,time.monotonic()-start
+            start=time.monotonic()
+            output=bytearray();lines=queue.Queue()
+            with tempfile.TemporaryFile() as errors:
+                proc=subprocess.Popen([str(exe),*map(str,self.args()[:3]),mode],cwd=self.root,env=self.env,
+                                      stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=errors)
+                def read_lines():
+                    for line in proc.stdout:
+                        output.extend(line)
+                        lines.put(line)
+                    lines.put(None)
+                reader=threading.Thread(target=read_lines,daemon=True);reader.start()
+                def line(expected):
+                    try: actual=lines.get(timeout=5)
+                    except queue.Empty: self.fail(f'{mode}: timed out waiting for {expected!r}')
+                    self.assertEqual(actual,expected)
+                def send(value):
+                    proc.stdin.write(value);proc.stdin.flush()
+                def received():
+                    try: return requests.get(timeout=5)
+                    except queue.Empty: self.fail(f'{mode}: expected TLS request was not received')
+                def reply(expected):
+                    line(b'state=waiting\n');received()
+                    line(b'state=reply\n');line(json.dumps('模拟回复: '+expected,ensure_ascii=False).encode()+b'\n')
+                try:
+                    if mode=='repeat':
+                        reply(PROMPT);send(b'n')
+                        reply('第二次');send(b'r')
+                        reply('新对话');send(b'q')
+                    else:
+                        line(b'state=waiting\n');received()
+                        if mode=='close':
+                            send(b'q')
+                        else:
+                            cancel_start=time.monotonic();send(b'c')
+                            line(b'state=cancelled\n')
+                            # This measures actual cancellation acknowledgement,
+                            # including SDL event handling and rendering, not the
+                            # artificial pause of the old event injector.
+                            self.assertLess(time.monotonic()-cancel_start,0.75)
+                            send(b's');reply(PROMPT)
+                    self.assertEqual(proc.wait(timeout=5),0)
+                finally:
+                    if proc.poll() is None: proc.kill();proc.wait()
+                    proc.stdin.close();reader.join(timeout=5);proc.stdout.close()
+                errors.seek(0);stderr=errors.read()
+                self.assertNotIn(TOKEN,bytes(output)+stderr)
+                self.assertNotIn(b'Traceback',stderr)
+                self.assertFalse(reader.is_alive())
+                return bytes(output),time.monotonic()-start
         with fixture.running(d) as server:
+            server.requests=ObservedRequests()
             self.configure(server.server_port,'fixture-slow-once')
             out,elapsed=run('cancel')
             self.assertEqual(out,b'state=waiting\nstate=cancelled\n'+self.expected())

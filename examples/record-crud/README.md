@@ -1,6 +1,6 @@
 # Record CRUD / 真实本机记录管理 API
 
-这是一个独立可安装普通应用包 `recordcrud@1.0.0`，不是语言内置业务、Python模拟服务或产品UI。真实 Moraine 路由接收 HTTP JSON，SQLite 数据层参数绑定、事务和持久化；`std:jsonwrite` 序列化 Unicode 文本、NUL、控制字符及 i32 极值。无 AI Token。
+这是一个独立可安装普通应用包 `recordcrud@1.1.0`，不是语言内置业务、Python模拟服务或产品UI。真实 Moraine 路由接收 HTTP JSON，SQLite 数据层参数绑定、事务和持久化；`std:jsonwrite` 序列化 Unicode 文本、NUL、控制字符及 i32 极值。无 AI Token。
 
 从SDK根目录创建独立私有实验项目（系统已有SQLite ≥3.31）：
 
@@ -52,3 +52,7 @@ cp -R "$SDK/examples/record-crud/zh-app" "$work/zh"
 ```
 
 真实中文控制 `允许修改` 真/假；重新 lower/lock 后假=POST403，GET仍可用。中文运行最多4连接，临时隔离数据库不自动复制到用户项目。Native 跨进程持久化在前面独立目录验证。部署级鉴权、生产数据库/MySQL和正式公共HTTP框架不在本版本能力内。
+
+## 1.1.0 本机开发服务
+
+普通包新增 serve_dev(port, limit, write)，只在回环127.0.0.1监听，每次accept最长30秒，空闲超时继续，单请求读取和响应各自限时，总连接上限1–100000；不再给开发进程固定20秒截止。短样例serve的合同、路由和限制不变。显式启动 native app 的 dev-write 或 dev-query（默认8765），或者使用新 zh-crud-dev 模板并编译 lower 后的入口。按 Ctrl+C 停止或达到连接上限自动退出；操作同一项目合成SQLite文件。非生产服务，不改变Origin、Host或其他安全验证。详见[开发快速起步](../../GETTING-STARTED.md)。

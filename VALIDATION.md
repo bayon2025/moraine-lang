@@ -1,6 +1,17 @@
 # Validation ledger / 验证记录
 
-## Active preview validation scope (0.97)
+## Active developer preview (0.98, 2026-12-27)
+
+| Target | Actual result, 394 tests | Verified scope |
+|---|---|---|
+| Intel macOS x86_64 (Python 3.11 native toolchain) | 386 passed, 8 platform skips | Native compiler, packages, SQLite and installed Oracle MySQL fixture, SDL2/real TLS, complete quickstart |
+| Linux x86_64 (Python 3.12, LLVM 19.1, QEMU i386 10.0.13) | 389 passed, 5 platform skips | Extracted source SDK, native compiler, QEMU, SDL2/real TLS, quickstart; 2 Oracle MySQL and 3 macOS-only checks skipped |
+
+The five new quickstart checks pass independently and in the whole suite on both platforms: all eleven starter templates lock and check, ordinary extension export is byte-reproducible with exact transitive dependency pins and refuses an existing destination, a fresh Chinese JSON API responds to actual requests, a native hidden SDL canvas runs, and the newly created Chinese SQLite development service survives 31 seconds of inactivity and serves 67 real requests including create/read. Both SDK smoke runs pass with isolated HOME, native edit/diagnostic/recovery, UTF-8 and stdio LSP. The old cancel/resend regression was reproduced with a 4.19-second failure: a fixed-time test click could cancel before the first TLS request arrived when font initialization was cold. The revised real SDL interaction is synchronized with receipt and acknowledgement, retains the 2.7s end-to-end deadline and checks the cancel acknowledgement under 0.75s. Both native full runs pass it. The desktop package version is 1.3.1; recordcrud is 1.1.0.
+
+The source SDK was strictly verified with 541 allowlisted files before this results-only ledger was updated. The new candidate needs its own remote CI status; historical private main CI passed on Apple Silicon and Linux with Python 3.11/3.12, but does not prove this commit. No signed public release, production service, remote MySQL, real remote model, Windows, complete GUI framework or IDE marketplace is claimed.
+
+## Historical preview validation scope (0.97)
 
 | Target | Last verified combination | Actual scope |
 |---|---|---|

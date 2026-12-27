@@ -1,5 +1,5 @@
 # Configured native role / 配置化原生角色验收
-A small generic application acceptance project held in ordinary packages `modelsettings@1.0.0` → `modelclient@1.2.0` and `petdemo@1.3.0`. Native and Chinese source use the same compiler, HTTP/TLS/JSON and SDL2 modules. A neutral vector role and actual 480×360 native chat canvas show the Chinese title, status, typed input and actual synthetic TLS reply in the window. Terminal escaped JSON reply output is also preserved. This is not a mature desktop companion or actual Bailian integration, and has no external image, personal data or real model credentials.
+A small generic application acceptance project held in ordinary packages `modelsettings@1.0.0` → `modelclient@1.2.0` and `petdemo@1.3.1`. Native and Chinese source use the same compiler, HTTP/TLS/JSON and SDL2 modules. A neutral vector role and actual 480×360 native chat canvas show the Chinese title, status, typed input and actual synthetic TLS reply in the window. Terminal escaped JSON reply output is also preserved. This is not a mature desktop companion or actual Bailian integration, and has no external image, personal data or real model credentials.
 
 From the source SDK root with existing host libcurl+SDL2+zlib development ABI and Python/openssl; optional system CoreText (Mac) or Pango/Cairo/Fontconfig (Linux) plus supported installed system fonts:
 

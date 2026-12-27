@@ -2,6 +2,7 @@ import net "std:net";
 import text "std:text";
 import utf8 "std:utf8";
 import json "std:json";
+import writer "std:jsonwrite";
 fn lower(byte: u8) -> u8 {
     if byte >= 65u8 {
         if byte <= 90u8 {
@@ -614,17 +615,50 @@ fn json_length(bytes:borrow [u8],size:u32,post:bool)->i32 {
     return -400;
 }
 
+// Incremental JSON-service header reader; after completion call json_body_size
+// before reading any body bytes or dispatching a request.
+pub fn json_header_byte(buffer: borrow mut [u8], used: u32, byte: u8) -> i32 {
+    return push_header(borrow mut buffer, used, byte, true);
+}
+
+// Validate exact complete header, including the strict local JSON framing.
+// 0 = GET; positive length = POST; negative HTTP status = reject.
+pub fn json_body_size(header: borrow [u8], size: u32) -> i32 {
+    if size < 4u32 { return -400; }
+    if size > 2048u32 { return -431; }
+    if size > len(header) { return -400; }
+    if received_size(borrow header) != size { return -400; }
+    let valid: i32 = route(borrow header,size,true);
+    if valid != 0 { return -valid; }
+    let post: bool = header[0u32] == 80u8;
+    let count: i32 = json_length(borrow header,size,post);
+    if count < 0 { return count; }
+    if post { if count == 0 { return -400; } }
+    return count;
+}
+
+// Feed one byte into a POST body bounded by the validated Content-Length.
+// Only 1 means complete, validated JSON; 0 means need more; negative rejects.
+// One buffer and monotonically increasing used count per request.
+pub fn json_body_byte(body: borrow mut [u8], used: u32, expected: u32, byte: u8) -> i32 {
+    if expected == 0u32 { return -400; }
+    if expected > 8192u32 { return -413; }
+    if expected > len(body) { return -413; }
+    if used >= expected { return -400; }
+    body[used] = byte;
+    if used + 1u32 < expected { return 0; }
+    if !json.validate(borrow body,expected) { return -400; }
+    return 1;
+}
+
 // Return 0 for GET, positive exact body byte count for POST, negative HTTP status
 // on error. Caller must ignore buffers on failure; no pipeline/keepalive.
 // Both phases share the caller's absolute monotonic deadline.
 pub fn request_json(socket:i32,header:borrow mut [u8],body:borrow mut [u8],before:u64)->i32 {
     let size:i32=read_header(socket,borrow mut header,before,true);
     if size<0 {return size;}
-    let post:bool=header[0u32]==80u8;
-    let count:i32=json_length(borrow header,received_size(borrow header),post);
-    if count<0 {return count;}
-    if !post {return 0;}
-    if count==0 {return -400;}
+    let count:i32=json_body_size(borrow header,received_size(borrow header));
+    if count<=0 {return count;}
     let n:u32=to_u32(to_f64(count));
     if n>len(body) {return -413;}
     var i:u32=0u32;
@@ -632,11 +666,35 @@ pub fn request_json(socket:i32,header:borrow mut [u8],body:borrow mut [u8],befor
         let byte:u64=net.read_byte(socket,before);
         if net.read_timed_out(byte) {return -408;}
         if byte>255u64 {return -400;}
-        body[i]=narrow_u8(narrow_u32(byte));
+        let status:i32=json_body_byte(borrow mut body,i,n,narrow_u8(narrow_u32(byte)));
+        if status<0 {return status;}
         i=i+1u32;
     }
-    if !json.validate(borrow body,n) {return -400;}
     return count;
+}
+
+// Prepare an owned, exact HTTP wire response before any socket operation.
+// The caller can send the returned bytes incrementally with net.try_write_some.
+// 1 invalid status/range/JSON, 2 allocation/capacity error.
+pub fn prepare_json_response(status:i32,body:borrow [u8],size:u32)->outcome<string_utf8,u8> {
+    if status!=200 {if status!=201 {return err::<string_utf8,u8>(1u8);}}
+    if size>8192u32 {return err::<string_utf8,u8>(1u8);}
+    if size>len(body) {return err::<string_utf8,u8>(1u8);}
+    if !json.validate(borrow body,size) {return err::<string_utf8,u8>(1u8);}
+    using out=string_utf8();
+    if status==201 {
+        if !str_append(out,"HTTP/1.1 201 Created\r\n") {return err::<string_utf8,u8>(2u8);}
+    } else {
+        if !str_append(out,"HTTP/1.1 200 OK\r\n") {return err::<string_utf8,u8>(2u8);}
+    }
+    if !str_append(out,"Content-Type: application/json\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\nContent-Length: ") {
+        return err::<string_utf8,u8>(2u8);
+    }
+    using digits=try writer.integer(to_i32(to_f64(size)));
+    if !str_append(out,borrow digits,len(digits)) {return err::<string_utf8,u8>(2u8);}
+    if !str_append(out,"\r\n\r\n") {return err::<string_utf8,u8>(2u8);}
+    if !str_append(out,borrow body,size) {return err::<string_utf8,u8>(2u8);}
+    return ok::<string_utf8,u8>(move out);
 }
 
 // Accept a complete valid JSON document, not an unchecked JSON fragment.

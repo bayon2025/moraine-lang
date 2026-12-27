@@ -567,25 +567,26 @@ static struct net_slot *net_lookup(int32_t token, int kind) {
     return s->kind && (!kind || s->kind == kind) && s->generation == token/NET_SLOTS ? s : NULL;
 }
 
-/* Observe readiness without consuming data; listeners and streams share the
- * same generation-checked token space. A buffered byte is ready even when
- * the kernel receive queue is empty. Error/HUP readiness is handled by the
- * subsequent accept/read operation, not reported as successful data. */
-int32_t moraine_net_wait_readable(uint32_t count, int32_t t0, int32_t t1,
-        int32_t t2, int32_t t3, int32_t t4, int32_t t5, int32_t t6,
-        int32_t t7, uint64_t deadline) {
+/* Observe selected directions without consuming data. Lower 8 result bits
+ * are readable, upper 8 writable. Terminal events notify only requested
+ * directions so the next I/O can report EOF or the actual transport error. */
+static int32_t net_wait_io(uint32_t count, const int32_t tokens[NET_SLOTS],
+        uint32_t reads, uint32_t writes, uint64_t deadline) {
     if (!count || count > NET_SLOTS) return NET_INVALID;
-    int32_t tokens[NET_SLOTS] = {t0,t1,t2,t3,t4,t5,t6,t7};
+    unsigned allowed = (1u << count) - 1u;
+    if ((reads | writes) != allowed) return NET_INVALID;
     struct pollfd selected[NET_SLOTS];
     unsigned buffered = 0;
     for (uint32_t i = 0; i < count; ++i) {
         struct net_slot *s = net_lookup(tokens[i], 0);
-        if (!s) return NET_INVALID;
+        unsigned bit = 1u << i;
+        if (!s || ((writes & bit) && s->kind != NET_STREAM)) return NET_INVALID;
         for (uint32_t j = 0; j < i; ++j)
             if (tokens[j] == tokens[i]) return NET_INVALID;
-        selected[i] = (struct pollfd){s->fd, POLLIN, 0};
-        if (s->kind == NET_STREAM && s->position < s->length)
-            buffered |= 1u << i;
+        short events = ((reads & bit) ? POLLIN : 0) | ((writes & bit) ? POLLOUT : 0);
+        selected[i] = (struct pollfd){s->fd, events, 0};
+        if ((reads & bit) && s->kind == NET_STREAM && s->position < s->length)
+            buffered |= bit;
     }
     for (;;) {
         int time = remaining_ms(deadline);
@@ -597,13 +598,32 @@ int32_t moraine_net_wait_readable(uint32_t count, int32_t t0, int32_t t1,
         }
         unsigned mask = buffered;
         for (uint32_t i = 0; i < count; ++i) {
-            if (selected[i].revents & POLLNVAL) return NET_IO;
-            if (selected[i].revents & (POLLIN | POLLHUP | POLLERR))
-                mask |= 1u << i;
+            unsigned bit = 1u << i;
+            short ready = selected[i].revents;
+            if (ready & POLLNVAL) return NET_IO;
+            if ((reads & bit) && (ready & (POLLIN | POLLHUP | POLLERR)))
+                mask |= bit;
+            if ((writes & bit) && (ready & (POLLOUT | POLLHUP | POLLERR)))
+                mask |= bit << NET_SLOTS;
         }
         if (mask) return (int32_t)mask;
         if (!n) return NET_TIMEOUT;
     }
+}
+
+int32_t moraine_net_wait_readable(uint32_t count, int32_t t0, int32_t t1,
+        int32_t t2, int32_t t3, int32_t t4, int32_t t5, int32_t t6,
+        int32_t t7, uint64_t deadline) {
+    if (!count || count > NET_SLOTS) return NET_INVALID;
+    const int32_t tokens[NET_SLOTS] = {t0,t1,t2,t3,t4,t5,t6,t7};
+    return net_wait_io(count, tokens, (1u << count) - 1u, 0, deadline);
+}
+
+int32_t moraine_net_wait_io(uint32_t count, int32_t t0, int32_t t1,
+        int32_t t2, int32_t t3, int32_t t4, int32_t t5, int32_t t6,
+        int32_t t7, uint32_t reads, uint32_t writes, uint64_t deadline) {
+    const int32_t tokens[NET_SLOTS] = {t0,t1,t2,t3,t4,t5,t6,t7};
+    return net_wait_io(count, tokens, reads, writes, deadline);
 }
 
 static int32_t net_adopt(int fd, int kind) {
@@ -742,6 +762,24 @@ static int32_t net_write(int32_t token, const void *bytes, size_t size, uint64_t
         else if (!sent || (errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK)) return NET_IO;
     }
     return 0;
+}
+
+/* Pack bytes explicitly across the fixed scalar ABI, no pointer from Moraine.
+ * One nonblocking send, return the actual prefix accepted. No staging globals. */
+int32_t moraine_net_try_write_some(int32_t token, uint32_t count,
+        uint64_t w0, uint64_t w1, uint64_t w2, uint64_t w3,
+        uint64_t w4, uint64_t w5, uint64_t w6, uint64_t w7) {
+    struct net_slot *s = net_lookup(token, NET_STREAM);
+    if (!s || !count || count > 64) return NET_INVALID;
+    const uint64_t words[8] = {w0,w1,w2,w3,w4,w5,w6,w7};
+    unsigned char bytes[64];
+    for (uint32_t i = 0; i < count; ++i)
+        bytes[i] = (unsigned char)(words[i/8] >> ((i%8)*8));
+    ssize_t sent = send(s->fd, bytes, count, 0);
+    if (sent > 0) return (int32_t)sent;
+    if (sent < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK))
+        return 0;
+    return NET_IO;
 }
 
 int32_t moraine_net_write_byte(int32_t token, uint64_t byte, uint64_t deadline) {

@@ -1,20 +1,21 @@
 # Moraine
 
-Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.97** is a developer SDK preview, not a stable language release or a production operating system.
+Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.98** is a developer SDK preview, not a stable language release or a production operating system.
 
-Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.97 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
+Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.98 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
 
 ## Start here / 从这里开始
 
+- [从 GitHub 安装，中文接口、桌面与扩展快速开发](GETTING-STARTED.md)。
 - [Offline setup (English)](INSTALL.en.md) · [中文安装与第一个程序](INSTALL.md) · [语言规范](SPEC.md) · [验证与平台支持](VALIDATION.md)。
 - [原生 CLI 文件工具](examples/morstat) · [本机HTTP + SQLite CRUD](examples/record-crud/README.md) · [本机MySQL](examples/mysql-records/README.md) · [中文/英文桌面与合成模型](examples/configured-desktop/README.md)。这些是可独立编译、明确锁包的验收样例，不是商用框架或真实百炼。
 - [IDE/LSP 与本地语法配置](IDE.md) · [中文确定性语法](CHINESE.md) · [包生态与信任](PACKAGES.md)。不依赖 AI Token 才能写中文程序。
-- [公开预览和1.0余项](APP-VALIDATION.md) · [贡献](CONTRIBUTING.md) · [安全报告限制](SECURITY.md) · [许可和依赖出处](THIRD_PARTY_NOTICES.md)。当前没有已发布或已签名的公共SDK安装服务，GitHub CI未验证当前提交。
+- [公开预览和1.0余项](APP-VALIDATION.md) · [贡献](CONTRIBUTING.md) · [安全报告限制](SECURITY.md) · [许可和依赖出处](THIRD_PARTY_NOTICES.md)。当前没有公开或已签名的公共 SDK 安装服务；最新提交的 CI 状态应查看仓库 Actions。
 
 
 ## Release policy / 发布定位
 
-0.x 是开发者预览，当前源 SDK 本地验证、可重建并不意味着已经公开发布或具有1.0稳定兼容性。目标先使公开源码发布达到明确门槛（版本化规范与中文语义映射，module/ABI/capability/lock/trust 合同，测试与CI可复现，许可/出处/隐私审计，干净安装与平台矩阵、贡献及安全报告），再逐步稳定1.0核心兼容。应用样例是验收工程，领域能力应作为可选软件包提供，详见 [ROADMAP.md](ROADMAP.md) 和 [APP-VALIDATION.md](APP-VALIDATION.md)。当前不存在可承诺的公开发行或生产认证；历史远端的 Linux CI 失败仍需在实际最新源码上核验，未将本地结果当作远端CI通过。
+0.x 是开发者预览，当前源 SDK 本地验证、可重建并不意味着已经公开发布或具有1.0稳定兼容性。目标先使公开源码发布达到明确门槛（版本化规范与中文语义映射，module/ABI/capability/lock/trust 合同，测试与CI可复现，许可/出处/隐私审计，干净安装与平台矩阵、贡献及安全报告），再逐步稳定1.0核心兼容。应用样例是验收工程，领域能力应作为可选软件包提供，详见 [ROADMAP.md](ROADMAP.md) 和 [APP-VALIDATION.md](APP-VALIDATION.md)。当前不存在可承诺的公开发行或生产认证；本地验证与当前提交的远端CI应分开核验，不将历史结果推广到新版本。
 
 In 0.21: hosted programs can print text, compare CLI arguments, and safely create a new output file without hand-written C declarations. See [morcopy](examples/morcopy/main.mor) and the [Chinese quick start](START.md).
 
@@ -55,15 +56,15 @@ Expected output includes `Moraine SDK ready` and `PASS starter-output`. The SDK 
 - **Editor:** [Stdio LSP and optional integration](IDE.md). Editor assets are included; no IDE extension is installed or published by the SDK.
 - **Systems experiments:** The [kernel guide](KERNEL.md) covers QEMU boot, scheduling, page tables and a restricted user-app ABI. This is not general ELF loading, a production sandbox, or a claim of physical hardware support.
 
-原生构建已实测 **Intel Mac（x86_64）** 和 **Linux x86_64**。内核/用户应用示例需要 Linux 的 GNU 工具和 LLVM；运行它们还需要 QEMU system x86。Apple Silicon、Windows 和实体机启动不在本轮声明的验证范围。1.0 前，语言、包和 ABI 接口仍可能变化。
+原生构建已实测 **Intel Mac（x86_64）** 和 **Linux x86_64**。内核/用户应用示例需要 Linux 的 GNU 工具和 LLVM；运行它们还需要 QEMU system x86。Apple Silicon 已有历史 GitHub CI 验证；当前提交以最新 CI 为准。Windows 和实体机启动未验证。1.0 前，语言、包和 ABI 接口仍可能变化。
 
 ## Tests and distribution / 测试与打包
 
 ```sh
 python3 -m unittest discover -s tests -v
 out="$(mktemp -d)"
-./moraine release build -o "$out/moraine-0.72-sdk.tar.gz"
-./moraine release verify "$out/moraine-0.72-sdk.tar.gz"
+./moraine release build -o "$out/moraine-0.98-sdk.tar.gz"
+./moraine release verify "$out/moraine-0.98-sdk.tar.gz"
 ```
 
 The offline SDK has a strict file list and an internal SHA-256 manifest. It does not bundle Python, LLVM, GNU tools or QEMU. See [third-party tooling](THIRD_PARTY_NOTICES.md). Verification checks integrity against the manifest, not who published the archive. Use a trusted source for the archive's outer checksum.
@@ -159,3 +160,5 @@ with precise cross-package identity and exhaustive matching. See the
 0.96 adds bounded main-thread cooperative asynchronous local HTTP/TLS via libcurl multi, two generation-checked task slots, explicit poll/take/cancel/close, and a monotonic three-second request deadline. The same ordinary Chinese/English desktop application can cancel with Escape, resend, handle close while a synthetic reply is pending, and repeat submissions. Old sync API and audit permissions remain. No real provider, external network, general-purpose async syntax or worker-shared state.
 
 0.97 adds generic bounded RGBA8 compositing and a strict subset PNG decoder using existing system zlib and SDL (no image-library installation/bundled binary), plus a runnable Chinese/English ordinary package application with actual clickable controls and one explicit previous successful context turn. The synthetic TLS server verifies the prior user/assistant/new user data and reset behavior. This is a developer preview app acceptance project, not a complete desktop pet, live model provider or production GUI framework.
+
+0.98 adds a verified explicit SDK extension catalog and locked starter creation for native/Chinese development, opt-in persistent local SQLite CRUD development mode, nonblocking bounded TCP read/write readiness and incremental JSON HTTP parsing, and request-state-driven desktop cancellation regression. See [developer quickstart](GETTING-STARTED.md). No public registry or production deployment is claimed.

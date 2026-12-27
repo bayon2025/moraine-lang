@@ -801,7 +801,12 @@ fn submit(window: i32, cfg: borrow settings.Settings, token: borrow [u8], system
                                     return 4;
                                 }
                             }
-                            return io.println("");
+                            if io.println("") != 0 {
+                                return 4;
+                            }
+                            // The next interactive turn can wait indefinitely.
+                            // Publish completed replies to pipe readers now.
+                            return io.flush(1);
                         }
                         err(e) {
                             let ignored: i32 = error_frame(window, borrow prompt);

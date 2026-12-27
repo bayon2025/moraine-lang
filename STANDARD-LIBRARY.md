@@ -213,3 +213,7 @@ std:cli.valid_text_arg(argc:i32,index:i32)->bool 复用 read_label 与严格UTF8
 `net.wait_readable(borrow tokens, before)` 同时观察最多 8 个本机监听/流令牌，`net.is_readable(mask, index)` 区分输入列表中的就绪项；负值沿用 net 错误状态。不会读取、接收或关闭连接。适合作为单线程事件循环的基础，而不是并发 HTTP 框架。详见 SPEC 的多连接可读就绪契约。
 
 `net.try_read_byte(socket)` 无等待读取，`net.would_block(value)` 区分暂无数据；配合 `http.header_byte(borrow mut buffer, used, byte)` 可以按有限工作预算在独立连接之间轮转，不会因一个未收完的请求头阻塞其它已就绪的连接。GET 头部仍限制 2048 字节，阻塞 GET/JSON POST 保持兼容。需自行管理每连接缓冲、期限、关闭及响应写入；不是生产级 Web 框架。
+
+`http.json_header_byte`、`http.json_body_size`、`http.json_body_byte` 提供有界增量 JSON GET/POST 解析；保持原先 local Host/Content-Length/媒体类型/UTF-8 安全策略。配合非阻塞单字节读取可在未接收完请求正文时处理其它就绪连接。调用者管理每连接期限、计数和缓冲；正文完全验证后才可分派。最大 8192 字节，不支持外网或分块、并不等于生产级 HTTP 服务。
+
+`net.wait_io` 在一次等待中查询监听/流的读写方向，`io_readable/io_writable` 解析结果；`try_write_some` 有界非阻塞发送1–64字节，按实际接受数量推进偏移，遇0稍后再试。`http.prepare_json_response` 预先验证并生成拥有型完整响应，配合部分写避免阻塞其它连接；旧的阻塞响应保持兼容。单线程协作式、限制8槽和本机IPv4，不等于通用异步运行时或公网框架。
