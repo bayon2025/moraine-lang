@@ -1,6 +1,15 @@
 # Validation ledger / 验证记录
 
-## Active developer preview (0.99.4, 2026-12-28)
+## Active developer preview (0.99.5, 2026-12-28)
+
+| Exact candidate target | Actual result, 415 tests in 91 modules |
+|---|---|
+| Intel macOS x86_64 / Python 3.11 / Clang | 407 passed, 8 platform skips |
+| Linux x86_64 / Python 3.12 / LLVM 19.1 / QEMU 10.0.13 + SeaBIOS | 409 passed, 6 platform skips |
+
+All 13 modified files match SHA-256 across independent candidates. The new public quickstart CLI test passed independently (Linux 6.499 s, macOS 3.597 s) and in both full runs. All twelve starter templates now lock and check, with equivalent legacy Python CLI behavior. The native Chinese REST project is ready to build without source modification, validates the optional port before writing, refuses existing destinations, exports and verifies an ordinary extension, and supports an actual ephemeral-port GET/POST/PUT/DELETE sequence and independent SQLite persisted-value check in a Unicode directory with spaces. Both platforms compile the pinned Vue3 frontend and pass 10 real guarded transport assertions; macOS Playwright/Chrome passes actual browser create/read/update/reload/delete against the new template and verifies native SQLite. No global installation, production service, network package registry, or new language semantics are claimed. Remote CI results are separate.
+
+## Previous verified developer preview (0.99.4, 2026-12-28)
 
 | Exact candidate target | Actual result, 414 tests in 91 modules |
 |---|---|

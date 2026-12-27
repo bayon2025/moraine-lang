@@ -51,7 +51,7 @@ class Quickstart(unittest.TestCase):
 
     def test_all_templates_and_exact_locked_imports(self):
         for name in ("api", "crud", "mysql", "desktop", "chat", "zh-api",
-                     "zh-crud", "zh-mysql", "zh-desktop", "zh-chat", "zh-crud-dev"):
+                     "zh-crud", "zh-mysql", "zh-desktop", "zh-chat", "zh-crud-dev", "zh-rest-dev"):
             with self.subTest(name=name):
                 project = self.work / name
                 self.command(QUICK, "create", name, project)
@@ -63,6 +63,61 @@ class Quickstart(unittest.TestCase):
                 self.command(QUICK, "create", name, project, code=1)
                 self.assertEqual((project / "main.mor").read_bytes(), before)
                 self.assertEqual((project / "main.zh").is_file(), name.startswith("zh-"))
+
+    def test_public_cli_rest_template_ready_to_run_and_port_validation(self):
+        import select
+        import sqlite3
+        cli = [ROOT / "moraine", "quickstart"]
+        self.assertEqual(self.command(cli, "list"), self.command(QUICK, "list"))
+        self.assertIn(b"zh-rest-dev", self.command(cli, "list"))
+        for template, port in (("zh-rest-dev", -1), ("zh-rest-dev", 80),
+                               ("zh-rest-dev", 65536), ("zh-api", 0)):
+            with self.subTest(template=template, port=port):
+                target = self.work / f"invalid-{template}-{port}"
+                self.command(cli, "create", template, target, "--port", port, code=2)
+                self.assertFalse(target.exists())
+        exports = self.work / "包 exports"
+        self.command(cli, "export", "recordcrud", exports)
+        self.command(CLI, "package", "verify", exports / "recordcrud.morpkg")
+        target = self.work / "中文 REST project"
+        self.command(cli, "create", "zh-rest-dev", target, "--port", 0)
+        self.assertIn("记录.serve_rest_dev(0, 100000", (target / "main.zh").read_text())
+        self.assertTrue((target / "moraine.lock").is_file())
+        before = (target / "main.zh").read_bytes()
+        self.command(cli, "create", "zh-rest-dev", target, "--port", 8766, code=1)
+        self.assertEqual((target / "main.zh").read_bytes(), before)
+        self.command(CLI, "project", "build", "--locked", "--project", target)
+        with subprocess.Popen([str(target / ".moraine/zhrestdev")], cwd=target,
+                              env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0) as proc:
+            try:
+                self.assertTrue(select.select([proc.stdout], [], [], 10)[0])
+                self.assertIn(b"REST", proc.stdout.readline())
+                self.assertTrue(select.select([proc.stdout], [], [], 10)[0])
+                line = proc.stdout.readline()
+                self.assertRegex(line, rb"^port=\d+\n$")
+                port = int(line.split(b"=")[1])
+                def request(method, path, payload=None):
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+                    body = json.dumps(payload, ensure_ascii=False).encode() if payload is not None else None
+                    try:
+                        conn.request(method, path, body=body, headers={"Content-Type": "application/json"} if body else {})
+                        response = conn.getresponse()
+                        data = response.read()
+                        return response.status, json.loads(data) if data else None
+                    finally:
+                        conn.close()
+                self.assertEqual(request("GET", "/health"), (200, {"ok": 1}))
+                self.assertEqual(request("POST", "/records", {"id": 7, "value": 1, "label": "你好😀"})[0], 201)
+                self.assertEqual(request("GET", "/records/7"), (200, {"id": 7, "value": 1, "label": "你好😀"}))
+                self.assertEqual(request("PUT", "/records/7", {"value": 2, "label": "更新"})[0], 200)
+                self.assertEqual(request("GET", "/records/7"), (200, {"id": 7, "value": 2, "label": "更新"}))
+                with sqlite3.connect(target / "items.db") as db:
+                    self.assertEqual(db.execute("select id, value, label from items where id=7").fetchone(), (7, 2, "更新"))
+                self.assertEqual(request("DELETE", "/records/7")[0], 200)
+                self.assertEqual(request("GET", "/records/7")[0], 404)
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
 
     def test_created_chinese_api_real_request(self):
         project = self.work / "api"

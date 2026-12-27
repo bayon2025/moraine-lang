@@ -54,18 +54,12 @@ def main():
     with tempfile.TemporaryDirectory(prefix='moraine-vue-e2e-') as tmp:
         work = Path(tmp).resolve()
         project = work / 'records'
-        command(sys.executable, SDK / 'tools/quickstart.py', 'create', 'zh-crud-dev', project)
-        source = project / 'main.zh'
-        source.write_text(source.read_text().replace('serve_dev(', 'serve_rest_dev('))
-        with (project / 'main.mor').open('wb') as out:
-            subprocess.run([SDK / 'moraine', 'zh', 'lower', '--project', project, source],
-                           cwd=SDK, check=True, stdout=out, timeout=60)
-        command(SDK / 'moraine', 'project', 'lock', '--project', project)
+        command(SDK / 'moraine', 'quickstart', 'create', 'zh-rest-dev', project)
         command(SDK / 'moraine', 'project', 'build', '--project', project, '--locked')
         processes = []
         try:
             for name, args, cwd, port in (
-                ('backend', [project / '.moraine/zhcruddev'], project, 8765),
+                ('backend', [project / '.moraine/zhrestdev'], project, 8765),
                 ('frontend', ['node', HERE / 'node_modules/vite/bin/vite.js'], HERE, 5173),
             ):
                 log = work / (name + '.log')

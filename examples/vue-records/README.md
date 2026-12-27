@@ -11,18 +11,15 @@ From the SDK root, choose a new standalone project directory:
 
 ```sh
 SDK="$PWD"
-python3 "$SDK/tools/quickstart.py" create zh-crud-dev "$HOME/dev/projects/vue-records-api"
+"$SDK/moraine" quickstart create zh-rest-dev "$HOME/dev/projects/vue-records-api"
 cd "$HOME/dev/projects/vue-records-api"
 ```
 
-In `main.zh`, change `记录.serve_dev(8765, 100000, 允许修改)` to
-`记录.serve_rest_dev(8765, 100000, 允许修改)`. Then:
+The new project is already locked and uses the REST entry point. Build and run:
 
 ```sh
-"$SDK/moraine" zh lower --project . main.zh > main.mor
-"$SDK/moraine" project lock --project .
 "$SDK/moraine" project build --project . --locked
-./.moraine/zhcruddev
+./.moraine/zhrestdev
 ```
 
 Wait for `port=8765`. If the directory or port already exists, make a fresh
@@ -38,7 +35,7 @@ dependencies are pinned by package-lock.json and installed separately;
 the SDK does not vendor their code or binary artifacts.
 
 ```sh
-SDK="$HOME/dev/moraine-0.99.4" # adjust to your actual SDK directory
+SDK="$HOME/dev/moraine-0.99.5" # adjust to your actual SDK directory
 cd "$SDK/examples/vue-records"
 npm ci --ignore-scripts
 npm run dev

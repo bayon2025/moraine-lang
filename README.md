@@ -1,8 +1,8 @@
 # Moraine
 
-Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.99.4** is a developer SDK preview, not a stable language release or a production operating system.
+Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.99.5** is a developer SDK preview, not a stable language release or a production operating system.
 
-Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.99.4 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
+Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.99.5 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
 
 ## Start here / 从这里开始
 
@@ -12,7 +12,7 @@ The source repository is public under Apache-2.0. Anonymous HTTPS clone and clea
 git clone https://github.com/bayon2025/moraine-lang.git
 cd moraine-lang
 ./moraine doctor
-python3 tools/quickstart.py list
+./moraine quickstart list
 ```
 
 - [从 GitHub 安装，中文接口、桌面与扩展快速开发](GETTING-STARTED.md)。
@@ -72,8 +72,8 @@ Expected output includes `Moraine SDK ready` and `PASS starter-output`. The SDK 
 ```sh
 python3 -m unittest discover -s tests -v
 out="$(mktemp -d)"
-./moraine release build -o "$out/moraine-0.99.4-sdk.tar.gz"
-./moraine release verify "$out/moraine-0.99.4-sdk.tar.gz"
+./moraine release build -o "$out/moraine-0.99.5-sdk.tar.gz"
+./moraine release verify "$out/moraine-0.99.5-sdk.tar.gz"
 ```
 
 The offline SDK has a strict file list and an internal SHA-256 manifest. It does not bundle Python, LLVM, GNU tools or QEMU. See [third-party tooling](THIRD_PARTY_NOTICES.md). Verification checks integrity against the manifest, not who published the archive. Use a trusted source for the archive's outer checksum.
@@ -182,3 +182,5 @@ Optional [Vue 3 + Moraine REST development example](examples/vue-records/README.
 0.99.3 adds an explicit opt-in bounded multi-field UTF-8 REST query API, including Unicode search and numeric pagination while preserving strict legacy routing and local-only transport policy.
 
 0.99.4 adds exact full-range i64/u64 text and JSON codecs, signed SQLite 64-bit bindings, and signed/unsigned local MySQL 64-bit parameter and result handling without floating-point rounding or sentinel ambiguity.
+
+0.99.5 exposes `moraine quickstart list/create/export` directly and creates ready-to-build Chinese REST projects with optional explicit local ports; the older Python quickstart command remains compatible.

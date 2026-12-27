@@ -2754,6 +2754,8 @@ def main(argv=None,package_graph=None):
         from moraine_archive import main as package
         return package(argv[1:])
     if argv and argv[0]=='project':return project(argv[1:])
+    if argv and argv[0]=='quickstart':
+        return subprocess.call([sys.executable, str(Path(__file__).resolve().parent / "tools/quickstart.py"), *argv[1:]])
     if argv and argv[0]=='bare':
         from moraine_bare import main as bare_main
         return bare_main(argv[1:])
@@ -2762,7 +2764,7 @@ def main(argv=None,package_graph=None):
             print('Usage: moraine lsp',file=sys.stderr);return 2
         from moraine_lsp import serve
         return serve()
-    ap=argparse.ArgumentParser(description=__doc__,epilog='Also: moraine project {check,build,run,test} moraine bare {build,check,boot,console}, and moraine lsp (stdio).')
+    ap=argparse.ArgumentParser(description=__doc__,epilog='Also: moraine project {check,build,run,test} moraine bare {build,check,boot,console}, moraine quickstart {list,create,export}, and moraine lsp (stdio).')
     ap.add_argument('--version',action='version',version='Moraine '+VERSION)
     ap.add_argument('command',choices=['check','ir','build','obj','shared','header'])
     ap.add_argument('--debug',action='store_true',help='emit source-linked DWARF with scalar variables')

@@ -1,4 +1,4 @@
-# Moraine 0.99.4 开发者预览：在另一台电脑开始开发
+# Moraine 0.99.5 开发者预览：在另一台电脑开始开发
 
 这是可从受信 GitHub 源码安装使用的开发者预览，不是 1.0 稳定版、已签名的公网安装器或公共扩展商店。源码仓库现已公开（Apache-2.0）；通过 HTTPS 匿名克隆无需 GitHub 登录或 AI Token。
 
@@ -8,8 +8,8 @@
 
 ```sh
 mkdir -p "$HOME/dev"
-git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.99.4"
-cd "$HOME/dev/moraine-0.99.4"
+git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.99.5"
+cd "$HOME/dev/moraine-0.99.5"
 # 若已另行收到验收通过的 commit SHA，请先核对并 git checkout --detach 该 SHA。
 git rev-parse HEAD
 ./moraine --version
@@ -26,13 +26,13 @@ cd "$HOME/dev/projects"
 "$SDK/moraine" project init --template starter --project hello
 "$SDK/moraine" project lock --project hello
 "$SDK/moraine" project run --locked --project hello
-python3 "$SDK/tools/quickstart.py" list
+"$SDK/moraine" quickstart list
 ```
 
 ## 2. 中文接口开发（可持续运行的本机 SQLite CRUD）
 
 ```sh
-python3 "$SDK/tools/quickstart.py" create zh-crud-dev "$HOME/dev/projects/records"
+"$SDK/moraine" quickstart create zh-crud-dev "$HOME/dev/projects/records"
 cd "$HOME/dev/projects/records"
 "$SDK/moraine" project build --locked
 ./.moraine/zhcruddev
@@ -78,7 +78,7 @@ curl --noproxy '*' -H 'Content-Type: application/json' --data-binary '{"id":7}' 
 ## 3. 桌面软件与本机 MySQL
 
 ```sh
-python3 "$SDK/tools/quickstart.py" create desktop "$HOME/dev/projects/canvas"
+"$SDK/moraine" quickstart create desktop "$HOME/dev/projects/canvas"
 cd "$HOME/dev/projects/canvas"
 "$SDK/moraine" project build --locked
 SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./.moraine/morcanvas hidden
@@ -93,7 +93,7 @@ SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./.moraine/morcanvas hidden
 
 ```sh
 # 导出普通扩展和全部传递依赖（目标必须是新目录）
-python3 "$SDK/tools/quickstart.py" export recordcrud "$HOME/dev/records-packages"
+"$SDK/moraine" quickstart export recordcrud "$HOME/dev/records-packages"
 # 拿到 .morpkg 后检查版号、内容和校验摘要
 "$SDK/moraine" package verify "$HOME/dev/records-packages/recordcrud.morpkg"
 ```
@@ -113,9 +113,18 @@ python3 "$SDK/tools/quickstart.py" export recordcrud "$HOME/dev/records-packages
 取得下一版受信 commit 后克隆到新目录，验证版本和 SDK smoke，再明确切换项目工具链、检查包版本/源码变更并重新锁定。旧 SDK 仍可独立使用。Git SHA 和归档 SHA 是完整性证据，不是发行者签名或公共生产认证。
 
 
-### 常规 REST 接口（0.99.4）
+### 常规 REST 接口（0.99.5）
 
-使用 `zh-crud-dev` 创建锁定项目，将中文入口的 `记录.serve_dev` 改为 `记录.serve_rest_dev`，保留其他参数，再按上文重新 lower/locked build 和启动。也可在原生 CRUD 启动参数使用 `rest-dev-write`。本地接口示例（使用合成数据）：
+直接用中文 REST 模板，无需手工改源码、lower 或重锁：
+
+```sh
+"$SDK/moraine" quickstart create zh-rest-dev "$HOME/dev/projects/rest-api"
+cd "$HOME/dev/projects/rest-api"
+"$SDK/moraine" project build --locked
+./.moraine/zhrestdev
+```
+
+如果端口 8765 已被占用，创建时指定 `--port 8766`（或 `--port 0` 由系统选择空闲端口），以启动时输出的端口为准。也可在原生 CRUD 启动参数使用 `rest-dev-write`。本地接口示例（使用合成数据）：
 
 ```sh
 curl --noproxy '*' -H 'Content-Type: application/json' -d '{"id":7,"value":1,"label":"初始"}' http://127.0.0.1:8765/records

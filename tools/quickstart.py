@@ -23,7 +23,8 @@ EXAMPLES = {"api": "json-service", "crud": "record-crud", "mysql": "mysql-record
             "desktop": "desktop-canvas", "chat": "configured-desktop"}
 STARTERS = {**{name: path + "/app" for name, path in EXAMPLES.items()},
             **{"zh-" + name: path + "/zh-app" for name, path in EXAMPLES.items()},
-            "zh-crud-dev": "record-crud/zh-dev-app"}
+            "zh-crud-dev": "record-crud/zh-dev-app",
+            "zh-rest-dev": "record-crud/zh-rest-dev-app"}
 
 
 
@@ -78,8 +79,8 @@ def publish(staged, target):
         raise
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def run(argv=None):
+    parser = argparse.ArgumentParser(prog="moraine quickstart", description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("list", help="list exact bundled extensions and project templates")
     p = commands.add_parser("export", help="export a package and its dependency archives (no code executed)")
@@ -88,7 +89,13 @@ def main():
     p = commands.add_parser("create", help="create a new locked project; no native build or run")
     p.add_argument("template", choices=sorted(STARTERS))
     p.add_argument("directory", type=Path)
-    args = parser.parse_args()
+    p.add_argument("--port", type=int, help="listen port (0 or 1024–65535) for zh-crud-dev or zh-rest-dev")
+    args = parser.parse_args(argv)
+    if args.action == "create" and args.port is not None:
+        if args.template not in ("zh-crud-dev", "zh-rest-dev"):
+            parser.error("--port is only for zh-crud-dev and zh-rest-dev")
+        if args.port != 0 and not 1024 <= args.port <= 65535:
+            parser.error("--port must be 0 or 1024–65535")
     if args.action == "list":
         print("Extensions (name@version):")
         for name, path in PACKAGES.items():
@@ -113,6 +120,13 @@ def main():
             project = work / "project"
             source = ROOT / "examples" / STARTERS[args.template]
             shutil.copytree(source, project)
+            if args.port is not None:
+                entry = project / "main.zh"
+                source_text = entry.read_text(encoding="utf-8")
+                old = "(8765, 100000, 允许修改)"
+                if source_text.count(old) != 1:
+                    raise ValueError("development template port marker mismatch")
+                entry.write_text(source_text.replace(old, f"({args.port}, 100000, 允许修改)"), encoding="utf-8")
             if (project / "main.zh").exists():
                 (project / "main.mor").write_bytes(cli("zh", "lower", "--project", project, project / "main.zh"))
             for alias, dep in manifest(project).get("dependencies", {}).items():
@@ -125,12 +139,17 @@ def main():
     print(f"Ready: {target}")
 
 
-if __name__ == "__main__":
+def main(argv=None):
     try:
-        main()
+        run(argv)
+        return 0
     except subprocess.CalledProcessError as exc:
         print("quickstart: " + exc.stderr.decode(errors="replace").strip(), file=sys.stderr)
-        sys.exit(1)
+        return 1
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as exc:
         print(f"quickstart: {exc}", file=sys.stderr)
-        sys.exit(1)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

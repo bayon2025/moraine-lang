@@ -473,6 +473,8 @@ examples/record-crud/zh-app/moraine.json
 examples/record-crud/zh-app/main.zh
 examples/record-crud/zh-dev-app/main.zh
 examples/record-crud/zh-dev-app/moraine.json
+examples/record-crud/zh-rest-dev-app/main.zh
+examples/record-crud/zh-rest-dev-app/moraine.json
 tests/test_record_crud.py
 stdlib/httpclient.c
 stdlib/httpclient.mor
