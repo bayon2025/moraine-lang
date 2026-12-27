@@ -1,11 +1,11 @@
 {
   "name": "moraine-language",
-  "displayName": "Moraine Language Grammar",
-  "description": "TextMate syntax and editing configuration for Moraine (.mor) and experimental deterministic Chinese (.zh).",
+  "displayName": "Moraine Language / 中文编程",
+  "description": "Moraine and deterministic Chinese syntax with explicit, local SDK language-server connection.",
   "publisher": "moraine-local",
-  "version": "0.71.0",
+  "version": "0.99.7",
   "engines": {
-    "vscode": "^1.75.0"
+    "vscode": "^1.82.0"
   },
   "categories": [
     "Programming Languages"
@@ -44,6 +44,69 @@
         "scopeName": "source.moraine.zh",
         "path": "./syntaxes/moraine-zh.tmLanguage.json"
       }
-    ]
+    ],
+    "commands": [
+      {
+        "command": "moraine.selectSdk",
+        "title": "Moraine: Select Local SDK / 选择本地 SDK"
+      },
+      {
+        "command": "moraine.startServer",
+        "title": "Moraine: Start Language Server / 启动语言服务"
+      },
+      {
+        "command": "moraine.stopServer",
+        "title": "Moraine: Stop Language Server / 停止语言服务"
+      }
+    ],
+    "configuration": {
+      "title": "Moraine",
+      "properties": {
+        "moraine.sdkPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute path to an explicitly approved local Moraine SDK directory; workspace settings are never used."
+        }
+      }
+    }
+  },
+  "license": "Apache-2.0",
+  "main": "./extension.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bayon2025/moraine-lang.git"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Syntax highlighting is passive; connecting the SDK requires a trusted local workspace.",
+      "restrictedConfigurations": [
+        "moraine.sdkPath"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "activationEvents": [
+    "onCommand:moraine.selectSdk",
+    "onCommand:moraine.startServer",
+    "onCommand:moraine.stopServer"
+  ],
+  "scripts": {
+    "test": "node --test policy.test.js",
+    "package:local": "vsce package --no-yarn"
+  },
+  "dependencies": {
+    "vscode-languageclient": "9.0.1"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1"
+  },
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "11.0.28"
+    }
   }
 }

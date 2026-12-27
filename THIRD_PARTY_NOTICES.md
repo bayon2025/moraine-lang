@@ -92,3 +92,7 @@ pinned in the example's lockfile. No third-party package source or compiled
 assets are bundled. Review the exact licenses of installed packages and
 generated artifacts before distributing a front-end build. The SDK itself
 does not require Node.js or npm.
+
+## Optional Visual Studio Code-compatible language extension (0.99.7)
+
+The source extension uses Microsoft's [vscode-languageclient](https://github.com/microsoft/vscode-languageserver-node) 9.0.1, pinned with its transitive runtime dependencies in `editors/vscode/package-lock.json`. Its LSP client/protocol/types/JSON-RPC packages use MIT; semver and minimatch use ISC, and their brace-expansion and balanced-match dependencies use MIT. Exact third-party notices/license files remain included in the locally packaged VSIX. The optional Microsoft `@vscode/vsce` packaging tool and its development dependencies are separately installed and pinned, excluded from runtime packages. The packaging tool’s minimatch dependency is explicitly pinned to 11.0.28 to avoid the reported vulnerable ranges; the runtime client keeps its own compatible 5.x dependency. The source SDK contains no downloaded npm dependency, VSIX, editor executable or Marketplace token.

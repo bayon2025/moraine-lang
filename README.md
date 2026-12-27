@@ -1,8 +1,8 @@
 # Moraine
 
-Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.99.6** is a developer SDK preview, not a stable language release or a production operating system.
+Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.99.7** is a developer SDK preview, not a stable language release or a production operating system.
 
-Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.99.6 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
+Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.99.7 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
 
 ## Start here / 从这里开始
 
@@ -72,8 +72,8 @@ Expected output includes `Moraine SDK ready` and `PASS starter-output`. The SDK 
 ```sh
 python3 -m unittest discover -s tests -v
 out="$(mktemp -d)"
-./moraine release build -o "$out/moraine-0.99.6-sdk.tar.gz"
-./moraine release verify "$out/moraine-0.99.6-sdk.tar.gz"
+./moraine release build -o "$out/moraine-0.99.7-sdk.tar.gz"
+./moraine release verify "$out/moraine-0.99.7-sdk.tar.gz"
 ```
 
 The offline SDK has a strict file list and an internal SHA-256 manifest. It does not bundle Python, LLVM, GNU tools or QEMU. See [third-party tooling](THIRD_PARTY_NOTICES.md). Verification checks integrity against the manifest, not who published the archive. Use a trusted source for the archive's outer checksum.
@@ -186,3 +186,5 @@ Optional [Vue 3 + Moraine REST development example](examples/vue-records/README.
 0.99.5 exposes `moraine quickstart list/create/export` directly and creates ready-to-build Chinese REST projects with optional explicit local ports; the older Python quickstart command remains compatible.
 
 0.99.6 adds read-only live `.zh` diagnostics on the same stdio language server, using the Chinese source map, exact locked packages and actual compiler checks for unsaved drafts. Chinese completion, navigation and formatter are not implemented.
+
+0.99.7 provides an optional installable local VS Code-compatible language extension with both `.mor` and `.zh` grammars and explicit, trusted local SDK connection. See [editor extension](editors/README.md); no Marketplace publication or automatic SDK install.

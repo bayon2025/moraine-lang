@@ -1,6 +1,15 @@
 # Validation ledger / 验证记录
 
-## Active developer preview (0.99.6, 2026-12-28)
+## Active developer preview (0.99.7, 2026-12-28)
+
+| Exact candidate target | Actual result, 418 tests in 91 modules |
+|---|---|
+| Intel macOS x86_64 / Python 3.11 / Clang | 410 passed, 8 platform skips |
+| Linux x86_64 / Python 3.12 / LLVM 19.1 / QEMU 10.0.13 + SeaBIOS | 412 passed, 6 platform skips |
+
+All 21 changed files have matching SHA-256 across independent candidates. This is a source-only preview with an optional, genuine local VS Code extension. Both hosts install the pinned dependencies without lifecycle scripts, pass the three Node policy tests and report zero npm audit findings at test time (runtime and development); the scoped VSCE minimatch override addresses the packaging-only advisory discovered during review. Both final VSIX builds have 326 identical archive member names and SHA-256 values, including license files, and exclude dev tooling, private data and test files. An isolated actual Visual Studio Code 1.129.1 x64 extension host successfully installs the package, stays passive at activation, reports live Chinese syntax/type ranges and unsaved error recovery, resolves a native definition, ignores a workspace-supplied executable, never builds the fixture and stops cleanly with exit 0. An isolated TRAE 1.107.1 installation/list check succeeds; TRAE LSP operation has not been tested. No Marketplace publication, global installation, automatic executable download, project execution or expanded network access is included. Remote CI is separate from these results.
+
+## Previous verified developer preview (0.99.6, 2026-12-28)
 
 | Exact candidate target | Actual result, 418 tests in 91 modules |
 |---|---|

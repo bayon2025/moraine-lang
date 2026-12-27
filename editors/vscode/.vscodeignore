@@ -1,0 +1,4 @@
+policy.test.js
+extension.test.js
+package-lock.json
+*.vsix

@@ -1,4 +1,4 @@
-# Moraine 0.99.6 开发者预览：在另一台电脑开始开发
+# Moraine 0.99.7 开发者预览：在另一台电脑开始开发
 
 这是可从受信 GitHub 源码安装使用的开发者预览，不是 1.0 稳定版、已签名的公网安装器或公共扩展商店。源码仓库现已公开（Apache-2.0）；通过 HTTPS 匿名克隆无需 GitHub 登录或 AI Token。
 
@@ -8,8 +8,8 @@
 
 ```sh
 mkdir -p "$HOME/dev"
-git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.99.6"
-cd "$HOME/dev/moraine-0.99.6"
+git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.99.7"
+cd "$HOME/dev/moraine-0.99.7"
 # 若已另行收到验收通过的 commit SHA，请先核对并 git checkout --detach 该 SHA。
 git rev-parse HEAD
 ./moraine --version
@@ -153,3 +153,5 @@ Vite + Vue 单文件组件（独立 npm 锁文件），通过已受限的同源�
 ### 编辑器中文实时诊断
 
 在支持 stdio LSP 的编辑器中，语言 ID `moraine-zh`、后缀 `.zh`，设置 SDK 绝对路径下的 `moraine`，参数 `lsp`。中文类型/语法错误在未保存的缓冲区中直接标红；已锁定工程的包与能力同样检查，不写源码或锁、不启动程序。中文补全/跳转/格式化仍未支持，见 [编辑器接入](editors/README.md)。
+
+可选 VS Code 兼容扩展：按 [编辑器安装说明](editors/README.md) 生成并安装本地 VSIX（已安装 Node.js 22+）；打开单个可信本地工程，再从命令面板选择 SDK、启动语言服务。无需 GitHub 账号或 AI 密钥。

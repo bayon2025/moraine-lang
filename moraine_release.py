@@ -103,6 +103,14 @@ editors/README.md
 editors/vscode/language-configuration.json
 editors/vscode/zh-language-configuration.json
 editors/vscode/package.json
+editors/vscode/.vscodeignore
+editors/vscode/LICENSE
+editors/vscode/README.md
+editors/vscode/extension.js
+editors/vscode/policy.js
+editors/vscode/policy.test.js
+editors/vscode/extension.test.js
+editors/vscode/package-lock.json
 editors/vscode/syntaxes/moraine.tmLanguage.json
 editors/vscode/syntaxes/moraine-zh.tmLanguage.json
 examples/boot-files/binary.bin
