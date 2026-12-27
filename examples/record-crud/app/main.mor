@@ -16,5 +16,9 @@ export fn moraine_main(argc: i32) -> i32 {
     if io.arg_is(1, "dev-query") {
         return records.serve_dev(8765, 100000, false);
     }
+    if io.arg_is(1, "rest-write") {return records.serve_rest(0, 12, true);}
+    if io.arg_is(1, "rest-query") {return records.serve_rest(0, 3, false);}
+    if io.arg_is(1, "rest-dev-write") {return records.serve_rest_dev(8765,100000,true);}
+    if io.arg_is(1, "rest-dev-query") {return records.serve_rest_dev(8765,100000,false);}
     return 2;
 }

@@ -1,4 +1,4 @@
-# Moraine 0.98 开发者预览：在另一台电脑开始开发
+# Moraine 0.99 开发者预览：在另一台电脑开始开发
 
 这是可从受信 GitHub 源码安装使用的开发者预览，不是 1.0 稳定版、已签名的公网安装器或公共扩展商店。源码仓库现已公开（Apache-2.0）；通过 HTTPS 匿名克隆无需 GitHub 登录或 AI Token。
 
@@ -8,8 +8,8 @@
 
 ```sh
 mkdir -p "$HOME/dev"
-git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.98"
-cd "$HOME/dev/moraine-0.98"
+git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.99"
+cd "$HOME/dev/moraine-0.99"
 # 若已另行收到验收通过的 commit SHA，请先核对并 git checkout --detach 该 SHA。
 git rev-parse HEAD
 ./moraine --version
@@ -89,7 +89,7 @@ SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./.moraine/morcanvas hidden
 
 ## 4. 扩展安装与自己的项目
 
-扩展并非编译器新语法：这是普通可审计 `.morpkg` 源码包。在任意独立项目目录显式声明依赖，安装、导入和重锁。SDK 中已提供 `records@1.0.0`、`recordcrud@1.1.0`、`mysqlrecords@1.0.0`、`desktopcanvas@1.0.0`、`modelclient@1.2.0`、`modelsettings@1.0.0`、`petdemo@1.3.1`，不是公共网络仓库的独立发行。
+扩展并非编译器新语法：这是普通可审计 `.morpkg` 源码包。在任意独立项目目录显式声明依赖，安装、导入和重锁。SDK 中已提供 `records@1.0.0`、`recordcrud@1.2.0`、`mysqlrecords@1.0.0`、`desktopcanvas@1.0.0`、`modelclient@1.2.0`、`modelsettings@1.0.0`、`petdemo@1.3.1`，不是公共网络仓库的独立发行。
 
 ```sh
 # 导出普通扩展和全部传递依赖（目标必须是新目录）
@@ -98,7 +98,7 @@ python3 "$SDK/tools/quickstart.py" export recordcrud "$HOME/dev/records-packages
 "$SDK/moraine" package verify "$HOME/dev/records-packages/recordcrud.morpkg"
 ```
 
-在自己的 `moraine.json` 声明 `"dependencies": {"records":{"path":"vendor/recordcrud","version":"1.1.0"}}`，并独立审核和声明所需能力（本例 heap、net.loopback、db.local、stdout、stderr；若读取 argv 再加 args）。然后：
+在自己的 `moraine.json` 声明 `"dependencies": {"records":{"path":"vendor/recordcrud","version":"1.2.0"}}`，并独立审核和声明所需能力（本例 heap、net.loopback、db.local、stdout、stderr；若读取 argv 再加 args）。然后：
 
 ```sh
 "$SDK/moraine" package install --project "$PWD" --alias records "$HOME/dev/records-packages/recordcrud.morpkg"
@@ -111,3 +111,17 @@ python3 "$SDK/tools/quickstart.py" export recordcrud "$HOME/dev/records-packages
 ## 5. 安全更新
 
 取得下一版受信 commit 后克隆到新目录，验证版本和 SDK smoke，再明确切换项目工具链、检查包版本/源码变更并重新锁定。旧 SDK 仍可独立使用。Git SHA 和归档 SHA 是完整性证据，不是发行者签名或公共生产认证。
+
+
+### 常规 REST 接口（0.99）
+
+使用 `zh-crud-dev` 创建锁定项目，将中文入口的 `记录.serve_dev` 改为 `记录.serve_rest_dev`，保留其他参数，再按上文重新 lower/locked build 和启动。也可在原生 CRUD 启动参数使用 `rest-dev-write`。本地接口示例（使用合成数据）：
+
+```sh
+curl --noproxy '*' -H 'Content-Type: application/json' -d '{"id":7,"value":1,"label":"初始"}' http://127.0.0.1:8765/records
+curl --noproxy '*' http://127.0.0.1:8765/records/7
+curl --noproxy '*' -X PUT -H 'Content-Type: application/json' -d '{"value":2,"label":"更新"}' http://127.0.0.1:8765/records/7
+curl --noproxy '*' -X DELETE http://127.0.0.1:8765/records/7
+```
+
+一般 REST 协议层支持 PATCH；该业务样例明确不做部分更新。中文 `且` / `或`（或 `&&` / `||`）与英文操作符一致，短路求值，`且` 优先于 `或`。条件右支不允许造成不一致的所有权状态。以上仍是回环开发接口，并非可直接部署的公网后端；具体限制见 [标准库](STANDARD-LIBRARY.md)。

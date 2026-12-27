@@ -98,6 +98,39 @@ class CrudTests(unittest.TestCase):
         for cap in ('net.loopback','db.local'):
             (app/'moraine.json').write_text(json.dumps(dict(config,capabilities=[c for c in config['capabilities'] if c!=cap])))
             self.assertIn(cap.encode(),self.cmd(CLI,'project','lock','--project',app,code=1).stderr)
+    def test_conventional_rest_persistent_crud(self):
+        app=self.install('app');self.cmd(CLI,'project','build','--project',app,'--locked')
+        binary=app/'.moraine/morcrud'
+        def request(port,method,path,data=None):
+            raw=method.encode()+b' '+path.encode()+b' HTTP/1.1\r\nHost: localhost\r\n'
+            body=b''
+            if data is not None:
+                body=json.dumps(data,ensure_ascii=False).encode()
+                raw+=b'Content-Type: application/json\r\nContent-Length: '+str(len(body)).encode()+b'\r\n'
+            return self.request(port,path,raw=raw+b'\r\n'+body)
+        p,port=self.start([binary,'rest-write'],app)
+        first=dict(id=7,value=42,label=LABEL)
+        changed=dict(id=7,value=99,label='新值😀')
+        self.assertEqual(request(port,'GET','/records'),(200,[]))
+        self.assertEqual(request(port,'POST','/records',first),(201,{'ok':1}))
+        self.assertEqual(request(port,'GET','/records/7'),(200,first))
+        self.assertEqual(request(port,'PUT','/records/7',dict(value=99,label='新值😀')),(200,{'ok':1}))
+        self.assertEqual(request(port,'GET','/records/7'),(200,changed))
+        self.assertEqual(request(port,'PATCH','/records/7',dict(value=0))[0],405)
+        self.assertEqual(request(port,'PUT','/records/7',dict(value=0))[0],400)
+        self.assertEqual(request(port,'GET','/records/7'),(200,changed))
+        self.assertEqual(request(port,'POST','/records',dict(first,id=8))[0],201)
+        self.assertEqual(request(port,'DELETE','/records/8')[0],200)
+        self.assertEqual(request(port,'GET','/records/8')[0],404)
+        self.assertEqual(request(port,'GET','/records?after=0'),(200,[changed]))
+        self.finish(p,port)
+        with sqlite3.connect(app/'items.db') as conn:
+            self.assertEqual(conn.execute('SELECT id,value,label FROM items').fetchall(),[(7,99,'新值😀')])
+        p,port=self.start([binary,'rest-query'],app)
+        self.assertEqual(request(port,'GET','/records/7'),(200,changed))
+        self.assertEqual(request(port,'DELETE','/records/7')[0],403)
+        self.assertEqual(request(port,'PUT','/records/7',dict(value=0,label='x'))[0],403)
+        self.finish(p,port)
     def test_errors_limits_and_busy_transaction(self):
         app=self.install('app');self.cmd(CLI,'project','build','--project',app,'--locked');binary=app/'.moraine/morcrud'
         proc,port=self.start([binary,'write'],app)

@@ -217,3 +217,9 @@ std:cli.valid_text_arg(argc:i32,index:i32)->bool 复用 read_label 与严格UTF8
 `http.json_header_byte`、`http.json_body_size`、`http.json_body_byte` 提供有界增量 JSON GET/POST 解析；保持原先 local Host/Content-Length/媒体类型/UTF-8 安全策略。配合非阻塞单字节读取可在未接收完请求正文时处理其它就绪连接。调用者管理每连接期限、计数和缓冲；正文完全验证后才可分派。最大 8192 字节，不支持外网或分块、并不等于生产级 HTTP 服务。
 
 `net.wait_io` 在一次等待中查询监听/流的读写方向，`io_readable/io_writable` 解析结果；`try_write_some` 有界非阻塞发送1–64字节，按实际接受数量推进偏移，遇0稍后再试。`http.prepare_json_response` 预先验证并生成拥有型完整响应，配合部分写避免阻塞其它连接；旧的阻塞响应保持兼容。单线程协作式、限制8槽和本机IPv4，不等于通用异步运行时或公网框架。
+
+### 显式启用本机 REST 路由（0.99 preview）
+
+`http.request_rest(socket, header, body, before)` 复用有界 JSON 验证与回环 TCP 权限；不影响原 GET-only / GET-POST 接口。GET 不带 Content-Length，POST/PUT/PATCH 要求严格 JSON 类型及 1–8192 字节正文，DELETE 无正文（允许缺省或规范 Content-Length: 0）。返回 0 表示无正文，正值是验证后的准确长度，负值为 HTTP 错误码。完成成功后 `http.rest_method(header,size)` 返回 GET=1、POST=2、PUT=3、PATCH=4、DELETE=5；无效头返回负错误码。size 用 `received_size` 获取。`rest_route_is`、`rest_has_query`、`rest_query_u32` 支持上述五种方法；`rest_path_u32(header,size,prefix)` 接受以 / 开头和结尾的精确前缀及单个十进制 u32 路径段，不接受查询、额外段或编码。增量形式为 `rest_header_byte` → `rest_body_size` → `json_body_byte`（有正文时），完整验证后再分派。禁止 Origin、非本机 Host、重复头、TE、编码及 Expect；每连接仅一个请求，仍不是外网 HTTP 框架。
+
+普通包 recordcrud 1.2.0 提供 GET/POST/PUT/DELETE 的 SQLite 真实开发实例；PATCH 的业务语义留给应用定义，示例明确返回 405，绝不将部分更新伪装成完整更新。

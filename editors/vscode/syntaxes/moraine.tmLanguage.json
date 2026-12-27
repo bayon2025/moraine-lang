@@ -14,6 +14,6 @@
     {"name":"constant.language.moraine","match":"\\b(?:true|false)\\b"},
     {"name":"support.function.moraine","match":"\\b(?:to_f32|to_f64|to_i32|to_u32|alloc_u8|map_u32_u32|map_utf8_u32|map_put|map_get|map_remove|map_clear|string_utf8|str_append|str_append_slice|str_scalars|str_clear|vec|vec_[iu](?:8|16|32|64)|vec_string_utf8|vec_push|vec_pop|vec_take|textvec_push_move|textvec_pop_move|textvec_at_len|textvec_payload_capacity|vec_reserve|vec_clear|vec_capacity|parallel2|parallel_map|task_first|task_second|buffer_ok|widen_u32|widen_u64|narrow_u32|widen_i32|slice|len|ok|err|cstr|argv_at|null_ptr|ptr_aligned_i16|unsafe_view_i16)\\s*(?=\\()"},
     {"name":"constant.numeric.moraine","match":"\\b(?:[0-9]+\\.[0-9]+(?:[eE][+-]?[0-9]+)?(?:f32|f64)?|[0-9]+(?:[iu](?:8|16|32|64))?)\\b"},
-    {"name":"keyword.operator.moraine","match":"(?:->|==|!=|<=|>=|[+=!<>*/%-])"}
+    {"name":"keyword.operator.moraine","match":"(?:->|==|!=|<=|>=|&&|\\|\\||[+=!<>*/%-])"}
   ]
 }

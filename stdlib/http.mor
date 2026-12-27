@@ -145,7 +145,23 @@ fn headers(bytes: borrow [u8], start: u32, size: u32, http11: bool, post: bool) 
     return false;
 }
 
-fn route(bytes: borrow [u8], size: u32, allow_post: bool) -> i32 {
+// Case-sensitive HTTP method classification. Zero denotes unsupported.
+fn method_code(bytes: borrow [u8], end: u32) -> i32 {
+    let get:[u8;3]=[71u8,69u8,84u8];
+    let post:[u8;4]=[80u8,79u8,83u8,84u8];
+    let put:[u8;3]=[80u8,85u8,84u8];
+    let patch:[u8;5]=[80u8,65u8,84u8,67u8,72u8];
+    let delete:[u8;6]=[68u8,69u8,76u8,69u8,84u8,69u8];
+    if equals(borrow bytes,0u32,end,slice(get,0u32,3u32),false) {return 1;}
+    if equals(borrow bytes,0u32,end,slice(post,0u32,4u32),false) {return 2;}
+    if equals(borrow bytes,0u32,end,slice(put,0u32,3u32),false) {return 3;}
+    if equals(borrow bytes,0u32,end,slice(patch,0u32,5u32),false) {return 4;}
+    if equals(borrow bytes,0u32,end,slice(delete,0u32,6u32),false) {return 5;}
+    return 0;
+}
+
+// mode 0: GET only; 1: legacy GET/POST; 2: opt-in local REST.
+fn route(bytes: borrow [u8], size: u32, mode: i32) -> i32 {
     let end: u32 = line_end(borrow bytes, 0u32, size);
     if end == size {
         return 400;
@@ -200,22 +216,17 @@ fn route(bytes: borrow [u8], size: u32, allow_post: bool) -> i32 {
             return 400;
         }
     }
-    let post:[u8;4]=[80u8,79u8,83u8,84u8];
-    var is_post:bool=false;
-    if allow_post {is_post=equals(borrow bytes,0u32,method_end,slice(post,0u32,4u32),false);}
-    if !headers(borrow bytes, end + 2u32, size, minor == 49u8, is_post) {
-        return 400;
-    }
-    let get: [u8; 3] = [71u8, 69u8, 84u8];
-    if !equals(borrow bytes, 0u32, method_end, slice(get, 0u32, 3u32), false) {
-        if !is_post { return 405; }
-    }
+    let method:i32=method_code(borrow bytes,method_end);
+    let supported:bool=method==1 || (mode>=1 && method==2) || (mode==2 && method>=3);
+    let length_allowed:bool=supported && method!=1;
+    if !headers(borrow bytes,end+2u32,size,minor==49u8,length_allowed) {return 400;}
+    if !supported {return 405;}
     return 0;
 }
 
 // Append one byte to the currently incomplete header. Use a distinct buffer
 // and byte count per connection; stop on completion (1) or negative error.
-fn push_header(buffer: borrow mut [u8], used: u32, byte: u8, allow_post: bool) -> i32 {
+fn push_header(buffer: borrow mut [u8], used: u32, byte: u8, mode: i32) -> i32 {
     if used >= 2048u32 { return -431; }
     if used >= len(buffer) { return -431; }
     buffer[used] = byte;
@@ -225,7 +236,7 @@ fn push_header(buffer: borrow mut [u8], used: u32, byte: u8, allow_post: bool) -
             if buffer[count - 3u32] == 10u8 {
                 if buffer[count - 2u32] == 13u8 {
                     if buffer[count - 1u32] == 10u8 {
-                        let validation: i32 = route(borrow buffer, count, allow_post);
+                        let validation: i32 = route(borrow buffer, count, mode);
                         if validation != 0 { return -validation; }
                         return 1;
                     }
@@ -240,10 +251,10 @@ fn push_header(buffer: borrow mut [u8], used: u32, byte: u8, allow_post: bool) -
 
 // Incremental GET parser, sharing the blocking request() validation.
 pub fn header_byte(buffer: borrow mut [u8], used: u32, byte: u8) -> i32 {
-    return push_header(borrow mut buffer, used, byte, false);
+    return push_header(borrow mut buffer, used, byte, 0);
 }
 
-fn read_header(socket: i32, buffer: borrow mut [u8], before: u64, allow_post: bool) -> i32 {
+fn read_header(socket: i32, buffer: borrow mut [u8], before: u64, mode: i32) -> i32 {
     var count: u32 = 0u32;
     var size: i32 = 0;
     if len(buffer) == 0u32 { return -431; }
@@ -251,7 +262,7 @@ fn read_header(socket: i32, buffer: borrow mut [u8], before: u64, allow_post: bo
         let byte: u64 = net.read_byte(socket, before);
         if net.read_timed_out(byte) { return -408; }
         if byte > 255u64 { return -400; }
-        let status: i32 = push_header(borrow mut buffer, count, narrow_u8(narrow_u32(byte)), allow_post);
+        let status: i32 = push_header(borrow mut buffer, count, narrow_u8(narrow_u32(byte)), mode);
         if status < 0 { return status; }
         size = size + 1;
         if status == 1 { return size; }
@@ -261,7 +272,7 @@ fn read_header(socket: i32, buffer: borrow mut [u8], before: u64, allow_post: bo
 }
 
 pub fn request(socket:i32,buffer:borrow mut [u8],before:u64)->i32 {
-    return read_header(socket,borrow mut buffer,before,false);
+    return read_header(socket,borrow mut buffer,before,0);
 }
 
 pub fn path_is(bytes: borrow [u8], expected: [u8]) -> bool {
@@ -338,22 +349,23 @@ pub fn write_json_string(socket: i32, bytes: [u8], before: u64) -> i32 {
 
 // Exact received header length, not the capacity of a reused buffer. These accessors
 // require an already validated GET request; malformed bounds always fail closed.
-fn target_start(bytes: borrow [u8], size: u32) -> u32 {
+fn target_start(bytes: borrow [u8], size: u32, rest: bool) -> u32 {
     if size > len(bytes) { return size; }
     if size < 5u32 { return size; }
     let end: u32 = line_end(borrow bytes,0u32,size);
     if end == size { return size; }
     let method: u32 = text.find_byte(borrow bytes,0u32,end,32u8);
-    if method != 3u32 { return size; }
-    if bytes[0u32] != 71u8 { return size; }
-    if bytes[1u32] != 69u8 { return size; }
-    if bytes[2u32] != 84u8 { return size; }
-    if bytes[4u32] != 47u8 { return size; }
-    return 4u32;
+    if method>=end {return size;}
+    let code:i32=method_code(borrow bytes,method);
+    if code==0 {return size;}
+    if !rest && code!=1 {return size;}
+    if method+1u32>=end {return size;}
+    if bytes[method+1u32]!=47u8 {return size;}
+    return method+1u32;
 }
 
-pub fn route_is(bytes: borrow [u8], size: u32, path: [u8]) -> bool {
-    let start: u32 = target_start(borrow bytes,size);
+fn route_is_mode(bytes: borrow [u8], size: u32, path: [u8], rest: bool) -> bool {
+    let start: u32 = target_start(borrow bytes,size,rest);
     if start >= size { return false; }
     let stop: u32 = text.find_byte(borrow bytes,start,size,32u8);
     if stop >= size { return false; }
@@ -361,17 +373,33 @@ pub fn route_is(bytes: borrow [u8], size: u32, path: [u8]) -> bool {
     return equals(borrow bytes,start,query,path,false);
 }
 
-pub fn has_query(bytes: borrow [u8], size: u32) -> bool {
-    let start: u32 = target_start(borrow bytes,size);
+pub fn route_is(bytes: borrow [u8], size: u32, path: [u8]) -> bool {
+    return route_is_mode(borrow bytes,size,path,false);
+}
+
+pub fn rest_route_is(bytes: borrow [u8], size: u32, path: [u8]) -> bool {
+    return route_is_mode(borrow bytes,size,path,true);
+}
+
+fn has_query_mode(bytes: borrow [u8], size: u32, rest: bool) -> bool {
+    let start: u32 = target_start(borrow bytes,size,rest);
     if start >= size { return false; }
     let stop: u32 = text.find_byte(borrow bytes,start,size,32u8);
     if stop >= size { return false; }
     return text.find_byte(borrow bytes,start,stop,63u8) < stop;
 }
 
+pub fn has_query(bytes: borrow [u8], size: u32) -> bool {
+    return has_query_mode(borrow bytes,size,false);
+}
+
+pub fn rest_has_query(bytes: borrow [u8], size: u32) -> bool {
+    return has_query_mode(borrow bytes,size,true);
+}
+
 // Exactly one key=value query, decimal u32 only, no escapes/duplicates/extra fields.
-pub fn query_u32(bytes: borrow [u8], size: u32, key: [u8]) -> outcome<u32,u8> {
-    let start: u32 = target_start(borrow bytes,size);
+fn query_u32_mode(bytes: borrow [u8], size: u32, key: [u8], rest: bool) -> outcome<u32,u8> {
+    let start: u32 = target_start(borrow bytes,size,rest);
     if start >= size { return err::<u32,u8>(2u8); }
     let stop: u32 = text.find_byte(borrow bytes,start,size,32u8);
     if stop >= size { return err::<u32,u8>(2u8); }
@@ -393,6 +421,41 @@ pub fn query_u32(bytes: borrow [u8], size: u32, key: [u8]) -> outcome<u32,u8> {
         if value > (4294967295u32-digit)/10u32 { return err::<u32,u8>(3u8); }
         value = value*10u32+digit;
         i = i+1u32;
+    }
+    return ok::<u32,u8>(value);
+}
+
+pub fn query_u32(bytes: borrow [u8], size: u32, key: [u8]) -> outcome<u32,u8> {
+    return query_u32_mode(borrow bytes,size,key,false);
+}
+
+pub fn rest_query_u32(bytes: borrow [u8], size: u32, key: [u8]) -> outcome<u32,u8> {
+    return query_u32_mode(borrow bytes,size,key,true);
+}
+
+// Exact prefix including the trailing slash, then a single decimal u32 segment.
+// No query, additional slash, suffix, percent encoding or leading sign.
+// Error 1: prefix mismatch; 2: malformed path; 3: overflow.
+pub fn rest_path_u32(bytes:borrow [u8],size:u32,prefix:[u8])->outcome<u32,u8> {
+    let start:u32=target_start(borrow bytes,size,true);
+    if start>=size || len(prefix)==0u32 {return err::<u32,u8>(2u8);}
+    if prefix[0u32]!=47u8 || prefix[len(prefix)-1u32]!=47u8 {return err::<u32,u8>(2u8);}
+    let stop:u32=text.find_byte(borrow bytes,start,size,32u8);
+    if stop>=size {return err::<u32,u8>(2u8);}
+    if len(prefix)>stop-start {return err::<u32,u8>(1u8);}
+    let first:u32=start+len(prefix);
+    if !equals(borrow bytes,start,first,prefix,false) {return err::<u32,u8>(1u8);}
+    if first==stop {return err::<u32,u8>(2u8);}
+    var value:u32=0u32;
+    var i:u32=first;
+    while i<stop {
+        let c:u8=bytes[i];
+        if c<48u8 || c>57u8 {return err::<u32,u8>(2u8);}
+        if i-first>=10u32 {return err::<u32,u8>(3u8);}
+        let digit:u32=widen_u32(c-48u8);
+        if value>(4294967295u32-digit)/10u32 {return err::<u32,u8>(3u8);}
+        value=value*10u32+digit;
+        i=i+1u32;
     }
     return ok::<u32,u8>(value);
 }
@@ -556,7 +619,7 @@ fn local_host(bytes:borrow [u8],start:u32,end:u32)->bool {
 
 // Validated complete header only. Reject any alternate framing, cross-origin
 // browser requests, content encoding or expectation negotiation. POST is JSON only.
-fn json_length(bytes:borrow [u8],size:u32,post:bool)->i32 {
+fn json_length(bytes:borrow [u8],size:u32,post:bool,zero_only:bool)->i32 {
     let host:[u8;4]=[104u8,111u8,115u8,116u8];
     let cl:[u8;14]=[99u8,111u8,110u8,116u8,101u8,110u8,116u8,45u8,108u8,101u8,110u8,103u8,116u8,104u8];
     let ct:[u8;12]=[99u8,111u8,110u8,116u8,101u8,110u8,116u8,45u8,116u8,121u8,112u8,101u8];
@@ -573,7 +636,7 @@ fn json_length(bytes:borrow [u8],size:u32,post:bool)->i32 {
         let end:u32=line_end(borrow bytes,at,size);
         if end==at {
             if !seen_host {return -400;}
-            if !post {return 0;}
+            if !post {if zero_only && count>0 {return -400;} return 0;}
             if count<0 {return -400;}
             if !seen_type {return -415;}
             return count;
@@ -594,7 +657,7 @@ fn json_length(bytes:borrow [u8],size:u32,post:bool)->i32 {
             seen_type=true;
         }
         if equals(borrow bytes,at,colon,slice(cl,0u32,14u32),true) {
-            if !post {return -400;}
+            if !post && !zero_only {return -400;}
             if start==stop {return -400;}
             if stop-start>8u32 {return -413;}
             if bytes[start]==48u8 {if stop-start>1u32 {return -400;}}
@@ -618,7 +681,7 @@ fn json_length(bytes:borrow [u8],size:u32,post:bool)->i32 {
 // Incremental JSON-service header reader; after completion call json_body_size
 // before reading any body bytes or dispatching a request.
 pub fn json_header_byte(buffer: borrow mut [u8], used: u32, byte: u8) -> i32 {
-    return push_header(borrow mut buffer, used, byte, true);
+    return push_header(borrow mut buffer, used, byte, 1);
 }
 
 // Validate exact complete header, including the strict local JSON framing.
@@ -628,13 +691,41 @@ pub fn json_body_size(header: borrow [u8], size: u32) -> i32 {
     if size > 2048u32 { return -431; }
     if size > len(header) { return -400; }
     if received_size(borrow header) != size { return -400; }
-    let valid: i32 = route(borrow header,size,true);
+    let valid: i32 = route(borrow header,size,1);
     if valid != 0 { return -valid; }
     let post: bool = header[0u32] == 80u8;
-    let count: i32 = json_length(borrow header,size,post);
+    let count: i32 = json_length(borrow header,size,post,false);
     if count < 0 { return count; }
     if post { if count == 0 { return -400; } }
     return count;
+}
+
+// Opt-in REST header framing. Legacy request_json stays GET/POST only.
+pub fn rest_header_byte(buffer:borrow mut [u8],used:u32,byte:u8)->i32 {
+    return push_header(borrow mut buffer,used,byte,2);
+}
+
+pub fn rest_body_size(header:borrow [u8],size:u32)->i32 {
+    if size<4u32 {return -400;}
+    if size>2048u32 {return -431;}
+    if size>len(header) {return -400;}
+    if received_size(borrow header)!=size {return -400;}
+    let valid:i32=route(borrow header,size,2);
+    if valid!=0 {return -valid;}
+    let end:u32=text.find_byte(borrow header,0u32,size,32u8);
+    let method:i32=method_code(borrow header,end);
+    let body:bool=method>=2 && method<=4;
+    let count:i32=json_length(borrow header,size,body,method==5);
+    if count<0 {return count;}
+    if body && count==0 {return -400;}
+    return count;
+}
+
+// 1 GET, 2 POST, 3 PUT, 4 PATCH, 5 DELETE; negative HTTP status on invalid header.
+pub fn rest_method(header:borrow [u8],size:u32)->i32 {
+    let count:i32=rest_body_size(borrow header,size);
+    if count<0 {return count;}
+    return method_code(borrow header,text.find_byte(borrow header,0u32,size,32u8));
 }
 
 // Feed one byte into a POST body bounded by the validated Content-Length.
@@ -654,10 +745,11 @@ pub fn json_body_byte(body: borrow mut [u8], used: u32, expected: u32, byte: u8)
 // Return 0 for GET, positive exact body byte count for POST, negative HTTP status
 // on error. Caller must ignore buffers on failure; no pipeline/keepalive.
 // Both phases share the caller's absolute monotonic deadline.
-pub fn request_json(socket:i32,header:borrow mut [u8],body:borrow mut [u8],before:u64)->i32 {
-    let size:i32=read_header(socket,borrow mut header,before,true);
+fn request_json_mode(socket:i32,header:borrow mut [u8],body:borrow mut [u8],before:u64,mode:i32)->i32 {
+    let size:i32=read_header(socket,borrow mut header,before,mode);
     if size<0 {return size;}
-    let count:i32=json_body_size(borrow header,received_size(borrow header));
+    var count:i32=0;
+    if mode==2 { count=rest_body_size(borrow header,received_size(borrow header)); } else { count=json_body_size(borrow header,received_size(borrow header)); }
     if count<=0 {return count;}
     let n:u32=to_u32(to_f64(count));
     if n>len(body) {return -413;}
@@ -671,6 +763,14 @@ pub fn request_json(socket:i32,header:borrow mut [u8],body:borrow mut [u8],befor
         i=i+1u32;
     }
     return count;
+}
+
+pub fn request_json(socket:i32,header:borrow mut [u8],body:borrow mut [u8],before:u64)->i32 {
+    return request_json_mode(socket,borrow mut header,borrow mut body,before,1);
+}
+
+pub fn request_rest(socket:i32,header:borrow mut [u8],body:borrow mut [u8],before:u64)->i32 {
+    return request_json_mode(socket,borrow mut header,borrow mut body,before,2);
 }
 
 // Prepare an owned, exact HTTP wire response before any socket operation.
@@ -730,4 +830,10 @@ pub fn respond_json_error(socket:i32,status:i32,before:u64)->i32 {
     if status==503 {return net.write_text(socket,"HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);}
     if status==417 {return net.write_text(socket,"HTTP/1.1 417 Expectation Failed\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);}
     return respond_error(socket,status,before);
+}
+
+// Use this response only when all five methods are supported by the service.
+pub fn respond_rest_error(socket:i32,status:i32,before:u64)->i32 {
+    if status==405 {return net.write_text(socket,"HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, POST, PUT, PATCH, DELETE\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);}
+    return respond_json_error(socket,status,before);
 }

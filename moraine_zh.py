@@ -24,11 +24,11 @@ def result_owner(parts):
     if not match:return None
     good=match[1]
     return good if good in OWNERS.values() or good in VECTOR_NATIVE or re.fullmatch(r"zh_[0-9a-f]+\.[A-Za-z_][A-Za-z0-9_]*",good) else None
-WORDS=set(TYPES)|set(VECTORS)|{"文本","导入","借用","函数","设","常量","令","若","否则","当","返回","输出","真","假","参数数量","参数匹配","参数文本有效","结果","匹配","成功","失败","字节数","追加参数文本","移动","元素数","追加元素","取末元素","向量","转入文本","取出文本","情形","尝试"}
+WORDS=set(TYPES)|set(VECTORS)|{"文本","导入","借用","函数","设","常量","令","若","否则","当","返回","输出","真","假","参数数量","参数匹配","参数文本有效","结果","匹配","成功","失败","字节数","追加参数文本","移动","元素数","追加元素","取末元素","向量","转入文本","取出文本","情形","尝试","且","或"}
 PUNCT=str.maketrans("（）［］，：＝＋－＊／％＜＞！；","()[],:=+-*/%<>!;")
 NUMBER=re.compile(r'[0-9]+\.[0-9]+(?:[eE][+-]?[0-9]+)?(?:f32|f64)?|[0-9]+(?:[iu](?:8|16|32|64))?')
-OPS=("==","!=","<=",">=","+=","-=","*=","/=","%=","(",")",",",":",".","=","+","-","*","/","%","<",">","!")
-PREC={"==":1,"!=":1,"<":2,">":2,"<=":2,">=":2,"+":3,"-":3,"*":4,"/":4,"%":4}
+OPS=("&&","||","==","!=","<=",">=","+=","-=","*=","/=","%=","(",")",",",":",".","=","+","-","*","/","%","<",">","!")
+PREC={"或":1,"||":1,"且":2,"&&":2,"==":3,"!=":3,"<":4,">":4,"<=":4,">=":4,"+":5,"-":5,"*":6,"/":6,"%":6}
 @dataclass(frozen=True)
 class Tok:
     text:str
@@ -178,7 +178,7 @@ class Line:
     def expr(self,minp=1,depth=0):
         if depth>=32:self.fail("表达式嵌套超过32层")
         t=self.take()
-        if t.text in ("-","!"):out=[("(",t),(t.text,t)]+self.expr(5,depth+1)+[(")",t)]
+        if t.text in ("-","!"):out=[("(",t),(t.text,t)]+self.expr(7,depth+1)+[(")",t)]
         elif t.text=="(":
             out=[("(",t)]+self.expr(1,depth+1)+[(")",self.need(")"))]
         elif t.text in ("真","假"):out=[("true" if t.text=="真" else "false",t)]
@@ -256,7 +256,7 @@ class Line:
         else:raise ZhError(t,"需要表达式；只支持明确的数值、布尔、变量和调用")
         while PREC.get(self.peek().text,0)>=minp:
             op=self.take();right=self.expr(PREC[op.text]+1,depth+1)
-            out=[("(",op)]+out+[(op.text,op)]+right+[(")",op)]
+            out=[("(",op)]+out+[({"且":"&&","或":"||"}.get(op.text,op.text),op)]+right+[(")",op)]
         return out
 
 class Emitter:

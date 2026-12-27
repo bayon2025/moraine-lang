@@ -437,7 +437,7 @@ class Parser:
             if self.peek().text!='(':raise Error(token,'explicit generic arguments require a function call')
             return Token(token.text+'$g$'+'$'.join(item.text for item in types),token.pos,token.origin)
         return token
-    PRECEDENCE={'==':1,'!=':1,'<':2,'>':2,'<=':2,'>=':2,'+':3,'-':3,'*':4,'/':4,'%':4}
+    PRECEDENCE={'||':1,'&&':2,'==':3,'!=':3,'<':4,'>':4,'<=':4,'>=':4,'+':5,'-':5,'*':6,'/':6,'%':6}
     def expr(self, min_prec=1):
         t=self.take()
         if t.text=='try':raise Error(t,'try is allowed only as the complete initializer of let, var or using')
@@ -450,7 +450,7 @@ class Parser:
                 field=self.name();name=Token(name.text+'.'+field.text,name.pos,name.origin)
             e=('borrow',t,(name,mutable))
         elif t.text in ('-','!'):
-            e=('unary',t,self.expr(5))
+            e=('unary',t,self.expr(7))
         elif t.text=='(':
             e=self.expr(); self.need(')')
         elif t.text=='[':
@@ -1072,12 +1072,13 @@ class Compiler:
     def label(self):
         self.seq+=1
         return 'b'+str(self.seq)
-    def start(self,label): self.code.append(label+':')
+    def start(self,label):
+        self.current_block=label;self.code.append(label+':')
     def result(self,inst):
         r=self.temp(); self.emit(r+' = '+inst)
         return r
     def function(self,n,args,ret,body,mode):
-        self.code=[]; self.alloc=[]; self.seq=0; self.env=[{}]; self.cleanups=[[]]; self.scope_kinds=["function"]; self.loans={}; self.ret=ret; self.unsafe=0; self.repeated_condition=False
+        self.code=[]; self.alloc=[]; self.seq=0; self.current_block='entry'; self.env=[{}]; self.cleanups=[[]]; self.scope_kinds=["function"]; self.loans={}; self.ret=ret; self.unsafe=0; self.repeated_condition=False
         self.debug_token=n
         self.debug_scope=self.debug.subprogram(n,args,ret) if self.debug else None
         for i,(name,t) in enumerate(args):
@@ -1874,7 +1875,28 @@ class Compiler:
             if ty not in INTEGERS or ty[0]!='i':raise Error(t,'negation needs a signed integer or floating point')
             return ty,self.result(f'sub {self.llvm(ty)} 0, {v}')
         if kind=='bin':
-            a,b=x; ty,v=self.expr(a); other,w=self.expr(b); self.need(t,other,ty)
+            a,b=x; ty,v=self.expr(a)
+            if t.text in ('&&','||'):
+                self.need(a[1],ty,'bool')
+                left_block=self.current_block
+                rhs,end=self.label(),self.label()
+                left_true,left_false=(rhs,end) if t.text=='&&' else (end,rhs)
+                self.emit(f'br i1 {v}, label %{left_true}, label %{left_false}')
+                snapshot=self.ownership_snapshot()
+                self.start(rhs)
+                other,w=self.expr(b);self.need(b[1],other,'bool')
+                # A skipped expression must not consume an affine owner.
+                # Ordinary mutation/borrow calls remain allowed; static loans
+                # and capabilities are checked even for a constant short-circuit.
+                for name,entry,initial in snapshot:
+                    if entry.state!=initial:
+                        raise Error(t,'conditional right operand cannot consume owner '+name)
+                right_block=self.current_block
+                self.emit('br label %'+end)
+                self.start(end)
+                short='0' if t.text=='&&' else '1'
+                return 'bool',self.result(f'phi i1 [ {short}, %{left_block} ], [ {w}, %{right_block} ]')
+            other,w=self.expr(b); self.need(t,other,ty)
             if ty in self.enums:
                 if t.text not in ('==','!='):raise Error(t,'enum values support only equality and inequality')
                 op='eq' if t.text=='==' else 'ne'

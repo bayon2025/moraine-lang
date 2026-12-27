@@ -178,6 +178,55 @@ fn respond(socket: i32, conn: i32, header: borrow [u8], body: borrow [u8], statu
     return post(socket, conn, borrow header, borrow body, to_u32(to_f64(status)), before);
 }
 
+// Conventional routes are opt-in. PUT replaces value and label; PATCH is
+// intentionally not accepted here (the general std:http parser supports it).
+fn rest_error(socket:i32,status:i32,before:u64)->i32 {
+    if status==405 {
+        return net.write_text(socket,"HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, POST, PUT, DELETE\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);
+    }
+    return http.respond_json_error(socket,status,before);
+}
+fn respond_rest(socket:i32,conn:i32,header:borrow [u8],body:borrow [u8],status:i32,write:bool,before:u64)->i32 {
+    if status<0 {return rest_error(socket,-status,before);}
+    let size:u32=http.received_size(borrow header);
+    let method:i32=http.rest_method(borrow header,size);
+    let list:[u8;8]=[47u8,114u8,101u8,99u8,111u8,114u8,100u8,115u8];
+    let prefix:[u8;9]=[47u8,114u8,101u8,99u8,111u8,114u8,100u8,115u8,47u8];
+    let id:[u8;2]=[105u8,100u8];
+    if method==4 {return rest_error(socket,405,before);}
+    if method!=1 && !write {return rest_error(socket,403,before);}
+    if method==2 {
+        if !http.rest_route_is(borrow header,size,slice(list,0u32,8u32)) || http.rest_has_query(borrow header,size) {
+            return rest_error(socket,404,before);
+        }
+        let count:u32=to_u32(to_f64(status));
+        let offset:u32=json.member(borrow body,0u32,count,slice(id,0u32,2u32));
+        if offset>=count {return rest_error(socket,400,before);}
+        match json.integer(borrow body,offset,count) {
+           ok(n) {
+               if n<1 || n>1000000 {return rest_error(socket,400,before);}
+               return mutation(socket,conn,1,n,borrow body,count,before);
+           }
+           err(e) {return rest_error(socket,400,before);}
+        }
+    }
+    match http.rest_path_u32(borrow header,size,slice(prefix,0u32,9u32)) {
+        ok(n) {
+            if n==0u32 || n>1000000u32 {return rest_error(socket,400,before);}
+            let number:i32=to_i32(to_f64(n));
+            if method==1 {return query(socket,conn,number,false,before);}
+            if method==3 {return mutation(socket,conn,2,number,borrow body,to_u32(to_f64(status)),before);}
+            if method==5 {return mutation(socket,conn,3,number,borrow body,0u32,before);}
+            return rest_error(socket,405,before);
+        }
+        err(e) {
+            if e!=1u8 {return rest_error(socket,400,before);}
+            if method==1 {return get(socket,conn,borrow header,before);}
+            return rest_error(socket,404,before);
+        }
+    }
+}
+
 fn announce(listener: i32) -> i32 {
     let port: i32 = net.local_port(listener);
     if port <= 0 {
@@ -195,7 +244,7 @@ fn announce(listener: i32) -> i32 {
     return io.flush(1);
 }
 
-fn session(conn: i32, port: i32, limit: i32, write: bool, dev: bool) -> i32 {
+fn session(conn: i32, port: i32, limit: i32, write: bool, dev: bool, rest: bool) -> i32 {
     using header = alloc_u8(2048u32);
     using body = alloc_u8(8192u32);
     if !buffer_ok(header) {
@@ -240,8 +289,15 @@ fn session(conn: i32, port: i32, limit: i32, write: bool, dev: bool) -> i32 {
             if dev {
                 deadline = net.deadline(3000);
             }
-            let status: i32 = http.request_json(stream, borrow mut header, borrow mut body, earlier(deadline, net.deadline(1000)));
-            let sent: i32 = respond(stream, conn, borrow header, borrow body, status, write, earlier(deadline, net.deadline(2000)));
+            var status:i32=0;
+            var sent:i32=0;
+            if rest {
+                status=http.request_rest(stream,borrow mut header,borrow mut body,earlier(deadline,net.deadline(1000)));
+                sent=respond_rest(stream,conn,borrow header,borrow body,status,write,earlier(deadline,net.deadline(2000)));
+            } else {
+                status=http.request_json(stream,borrow mut header,borrow mut body,earlier(deadline,net.deadline(1000)));
+                sent=respond(stream,conn,borrow header,borrow body,status,write,earlier(deadline,net.deadline(2000)));
+            }
             let closed: i32 = net.close(stream);
             if closed != 0 {
                 let done: i32 = net.close(listener);
@@ -263,7 +319,7 @@ fn session(conn: i32, port: i32, limit: i32, write: bool, dev: bool) -> i32 {
     return 0;
 }
 // Explicit mutation mode; query mode still initializes schema, not a read-only SQLite connection.
-fn run(port: i32, limit: i32, write: bool, dev: bool) -> i32 {
+fn run(port: i32, limit: i32, write: bool, dev: bool, rest: bool) -> i32 {
     if port < 0 {
         return 2;
     }
@@ -285,7 +341,7 @@ fn run(port: i32, limit: i32, write: bool, dev: bool) -> i32 {
     if conn < 0 {
         return 8;
     }
-    let status: i32 = session(conn, port, limit, write, dev);
+    let status: i32 = session(conn, port, limit, write, dev, rest);
     if store.close(conn) != 0 {
         return 7;
     }
@@ -293,11 +349,18 @@ fn run(port: i32, limit: i32, write: bool, dev: bool) -> i32 {
 }
 
 pub fn serve(port: i32, limit: i32, write: bool) -> i32 {
-    return run(port, limit, write, false);
+    return run(port, limit, write, false, false);
 }
 
 // Opt-in loopback development service: bounded requests/waits, no global
 // twenty-second demo timeout. Stop with Ctrl-C or when the request cap is met.
 pub fn serve_dev(port: i32, limit: i32, write: bool) -> i32 {
-    return run(port, limit, write, true);
+    return run(port, limit, write, true, false);
+}
+
+pub fn serve_rest(port:i32,limit:i32,write:bool)->i32 {
+    return run(port,limit,write,false,true);
+}
+pub fn serve_rest_dev(port:i32,limit:i32,write:bool)->i32 {
+    return run(port,limit,write,true,true);
 }

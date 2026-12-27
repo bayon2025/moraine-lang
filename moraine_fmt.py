@@ -89,9 +89,9 @@ def format_source(source):
         if previous in ("(", "[", ".") or previous_pos in unary:
             return False
         if text == "(":
-            return previous in ("if", "while", "match", "return", "try", "defer", "=", "->", "+", "-", "*", "/", "%", "<", ">", "<=", ">=", "==", "!=")
+            return previous in ("if", "while", "match", "return", "try", "defer", "=", "->", "+", "-", "*", "/", "%", "<", ">", "<=", ">=", "==", "!=", "&&", "||")
         if text == "[":
-            return previous in ("borrow", "mut", ":", "->", "=", "return", ",", ";", "+", "-", "*", "/", "%", "<", ">", "<=", ">=", "==", "!=")
+            return previous in ("borrow", "mut", ":", "->", "=", "return", ",", ";", "+", "-", "*", "/", "%", "<", ">", "<=", ">=", "==", "!=", "&&", "||")
         return True
 
     for text, pos in tokens:

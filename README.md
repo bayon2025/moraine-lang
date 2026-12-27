@@ -1,8 +1,8 @@
 # Moraine
 
-Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.98** is a developer SDK preview, not a stable language release or a production operating system.
+Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.99** is a developer SDK preview, not a stable language release or a production operating system.
 
-Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.98 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
+Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.99 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
 
 ## Start here / 从这里开始
 
@@ -72,8 +72,8 @@ Expected output includes `Moraine SDK ready` and `PASS starter-output`. The SDK 
 ```sh
 python3 -m unittest discover -s tests -v
 out="$(mktemp -d)"
-./moraine release build -o "$out/moraine-0.98-sdk.tar.gz"
-./moraine release verify "$out/moraine-0.98-sdk.tar.gz"
+./moraine release build -o "$out/moraine-0.99-sdk.tar.gz"
+./moraine release verify "$out/moraine-0.99-sdk.tar.gz"
 ```
 
 The offline SDK has a strict file list and an internal SHA-256 manifest. It does not bundle Python, LLVM, GNU tools or QEMU. See [third-party tooling](THIRD_PARTY_NOTICES.md). Verification checks integrity against the manifest, not who published the archive. Use a trusted source for the archive's outer checksum.
@@ -171,3 +171,6 @@ with precise cross-package identity and exhaustive matching. See the
 0.97 adds generic bounded RGBA8 compositing and a strict subset PNG decoder using existing system zlib and SDL (no image-library installation/bundled binary), plus a runnable Chinese/English ordinary package application with actual clickable controls and one explicit previous successful context turn. The synthetic TLS server verifies the prior user/assistant/new user data and reset behavior. This is a developer preview app acceptance project, not a complete desktop pet, live model provider or production GUI framework.
 
 0.98 adds a verified explicit SDK extension catalog and locked starter creation for native/Chinese development, opt-in persistent local SQLite CRUD development mode, nonblocking bounded TCP read/write readiness and incremental JSON HTTP parsing, and request-state-driven desktop cancellation regression. See [developer quickstart](GETTING-STARTED.md). No public registry or production deployment is claimed.
+
+
+0.99 introduces native and Chinese short-circuit boolean logic, opt-in bounded local REST method/route parsing and a locked SQLite CRUD package (recordcrud 1.2.0) demonstrating conventional GET/POST/PUT/DELETE routes. The existing GET/POST API and older demo entry points remain unchanged. See [REST quickstart](GETTING-STARTED.md).

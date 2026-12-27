@@ -1,6 +1,15 @@
 # Validation ledger / 验证记录
 
-## Active developer preview (0.98, 2026-12-27)
+## Active developer preview (0.99, 2026-12-27)
+
+| Exact candidate target | Actual result, 402 tests in 88 modules | Verified scope |
+|---|---|---|
+| Intel macOS x86_64, Python 3.11.9 / Apple Clang | 394 passed, 8 platform skips | Native compiler, SDL2/real TLS, installed Oracle MySQL fixture, locked quickstarts, real local CRUD |
+| Linux x86_64, Python 3.12 / LLVM 19.1 / i386 QEMU | 397 passed, 5 platform skips | Native compiler, booted QEMU, local HTTP/SQLite, SDL2/real TLS, locked quickstarts; Oracle MySQL ABI and macOS-only checks skipped |
+
+All 25 changed source/guide/test files match their SHA-256 digests across the two independent candidates. The 25 targeted checks on Linux all passed (98.024 seconds). Added 5 tests for native/Chinese short-circuit semantics, observable side-effect order, ownership/capability checking, and editor behavior; 2 tests exercise real loopback TCP for all five REST methods with blocking and incremental framing, path/query bounds and rejection of malformed requests; 1 test runs actual SQLite CRUD with GET/POST/PUT/DELETE, failed partial update, read-only rejection and restart/persistence independently checked via SQLite. The ordinary recordcrud package is now 1.2.0; legacy endpoints and quickstarts remain valid. PATCH protocol parsing is available; the CRUD example explicitly rejects unsupported partial updates. The source revision's GitHub Actions results must be verified separately. No public network service, production guarantees, signed binaries, or complete desktop framework is claimed.
+
+## Previous verified developer preview (0.98, 2026-12-27)
 
 | Target | Actual result, 394 tests | Verified scope |
 |---|---|---|
