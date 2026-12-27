@@ -6,6 +6,15 @@ Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实�
 
 ## Start here / 从这里开始
 
+The source repository is public under Apache-2.0. Anonymous HTTPS clone and clean SDK smoke have been verified. / 源码已按 Apache-2.0 公开，匿名 HTTPS 克隆及干净 SDK 自检已经验证。
+
+```sh
+git clone https://github.com/bayon2025/moraine-lang.git
+cd moraine-lang
+./moraine doctor
+python3 tools/quickstart.py list
+```
+
 - [从 GitHub 安装，中文接口、桌面与扩展快速开发](GETTING-STARTED.md)。
 - [Offline setup (English)](INSTALL.en.md) · [中文安装与第一个程序](INSTALL.md) · [语言规范](SPEC.md) · [验证与平台支持](VALIDATION.md)。
 - [原生 CLI 文件工具](examples/morstat) · [本机HTTP + SQLite CRUD](examples/record-crud/README.md) · [本机MySQL](examples/mysql-records/README.md) · [中文/英文桌面与合成模型](examples/configured-desktop/README.md)。这些是可独立编译、明确锁包的验收样例，不是商用框架或真实百炼。

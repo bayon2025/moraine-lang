@@ -1,6 +1,6 @@
 # Moraine 0.98 开发者预览：在另一台电脑开始开发
 
-这是可从受信 GitHub 源码安装使用的开发者预览，不是 1.0 稳定版、已签名的公网安装器或公共扩展商店。使用自己的 GitHub 账号访问私有仓库；无需 AI Token。
+这是可从受信 GitHub 源码安装使用的开发者预览，不是 1.0 稳定版、已签名的公网安装器或公共扩展商店。源码仓库现已公开（Apache-2.0）；通过 HTTPS 匿名克隆无需 GitHub 登录或 AI Token。
 
 ## 1. 安装（macOS / Linux）
 
@@ -8,7 +8,7 @@
 
 ```sh
 mkdir -p "$HOME/dev"
-git clone git@github.com:bayon2025/moraine-lang.git "$HOME/dev/moraine-0.98"
+git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.98"
 cd "$HOME/dev/moraine-0.98"
 # 若已另行收到验收通过的 commit SHA，请先核对并 git checkout --detach 该 SHA。
 git rev-parse HEAD
@@ -18,7 +18,7 @@ SDK="$(pwd -P)"
 python3 "$SDK/tools/sdk_smoke.py"
 ```
 
-私库无 SSH 权限时，先在自己的 GitHub 账号配置授权；也可用受信的 HTTPS Git 凭据助手克隆同一私库。不要把 Token 写进命令、仓库或项目。安装到新目录，不覆盖旧 SDK，不必改全局 PATH；编辑器可选择这份 SDK。新建项目要放 SDK 之外：
+公共 HTTPS 克隆已用无凭据的独立 HOME 实测通过。除非准备提交贡献，不需要配置 SSH 或 GitHub 凭据。不要把 Token 写进命令、仓库或项目。安装到新目录，不覆盖旧 SDK，不必改全局 PATH；编辑器可选择这份 SDK。新建项目要放 SDK 之外：
 
 ```sh
 mkdir -p "$HOME/dev/projects"

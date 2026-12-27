@@ -3,7 +3,7 @@
 [GitHub source installation, extension export and project quickstart / GitHub 安装与实用开发](GETTING-STARTED.md)
 
 
-Moraine is not yet a stable release. This source SDK requires a separately
+Moraine is an Apache-2.0 public source preview; anonymous HTTPS clone of the repository has been verified. It is not yet a stable release. This source SDK requires a separately
 installed Python and native toolchain. See [verified platforms](VALIDATION.md).
 Use Python 3.11 or 3.12; the tested combinations are Intel macOS with Apple
 Clang, and x86-64 Linux with the configured LLVM C library and GNU C tools.
