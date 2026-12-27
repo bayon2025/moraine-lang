@@ -66,6 +66,7 @@ tests/test_quickstart.py
 tests/test_logic.py
 tests/test_loop_control.py
 tests/test_rest_http.py
+tests/test_http_query.py
 GETTING-STARTED.md
 tools/release_preflight.py
 INSTALL.en.md

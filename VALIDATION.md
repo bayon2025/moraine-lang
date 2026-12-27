@@ -1,6 +1,15 @@
 # Validation ledger / 验证记录
 
-## Active developer preview (0.99.2, 2026-12-27)
+## Active developer preview (0.99.3, 2026-12-27)
+
+| Exact candidate target | Actual result, 409 tests in 90 modules |
+|---|---|
+| Intel macOS x86_64 / Python 3.11 / Clang | 401 passed, 8 platform skips |
+| Linux x86_64 / Python 3.12 / LLVM 19.1 / QEMU 10.0.13 + SeaBIOS | 404 passed, 5 platform skips |
+
+All 11 changed files have matching SHA-256 across candidates. The 18-test targeted HTTP/SQLite and query suite passes independently on Linux (31.684 s); three added tests use real native loopback TCP with blocking and incremental valid requests, Chinese UTF-8, single decoding of percent escapes, multiple keys, boundaries, malformed/duplicate fields, and directly invoked accessors leaving outputs unchanged on failure. Legacy request methods retain their original encoded-target rejection; local Host/Origin and JSON framing remains strict. The updated Linux QEMU 10.0.13 actual boot smoke passed using extracted, signature-verified Debian snapshot packages, followed by the full regression. The opt-in query API does not decode paths, expose networking externally, change existing CRUD routes, or provide production authentication. Exact 0.99.1 source commit ce127c2e5fc9c6b0cab82f8b856f029ff7b34292 passed all four [CI #12](https://github.com/bayon2025/moraine-lang/actions/runs/52122847884) matrix combinations on the second attempt after a hosted macOS capacity failure; source tag v0.99.1 is available.
+
+## Previous verified developer preview (0.99.2, 2026-12-27)
 
 | Exact candidate target | Actual result, 406 tests in 89 modules |
 |---|---|

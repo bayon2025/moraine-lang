@@ -160,7 +160,7 @@ fn method_code(bytes: borrow [u8], end: u32) -> i32 {
     return 0;
 }
 
-// mode 0: GET only; 1: legacy GET/POST; 2: opt-in local REST.
+// mode 0: GET only; 1: legacy GET/POST; 2: strict local REST; 3: encoded local queries.
 fn route(bytes: borrow [u8], size: u32, mode: i32) -> i32 {
     let end: u32 = line_end(borrow bytes, 0u32, size);
     if end == size {
@@ -192,13 +192,16 @@ fn route(bytes: borrow [u8], size: u32, mode: i32) -> i32 {
         index = index + 1u32;
     }
     index = start;
+    var in_query:bool=false;
     while index < target_end {
         if bytes[index] < 33u8 {
             return 400;
         }
         if bytes[index] > 126u8 { return 400; }
-        // No decoding, fragments, backslashes or encoded alternate targets.
-        if bytes[index] == 37u8 { return 400; }
+        // No encoded alternate paths. Only explicit query mode accepts percent
+        // escapes after the first question mark; its body-size check validates them.
+        if bytes[index]==63u8 {in_query=true;}
+        if bytes[index]==37u8 && (mode!=3 || !in_query) {return 400;}
         if bytes[index] == 35u8 { return 400; }
         if bytes[index] == 92u8 { return 400; }
         index = index + 1u32;
@@ -217,7 +220,7 @@ fn route(bytes: borrow [u8], size: u32, mode: i32) -> i32 {
         }
     }
     let method:i32=method_code(borrow bytes,method_end);
-    let supported:bool=method==1 || (mode>=1 && method==2) || (mode==2 && method>=3);
+    let supported:bool=method==1 || (mode>=1 && method==2) || (mode>=2 && method>=3);
     let length_allowed:bool=supported && method!=1;
     if !headers(borrow bytes,end+2u32,size,minor==49u8,length_allowed) {return 400;}
     if !supported {return 405;}
@@ -705,12 +708,12 @@ pub fn rest_header_byte(buffer:borrow mut [u8],used:u32,byte:u8)->i32 {
     return push_header(borrow mut buffer,used,byte,2);
 }
 
-pub fn rest_body_size(header:borrow [u8],size:u32)->i32 {
+fn rest_body_size_mode(header:borrow [u8],size:u32,mode:i32)->i32 {
     if size<4u32 {return -400;}
     if size>2048u32 {return -431;}
     if size>len(header) {return -400;}
     if received_size(borrow header)!=size {return -400;}
-    let valid:i32=route(borrow header,size,2);
+    let valid:i32=route(borrow header,size,mode);
     if valid!=0 {return -valid;}
     let end:u32=text.find_byte(borrow header,0u32,size,32u8);
     let method:i32=method_code(borrow header,end);
@@ -721,11 +724,185 @@ pub fn rest_body_size(header:borrow [u8],size:u32)->i32 {
     return count;
 }
 
+pub fn rest_body_size(header:borrow [u8],size:u32)->i32 {
+    return rest_body_size_mode(borrow header,size,2);
+}
+
 // 1 GET, 2 POST, 3 PUT, 4 PATCH, 5 DELETE; negative HTTP status on invalid header.
 pub fn rest_method(header:borrow [u8],size:u32)->i32 {
     let count:i32=rest_body_size(borrow header,size);
     if count<0 {return count;}
     return method_code(borrow header,text.find_byte(borrow header,0u32,size,32u8));
+}
+
+// Bounded URL query values. Form convention: '+' is space, %HH is one byte.
+// Decode exactly once. All keys are literal ASCII; control/Bidi/invalid UTF-8
+// in decoded text are rejected via the existing single-line validation.
+fn query_hex(c:u8)->u32 {
+    if c>=48u8 && c<=57u8 {return widen_u32(c-48u8);}
+    let folded:u8=lower(c);
+    if folded>=97u8 && folded<=102u8 {return widen_u32(folded-97u8)+10u32;}
+    return 16u32;
+}
+fn query_key(c:u8)->bool {return field_name(c) || c==95u8;}
+
+fn decode_query(bytes:borrow [u8],start:u32,stop:u32,out:borrow mut [u8])->outcome<u32,u8> {
+    var i:u32=start;
+    var count:u32=0u32;
+    while i<stop {
+        var value:u8=bytes[i];
+        if value==37u8 {
+            if stop-i<3u32 {return err::<u32,u8>(2u8);}
+            let hi:u32=query_hex(bytes[i+1u32]);
+            let lo:u32=query_hex(bytes[i+2u32]);
+            if hi>=16u32 || lo>=16u32 {return err::<u32,u8>(2u8);}
+            value=narrow_u8(hi*16u32+lo);
+            i=i+2u32;
+        } else {
+            if value==43u8 {value=32u8;}
+        }
+        if count>=256u32 || count>=len(out) {return err::<u32,u8>(3u8);}
+        out[count]=value;
+        count=count+1u32;
+        i=i+1u32;
+    }
+    if count!=0u32 {
+        match utf8.validate_single_line(borrow out,count) {
+            ok(n) {} err(e) {return err::<u32,u8>(2u8);}
+        }
+    }
+    return ok::<u32,u8>(count);
+}
+
+fn same_query_key(bytes:borrow [u8],a:u32,b:u32,length:u32)->bool {
+    var i:u32=0u32;
+    while i<length {
+        if bytes[a+i]!=bytes[b+i] {return false;}
+        i=i+1u32;
+    }
+    return true;
+}
+
+// Validate ALL fields and all duplicate keys, even keys other than the
+// requested one. Empty key means validation-only; values may be empty.
+// Return exact raw value bounds via its first offset, never a decoded path.
+fn scan_query(bytes:borrow [u8],size:u32,key:[u8],scratch:borrow mut [u8])->outcome<u32,u8> {
+    let start:u32=target_start(borrow bytes,size,true);
+    if start>=size {return err::<u32,u8>(2u8);}
+    let stop:u32=text.find_byte(borrow bytes,start,size,32u8);
+    if stop>=size {return err::<u32,u8>(2u8);}
+    let q:u32=text.find_byte(borrow bytes,start,stop,63u8);
+    if q==stop {if len(key)==0u32 {return ok::<u32,u8>(0u32);} return err::<u32,u8>(1u8);}
+    var at:u32=q+1u32;
+    if at==stop {return err::<u32,u8>(2u8);}
+    var found:u32=size;
+    var count:u32=0u32;
+    while at<stop {
+        count=count+1u32;
+        if count>16u32 {return err::<u32,u8>(3u8);}
+        let end:u32=text.find_byte(borrow bytes,at,stop,38u8);
+        let eq:u32=text.find_byte(borrow bytes,at,end,61u8);
+        if eq==at || eq==end {return err::<u32,u8>(2u8);}
+        if eq-at>64u32 {return err::<u32,u8>(3u8);}
+        var i:u32=at;
+        while i<eq {
+            if !query_key(bytes[i]) {return err::<u32,u8>(2u8);}
+            i=i+1u32;
+        }
+        var previous:u32=q+1u32;
+        while previous<at {
+            let prev_end:u32=text.find_byte(borrow bytes,previous,at,38u8);
+            let prev_eq:u32=text.find_byte(borrow bytes,previous,prev_end,61u8);
+            if prev_eq-previous==eq-at && same_query_key(borrow bytes,previous,at,eq-at) {
+                return err::<u32,u8>(2u8);
+            }
+            previous=prev_end+1u32;
+        }
+        match decode_query(borrow bytes,eq+1u32,end,borrow mut scratch) {
+            ok(n) {} err(e) {return err::<u32,u8>(e);}
+        }
+        if len(key)!=0u32 && equals(borrow bytes,at,eq,key,false) {found=eq+1u32;}
+        if end==stop {break;}
+        at=end+1u32;
+        if at==stop {return err::<u32,u8>(2u8);}
+    }
+    if len(key)==0u32 {return ok::<u32,u8>(0u32);}
+    if found==size {return err::<u32,u8>(1u8);}
+    return ok::<u32,u8>(found);
+}
+
+// New opt-in header contract, not a modification to legacy REST.
+pub fn rest_query_header_byte(buffer:borrow mut [u8],used:u32,byte:u8)->i32 {
+    return push_header(borrow mut buffer,used,byte,3);
+}
+
+pub fn rest_query_body_size(header:borrow [u8],size:u32)->i32 {
+    let count:i32=rest_body_size_mode(borrow header,size,3);
+    if count<0 {return count;}
+    if !rest_has_query(borrow header,size) {return count;}
+    using scratch=alloc_u8(256u32);
+    if !buffer_ok(scratch) {return -503;}
+    let empty:[u8;1]=[0u8];
+    match scan_query(borrow header,size,slice(empty,0u32,0u32),borrow mut scratch) {
+        ok(n) {return count;}
+        err(e) {if e==3u8 {return -413;} return -400;}
+    }
+}
+
+pub fn rest_query_method(header:borrow [u8],size:u32)->i32 {
+    let count:i32=rest_query_body_size(borrow header,size);
+    if count<0 {return count;}
+    return method_code(borrow header,text.find_byte(borrow header,0u32,size,32u8));
+}
+
+// New bounded multi-key accessor. The caller's output remains untouched on
+// all failures (1 missing, 2 invalid, 3 too large/capacity, 4 allocation).
+pub fn rest_query_value(header:borrow [u8],size:u32,key:[u8],out:borrow mut [u8])->outcome<u32,u8> {
+    if rest_body_size_mode(borrow header,size,3)<0 {return err::<u32,u8>(2u8);}
+    if len(key)==0u32 || len(key)>64u32 {return err::<u32,u8>(2u8);}
+    var i:u32=0u32;
+    while i<len(key) {if !query_key(key[i]) {return err::<u32,u8>(2u8);} i=i+1u32;}
+    if !rest_has_query(borrow header,size) {return err::<u32,u8>(1u8);}
+    using scratch=alloc_u8(256u32);
+    if !buffer_ok(scratch) {return err::<u32,u8>(4u8);}
+    match scan_query(borrow header,size,key,borrow mut scratch) {
+        ok(first) {
+            let stop:u32=text.find_byte(borrow header,first,size,32u8);
+            let end:u32=text.find_byte(borrow header,first,stop,38u8);
+            match decode_query(borrow header,first,end,borrow mut scratch) {
+                ok(n) {
+                    if n>len(out) {return err::<u32,u8>(3u8);}
+                    var j:u32=0u32;
+                    while j<n {out[j]=scratch[j]; j=j+1u32;}
+                    return ok::<u32,u8>(n);
+                }
+                err(e) {return err::<u32,u8>(e);}
+            }
+        }
+        err(e) {return err::<u32,u8>(e);}
+    }
+}
+
+pub fn rest_query_number(header:borrow [u8],size:u32,key:[u8])->outcome<u32,u8> {
+    using digits=alloc_u8(10u32);
+    if !buffer_ok(digits) {return err::<u32,u8>(4u8);}
+    match rest_query_value(borrow header,size,key,borrow mut digits) {
+        ok(n) {
+            if n==0u32 {return err::<u32,u8>(2u8);}
+            var result:u32=0u32;
+            var i:u32=0u32;
+            while i<n {
+                let c:u8=digits[i];
+                if c<48u8 || c>57u8 {return err::<u32,u8>(2u8);}
+                let digit:u32=widen_u32(c-48u8);
+                if result>(4294967295u32-digit)/10u32 {return err::<u32,u8>(3u8);}
+                result=result*10u32+digit;
+                i=i+1u32;
+            }
+            return ok::<u32,u8>(result);
+        }
+        err(e) {return err::<u32,u8>(e);}
+    }
 }
 
 // Feed one byte into a POST body bounded by the validated Content-Length.
@@ -750,6 +927,10 @@ fn request_json_mode(socket:i32,header:borrow mut [u8],body:borrow mut [u8],befo
     if size<0 {return size;}
     var count:i32=0;
     if mode==2 { count=rest_body_size(borrow header,received_size(borrow header)); } else { count=json_body_size(borrow header,received_size(borrow header)); }
+    return read_json_body(socket,borrow mut body,before,count);
+}
+
+fn read_json_body(socket:i32,body:borrow mut [u8],before:u64,count:i32)->i32 {
     if count<=0 {return count;}
     let n:u32=to_u32(to_f64(count));
     if n>len(body) {return -413;}
@@ -771,6 +952,13 @@ pub fn request_json(socket:i32,header:borrow mut [u8],body:borrow mut [u8],befor
 
 pub fn request_rest(socket:i32,header:borrow mut [u8],body:borrow mut [u8],before:u64)->i32 {
     return request_json_mode(socket,borrow mut header,borrow mut body,before,2);
+}
+
+pub fn request_rest_query(socket:i32,header:borrow mut [u8],body:borrow mut [u8],before:u64)->i32 {
+    let size:i32=read_header(socket,borrow mut header,before,3);
+    if size<0 {return size;}
+    let count:i32=rest_query_body_size(borrow header,received_size(borrow header));
+    return read_json_body(socket,borrow mut body,before,count);
 }
 
 // Prepare an owned, exact HTTP wire response before any socket operation.

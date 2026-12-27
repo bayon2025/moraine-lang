@@ -223,3 +223,34 @@ std:cli.valid_text_arg(argc:i32,index:i32)->bool 复用 read_label 与严格UTF8
 `http.request_rest(socket, header, body, before)` 复用有界 JSON 验证与回环 TCP 权限；不影响原 GET-only / GET-POST 接口。GET 不带 Content-Length，POST/PUT/PATCH 要求严格 JSON 类型及 1–8192 字节正文，DELETE 无正文（允许缺省或规范 Content-Length: 0）。返回 0 表示无正文，正值是验证后的准确长度，负值为 HTTP 错误码。完成成功后 `http.rest_method(header,size)` 返回 GET=1、POST=2、PUT=3、PATCH=4、DELETE=5；无效头返回负错误码。size 用 `received_size` 获取。`rest_route_is`、`rest_has_query`、`rest_query_u32` 支持上述五种方法；`rest_path_u32(header,size,prefix)` 接受以 / 开头和结尾的精确前缀及单个十进制 u32 路径段，不接受查询、额外段或编码。增量形式为 `rest_header_byte` → `rest_body_size` → `json_body_byte`（有正文时），完整验证后再分派。禁止 Origin、非本机 Host、重复头、TE、编码及 Expect；每连接仅一个请求，仍不是外网 HTTP 框架。
 
 普通包 recordcrud 1.2.0 提供 GET/POST/PUT/DELETE 的 SQLite 真实开发实例；PATCH 的业务语义留给应用定义，示例明确返回 405，绝不将部分更新伪装成完整更新。
+
+### 本机 REST 多参数 Unicode 查询（0.99.3 preview）
+
+显式选择 `http.request_rest_query(socket, header, body, before)`，或增量
+`rest_query_header_byte → rest_query_body_size → json_body_byte`。旧
+`request_rest` / `request_json` / `request` 保持原合同：仍拒绝
+百分号编码目标，不自动允许新行为。新的模式仅在第一个
+问号后的 query 接受 URL 表单编码；路径仍不解码、不接受隐含
+替代路径。query 至多16个 `key=value` 字段，键1–64字节 ASCII
+字母/数字/下划线/连字符、区分大小写、不允许转义或全局重复；
+值允许为空，百分号必须两位十六进制，`+` 是空格，百分号
+只解码一次，值至多256个已解码 UTF-8 字节。无效 UTF-8、控制/Bidi
+等单行策略禁止字符直接拒绝；任何字段非法（包括未被访问字段）均
+拒绝，不读取或改写已有业务存储。原 Host/Origin、正文大小、JSON
+验证、deadline 和连接关闭策略均保留；新模式额外显式要求 heap
+（用于有界临时查询缓冲）。过量为413，非法为400，内存失败为503。
+
+- `http.rest_query_method(header,size)` 与 `rest_method` 相同方法编号，
+  但验证新模式。只检查完整头及查询，调用者必须等待正文完全验证才分派。
+- `http.rest_query_value(header,size,key,out)` 返回 `outcome<u32,u8>`；
+  成功是实际 UTF-8 字节数（可为0），输出不自动 NUL 终止；错误1缺键，
+  2非法/重复，3超限/输出容量不足，4分配失败。失败不修改调用者输出。
+- `http.rest_query_number(header,size,key)` 同样查找一项，解析已解码
+  的1–10个无符号十进制数字并检验 u32 溢出（不接受正负号）。
+  旧 `rest_query_u32` 依然是严格单参数接口。
+- 使用现有 `rest_route_is`、`rest_has_query` 做精确路径分派；
+  不把解码后的查询文本拼入路径、SQL 或其他命令，数据库仍用参数绑定。
+
+例如 `/search?term=%E4%B8%AD%E6%96%87&page=2`：查询 term 得到
+中文，page 得到2。测试实际编译服务、阻塞和增量 HTTP 请求、Unicode、
+转义、重复/超限/非法字节、旧接口拒绝编码，以及独立访问器失败不写入。

@@ -919,3 +919,25 @@ blit_png(window,x,y,borrow png) 解码严格非交错8-bit RGBA PNG子集：1..2
 #### Opt-in local REST (preview 0.99)
 
 The legacy GET and GET/POST APIs retain their request and error contracts. The independent `request_rest` and incremental `rest_header_byte` / `rest_body_size` accept exact uppercase GET, POST, PUT, PATCH and DELETE. POST/PUT/PATCH require a nonempty validated JSON document (1–8192 bytes) with canonical Content-Length and application/json. GET rejects Content-Length; DELETE accepts absent length or canonical zero only. All existing local Host, Origin, Content-Encoding, TE, Expect, duplicate-header, 2048-byte header and deadline restrictions apply. The caller closes each connection after one response and must never dispatch on a negative result or on an incomplete body. `rest_method` returns 1–5 respectively, but only validates the header, not the body. REST target accessors require a previously validated request, preserve the strict query grammar, and do not decode or normalize targets; `rest_path_u32` matches an exact slash-terminated prefix and one bounded unsigned decimal segment, returning typed errors 1 (prefix mismatch), 2 (malformed), 3 (numeric overflow). `respond_rest_error` advertises all five methods on 405, and is appropriate only for a service supporting all five; application resources can advertise narrower methods. No public bind, TLS listener, CORS, proxying, pipelining, authentication or production guarantees are added.
+
+#### Encoded multi-field local REST queries (0.99.3 preview)
+
+An additional explicit opt-in framing API, `request_rest_query` (and incremental
+`rest_query_header_byte` followed by `rest_query_body_size`), keeps the
+existing strict REST, GET/POST and GET contracts. Only the query after the
+first literal '?' is decoded, never the path, by exactly one application/x-www-form-urlencoded
+style pass: %HH to a byte, plus to space. Maximum 16 fields, literal
+ASCII alphanumeric/underscore/hyphen keys 1–64 bytes, case-sensitive unique
+keys; decoded values 0–256 bytes, strict UTF-8 and the existing single-line
+text policy. No empty query, missing equals, trailing separator, ambiguous
+duplicate, malformed escape, raw fragment or backslash. Every field is validated
+before dispatch, including unrequested fields. Invalid targets return 400,
+bounds 413, allocation failure 503. Existing local Host/Origin, no alternate
+body framing, JSON and absolute deadline contracts still apply. The explicit
+query API can use bounded heap scratch. `rest_query_method` checks the
+header only; body completion must precede dispatch. `rest_query_value`
+returns typed success length or errors 1 (missing), 2 (invalid), 3 (limit),
+4 (allocation), and leaves caller output unchanged on errors.
+`rest_query_number` parses a selected decoded value as at most ten unsigned
+decimal digits, checking u32 overflow. No path decoding, unrestricted URI
+parser, external networking, framework or production security claim.
