@@ -212,38 +212,49 @@ fn route(bytes: borrow [u8], size: u32, allow_post: bool) -> i32 {
     return 0;
 }
 
-fn read_header(socket: i32, buffer: borrow mut [u8], before: u64, allow_post: bool) -> i32 {
-    var size: i32 = 0;
-    var count: u32 = 0u32;
-    while count < len(buffer) {
-        if count >= 2048u32 {
-            return -431;
-        }
-        let byte: u64 = net.read_byte(socket, before);
-        if net.read_timed_out(byte) {
-            return -408;
-        }
-        if byte > 255u64 {
-            return -400;
-        }
-        buffer[count] = narrow_u8(narrow_u32(byte));
-        count = count + 1u32;
-        size = size + 1;
-        if count >= 4u32 {
-            if buffer[count - 4u32] == 13u8 {
-                if buffer[count - 3u32] == 10u8 {
-                    if buffer[count - 2u32] == 13u8 {
-                        if buffer[count - 1u32] == 10u8 {
-                            let validation: i32 = route(borrow buffer, count, allow_post);
-                            if validation != 0 {
-                                return -validation;
-                            }
-                            return size;
-                        }
+// Append one byte to the currently incomplete header. Use a distinct buffer
+// and byte count per connection; stop on completion (1) or negative error.
+fn push_header(buffer: borrow mut [u8], used: u32, byte: u8, allow_post: bool) -> i32 {
+    if used >= 2048u32 { return -431; }
+    if used >= len(buffer) { return -431; }
+    buffer[used] = byte;
+    let count: u32 = used + 1u32;
+    if count >= 4u32 {
+        if buffer[count - 4u32] == 13u8 {
+            if buffer[count - 3u32] == 10u8 {
+                if buffer[count - 2u32] == 13u8 {
+                    if buffer[count - 1u32] == 10u8 {
+                        let validation: i32 = route(borrow buffer, count, allow_post);
+                        if validation != 0 { return -validation; }
+                        return 1;
                     }
                 }
             }
         }
+    }
+    if count >= 2048u32 { return -431; }
+    if count >= len(buffer) { return -431; }
+    return 0;
+}
+
+// Incremental GET parser, sharing the blocking request() validation.
+pub fn header_byte(buffer: borrow mut [u8], used: u32, byte: u8) -> i32 {
+    return push_header(borrow mut buffer, used, byte, false);
+}
+
+fn read_header(socket: i32, buffer: borrow mut [u8], before: u64, allow_post: bool) -> i32 {
+    var count: u32 = 0u32;
+    var size: i32 = 0;
+    if len(buffer) == 0u32 { return -431; }
+    while count < len(buffer) {
+        let byte: u64 = net.read_byte(socket, before);
+        if net.read_timed_out(byte) { return -408; }
+        if byte > 255u64 { return -400; }
+        let status: i32 = push_header(borrow mut buffer, count, narrow_u8(narrow_u32(byte)), allow_post);
+        if status < 0 { return status; }
+        size = size + 1;
+        if status == 1 { return size; }
+        count = count + 1u32;
     }
     return -431;
 }

@@ -4,10 +4,12 @@ extern "C" fn moraine_net_listen(port: i32) -> i32;
 extern "C" fn moraine_net_port(socket: i32) -> i32;
 extern "C" fn moraine_net_accept(socket: i32, deadline: u64) -> i32;
 extern "C" fn moraine_net_connect(port: i32, deadline: u64) -> i32;
+extern "C" fn moraine_net_try_read_byte(socket: i32) -> u64;
 extern "C" fn moraine_net_read_byte(socket: i32, deadline: u64) -> u64;
 extern "C" fn moraine_net_write_byte(socket: i32, value: u64, deadline: u64) -> i32;
 extern "C" fn moraine_net_write_text(socket: i32, text: ptr, deadline: u64) -> i32;
 extern "C" fn moraine_net_close(socket: i32) -> i32;
+extern "C" fn moraine_net_wait_readable(count: u32, t0: i32, t1: i32, t2: i32, t3: i32, t4: i32, t5: i32, t6: i32, t7: i32, deadline: u64) -> i32;
 pub fn deadline(milliseconds: i32) -> u64 {
     unsafe {
         return moraine_net_deadline(milliseconds);
@@ -44,6 +46,17 @@ pub fn read_byte(socket: i32, before: u64) -> u64 {
     }
 }
 
+// Same byte/EOF/error values as read_byte, plus 260 = no byte now.
+pub fn try_read_byte(socket: i32) -> u64 {
+    unsafe {
+        return moraine_net_try_read_byte(socket);
+    }
+}
+
+pub fn would_block(value: u64) -> bool {
+    return value == 260u64;
+}
+
 pub fn eof(value: u64) -> bool {
     return value == 256u64;
 }
@@ -66,4 +79,36 @@ pub fn close(socket: i32) -> i32 {
     unsafe {
         return moraine_net_close(socket);
     }
+}
+
+// Result bits are indexed by the caller's token list; errors use the usual
+// negative network statuses. Readiness does not consume any byte or connection.
+pub fn wait_readable(tokens: borrow [i32], before: u64) -> i32 {
+    let count: u32 = len(tokens);
+    if count == 0u32 { return -2; }
+    if count > 8u32 { return -2; }
+    var selected: [i32; 8] = [0, 0, 0, 0, 0, 0, 0, 0];
+    var i: u32 = 0u32;
+    while i < count {
+        selected[i] = tokens[i];
+        i = i + 1u32;
+    }
+    unsafe {
+        return moraine_net_wait_readable(count, selected[0u32], selected[1u32],
+            selected[2u32], selected[3u32], selected[4u32], selected[5u32],
+            selected[6u32], selected[7u32], before);
+    }
+}
+
+pub fn is_readable(mask: i32, index: u32) -> bool {
+    if mask <= 0 { return false; }
+    if mask > 255 { return false; }
+    if index >= 8u32 { return false; }
+    var bits: i32 = mask;
+    var i: u32 = 0u32;
+    while i < index {
+        bits = bits / 2;
+        i = i + 1u32;
+    }
+    return bits % 2 == 1;
 }

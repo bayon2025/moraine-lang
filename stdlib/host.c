@@ -567,6 +567,45 @@ static struct net_slot *net_lookup(int32_t token, int kind) {
     return s->kind && (!kind || s->kind == kind) && s->generation == token/NET_SLOTS ? s : NULL;
 }
 
+/* Observe readiness without consuming data; listeners and streams share the
+ * same generation-checked token space. A buffered byte is ready even when
+ * the kernel receive queue is empty. Error/HUP readiness is handled by the
+ * subsequent accept/read operation, not reported as successful data. */
+int32_t moraine_net_wait_readable(uint32_t count, int32_t t0, int32_t t1,
+        int32_t t2, int32_t t3, int32_t t4, int32_t t5, int32_t t6,
+        int32_t t7, uint64_t deadline) {
+    if (!count || count > NET_SLOTS) return NET_INVALID;
+    int32_t tokens[NET_SLOTS] = {t0,t1,t2,t3,t4,t5,t6,t7};
+    struct pollfd selected[NET_SLOTS];
+    unsigned buffered = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        struct net_slot *s = net_lookup(tokens[i], 0);
+        if (!s) return NET_INVALID;
+        for (uint32_t j = 0; j < i; ++j)
+            if (tokens[j] == tokens[i]) return NET_INVALID;
+        selected[i] = (struct pollfd){s->fd, POLLIN, 0};
+        if (s->kind == NET_STREAM && s->position < s->length)
+            buffered |= 1u << i;
+    }
+    for (;;) {
+        int time = remaining_ms(deadline);
+        if (time < 0) return time;
+        int n = poll(selected, count, buffered ? 0 : time);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return NET_IO;
+        }
+        unsigned mask = buffered;
+        for (uint32_t i = 0; i < count; ++i) {
+            if (selected[i].revents & POLLNVAL) return NET_IO;
+            if (selected[i].revents & (POLLIN | POLLHUP | POLLERR))
+                mask |= 1u << i;
+        }
+        if (mask) return (int32_t)mask;
+        if (!n) return NET_TIMEOUT;
+    }
+}
+
 static int32_t net_adopt(int fd, int kind) {
     for (int k = 0; k < NET_SLOTS; ++k) {
         struct net_slot *s = &nets[k];
@@ -649,6 +688,23 @@ int32_t moraine_net_connect(int32_t port, uint64_t deadline) {
 
 static uint64_t read_status(int status) {
     return status == NET_TIMEOUT ? 258u : status == NET_INVALID ? 259u : IO_ERROR;
+}
+
+/* Single nonblocking receive attempt; buffered data is consumed first.
+ * Interrupted syscalls and no available data are retryable, never EOF. */
+uint64_t moraine_net_try_read_byte(int32_t token) {
+    struct net_slot *s = net_lookup(token, NET_STREAM);
+    if (!s) return 259u;
+    if (s->position < s->length) return s->input[s->position++];
+    ssize_t received = recv(s->fd, s->input, sizeof(s->input), 0);
+    if (received > 0) {
+        s->length = (size_t)received;
+        s->position = 1;
+        return s->input[0];
+    }
+    if (!received) return EOF_BYTE;
+    if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) return 260u;
+    return IO_ERROR;
 }
 
 uint64_t moraine_net_read_byte(int32_t token, uint64_t deadline) {

@@ -207,3 +207,9 @@ std:cli.valid_text_arg(argc:i32,index:i32)->bool 复用 read_label 与严格UTF8
 0.96 std:httpclient 在既有 capability 上新增有限主线程协作式 transport task，start 复制有界输入、poll 驱动 libcurl multi、take/cancel/close generation-checked 生命周期，最多2槽，3秒期限。普通包 modelclient/petdemo 分层复用；不是语言通用异步语义或跨线程借用，无真 provider。
 
 0.97 SDL自有画布新增有界RGBA8、严格PNG子集（系统zlib，非全PNG），明确UI权限、借用字节、不隐式文件权限；普通模型和角色包提供一轮显式上下文和实际事件UI，并非核心语言语法。
+
+### 候选：有界 TCP 多连接就绪
+
+`net.wait_readable(borrow tokens, before)` 同时观察最多 8 个本机监听/流令牌，`net.is_readable(mask, index)` 区分输入列表中的就绪项；负值沿用 net 错误状态。不会读取、接收或关闭连接。适合作为单线程事件循环的基础，而不是并发 HTTP 框架。详见 SPEC 的多连接可读就绪契约。
+
+`net.try_read_byte(socket)` 无等待读取，`net.would_block(value)` 区分暂无数据；配合 `http.header_byte(borrow mut buffer, used, byte)` 可以按有限工作预算在独立连接之间轮转，不会因一个未收完的请求头阻塞其它已就绪的连接。GET 头部仍限制 2048 字节，阻塞 GET/JSON POST 保持兼容。需自行管理每连接缓冲、期限、关闭及响应写入；不是生产级 Web 框架。

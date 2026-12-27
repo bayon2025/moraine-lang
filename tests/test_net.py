@@ -215,6 +215,128 @@ export fn moraine_main(argc: i32) -> i32 {
                     process.kill()
                     process.wait(timeout=2)
 
+    def test_wait_readable_multiple_streams_buffered_eof_and_invalid_tokens(self):
+        source = self.root / "ready.mor"
+        source.write_text('''import net "std:net";
+export fn moraine_main(argc: i32) -> i32 {
+    using watches = vec_i32();
+    if net.wait_readable(borrow watches, net.deadline(20)) != -2 { return 1; }
+    let listener: i32 = net.listen(0);
+    if listener < 0 { return 2; }
+    if !vec_push(watches, listener) { return 3; }
+    if net.wait_readable(borrow watches, net.deadline(20)) != -4 { return 4; }
+    if net.wait_readable(borrow watches, 0u64) != -2 { return 5; }
+    let port: i32 = net.local_port(listener);
+    let a: i32 = net.connect(port, net.deadline(500));
+    if a < 0 { return 6; }
+    if net.wait_readable(borrow watches, net.deadline(500)) != 1 { return 7; }
+    let first: i32 = net.accept(listener, net.deadline(500));
+    if first < 0 { return 8; }
+    let b: i32 = net.connect(port, net.deadline(500));
+    if b < 0 { return 9; }
+    let second: i32 = net.accept(listener, net.deadline(500));
+    if second < 0 { return 10; }
+    if !vec_push(watches, first) { return 11; }
+    if !vec_push(watches, second) { return 12; }
+    if net.write_text(b, "xyz", net.deadline(500)) != 0 { return 13; }
+    let only: i32 = net.wait_readable(borrow watches, net.deadline(500));
+    if only != 4 { return 14; }
+    if !net.is_readable(only, 2u32) { return 15; }
+    if net.is_readable(only, 1u32) { return 16; }
+    if net.read_byte(second, net.deadline(500)) != 120u64 { return 17; }
+    if net.wait_readable(borrow watches, net.deadline(500)) != 4 { return 18; }
+    if net.write_byte(a, 65u64, net.deadline(500)) != 0 { return 19; }
+    let deadline: u64 = net.deadline(500);
+    var mask: i32 = net.wait_readable(borrow watches, deadline);
+    // The local TCP packet may arrive just after the buffered observation.
+    while mask == 4 { mask = net.wait_readable(borrow watches, deadline); }
+    if mask != 6 { return 20; }
+    if net.read_byte(first, deadline) != 65u64 { return 21; }
+    if net.read_byte(second, deadline) != 121u64 { return 22; }
+    if net.read_byte(second, deadline) != 122u64 { return 23; }
+    if net.wait_readable(borrow watches, net.deadline(20)) != -4 { return 24; }
+    if net.close(a) != 0 { return 25; }
+    if net.wait_readable(borrow watches, net.deadline(500)) != 2 { return 26; }
+    if !net.eof(net.read_byte(first, net.deadline(500))) { return 27; }
+    if net.close(first) != 0 { return 28; }
+    if net.wait_readable(borrow watches, net.deadline(500)) != -2 { return 29; }
+    watches[1u32] = second;
+    if net.wait_readable(borrow watches, net.deadline(500)) != -2 { return 30; }
+    watches[1u32] = b;
+    if net.wait_readable(borrow watches, net.deadline(20)) != -4 { return 31; }
+    if net.is_readable(-4, 0u32) { return 32; }
+    if net.is_readable(255, 8u32) { return 33; }
+    if !net.is_readable(128, 7u32) { return 34; }
+    var i: u32 = 3u32;
+    while i < 9u32 {
+        if !vec_push(watches, listener) { return 35; }
+        i = i + 1u32;
+    }
+    if net.wait_readable(borrow watches, net.deadline(500)) != -2 { return 36; }
+    if net.close(second) != 0 { return 37; }
+    if net.close(b) != 0 { return 38; }
+    return net.close(listener);
+}
+''')
+        executable = self.root / "ready"
+        self.command(CLI, "build", source, "-o", executable)
+        self.command(executable)
+
+    def test_wait_readable_all_slots_actual_delayed_connection_and_capability(self):
+        source = self.root / "main.mor"
+        source.write_text('''import net "std:net";
+import io "std:io";
+export fn moraine_main(argc: i32) -> i32 {
+    using watches = vec_i32();
+    var i: u32 = 0u32;
+    while i < 8u32 {
+        let listener: i32 = net.listen(0);
+        if listener < 0 { return 1; }
+        if !vec_push(watches, listener) { return 2; }
+        i = i + 1u32;
+    }
+    let eighth: i32 = watches[7u32];
+    if io.print("port=") != 0 { return 7; }
+    if io.write_i32(1, net.local_port(eighth)) != 0 { return 7; }
+    if io.println("") != 0 { return 7; }
+    if io.flush(1) != 0 { return 7; }
+    let before: u64 = net.deadline(2000);
+    if net.wait_readable(borrow watches, before) != 128 { return 3; }
+    if net.wait_readable(borrow watches, before) != 128 { return 4; }
+    if net.wait_readable(borrow watches, 1u64) != -4 { return 5; }
+    i = 0u32;
+    while i < 8u32 {
+        if net.close(watches[i]) != 0 { return 6; }
+        i = i + 1u32;
+    }
+    return 0;
+}
+''')
+        # A standalone build verifies the actual native polling entry point.
+        executable = self.root / "eight"
+        self.command(CLI, "build", source, "-o", executable)
+        process = subprocess.Popen([executable], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            self.assertTrue(select.select([process.stdout], [], [], 4)[0])
+            port = int(process.stdout.readline().strip().split(b"=")[1])
+            time.sleep(0.10)
+            with socket.create_connection(("127.0.0.1", port), timeout=3):
+                self.assertEqual(process.wait(timeout=4), 0, process.stderr.read())
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.communicate(timeout=2)
+        manifest = self.root / "moraine.json"
+        config = {"version": 1, "entry": "main.mor", "name": "ready", "capabilities": ["heap", "net.loopback", "stdout", "stderr"]}
+        manifest.write_text(json.dumps(config))
+        self.command(CLI, "project", "lock", "--project", self.root)
+        report = json.loads(self.command(CLI, "project", "capabilities", "--project", self.root).stdout)
+        self.assertEqual(set(report["required"]), {"heap", "net.loopback", "stdout", "stderr"})
+        self.assertFalse(report["missing"])
+        config["capabilities"].remove("net.loopback")
+        manifest.write_text(json.dumps(config))
+        self.assertIn(b"net.loopback", self.command(CLI, "project", "lock", "--project", self.root, status=1).stderr)
+
     def test_socket_slots_and_literal_requirement(self):
         source = self.root / "limit.mor"
         source.write_text('''import net "std:net";

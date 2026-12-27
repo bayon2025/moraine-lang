@@ -432,6 +432,7 @@ examples/json-service/provider/moraine.json
 examples/json-service/zh-app/main.zh
 examples/json-service/zh-app/moraine.json
 tests/test_http_json.py
+tests/test_incremental_http.py
 stdlib/sqlite.mor
 stdlib/sqlite.c
 stdlib/sqlite_abi.h
