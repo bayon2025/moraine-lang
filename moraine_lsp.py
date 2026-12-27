@@ -23,6 +23,8 @@ IO_DOCS = {
 }
 TYPES = ('bool', 'i8', 'i16', 'i32', 'i64', 'u8', 'u16', 'u32', 'u64', 'f32', 'f64', 'ptr', 'unit', 'outcome')
 DOCS = {
+    'break':'Exit the innermost while loop, running cleanup for the scopes exited.',
+    'continue':'Reevaluate the innermost while condition after cleaning up the current iteration.',
     'f32':'IEEE-754 binary32 floating point; explicit decimal suffix, no implicit conversion.',
     'f64':'IEEE-754 binary64 floating point; default decimal literal type.',
     'to_f32':'Explicit integer or float conversion to binary32, rounded; narrowing may overflow to infinity.',
@@ -565,7 +567,7 @@ class Server:
                     for alias in index.imports:add(alias,9,'module alias')
                     if local is not None:
                         for name in sorted(BUILTINS|set(DOCS)):add(name,3 if name in BUILTINS else 14,DOCS.get(name,'Moraine built-in'))
-                        for name in ('let','var','return','if','while','match','unsafe'):add(name,14,'Moraine keyword')
+                        for name in ('let','var','return','if','while','break','continue','match','unsafe'):add(name,14,'Moraine keyword')
                     else:
                         for name in ('import','fn','pub','export','extern','struct','enum','owned'):add(name,14,'Moraine declaration')
             return [items[k] for k in sorted(items) if k.startswith(prefix)][:100]

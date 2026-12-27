@@ -24,7 +24,7 @@ def result_owner(parts):
     if not match:return None
     good=match[1]
     return good if good in OWNERS.values() or good in VECTOR_NATIVE or re.fullmatch(r"zh_[0-9a-f]+\.[A-Za-z_][A-Za-z0-9_]*",good) else None
-WORDS=set(TYPES)|set(VECTORS)|{"文本","导入","借用","函数","设","常量","令","若","否则","当","返回","输出","真","假","参数数量","参数匹配","参数文本有效","结果","匹配","成功","失败","字节数","追加参数文本","移动","元素数","追加元素","取末元素","向量","转入文本","取出文本","情形","尝试","且","或"}
+WORDS=set(TYPES)|set(VECTORS)|{"文本","导入","借用","函数","设","常量","令","若","否则","当","返回","输出","真","假","参数数量","参数匹配","参数文本有效","结果","匹配","成功","失败","字节数","追加参数文本","移动","元素数","追加元素","取末元素","向量","转入文本","取出文本","情形","尝试","且","或","跳出","继续"}
 PUNCT=str.maketrans("（）［］，：＝＋－＊／％＜＞！；","()[],:=+-*/%<>!;")
 NUMBER=re.compile(r'[0-9]+\.[0-9]+(?:[eE][+-]?[0-9]+)?(?:f32|f64)?|[0-9]+(?:[iu](?:8|16|32|64))?')
 OPS=("&&","||","==","!=","<=",">=","+=","-=","*=","/=","%=","(",")",",",":",".","=","+","-","*","/","%","<",">","!")
@@ -279,7 +279,7 @@ class Frontend:
         self.has_arg_text=any(t.text in ("参数文本有效","追加参数文本") for _,tokens,_ in self.rows for t in tokens)
         self.has_args=self.has_arg_text or any(t.text in ("参数数量","参数匹配") for _,tokens,_ in self.rows for t in tokens)
         self.hosted=self.has_output or self.has_args
-        self.frames=[];self.has_text=False;self.temp_id=0
+        self.frames=[];self.has_text=False;self.temp_id=0;self.loop_depth=0
     def comments(self,depth):
         while self.i<len(self.rows) and self.rows[self.i][0] is None:
             self.out.emit(depth,[(self.rows[self.i][2].text,self.rows[self.i][2])]);self.i+=1
@@ -328,7 +328,11 @@ class Frontend:
             if t.text in ("若","当"):
                 condition=line.expr();line.done(True)
                 self.out.emit(depth,[("if" if t.text=="若" else "while",t)]+condition+[("{",t)]+([(comment.text,comment)] if comment else []))
-                self.body(depth+1,t)
+                if t.text=="当":
+                    self.loop_depth+=1
+                    try:self.body(depth+1,t)
+                    finally:self.loop_depth-=1
+                else:self.body(depth+1,t)
                 self.out.emit(depth,[("}",t)])
                 if t.text=="若" and self.i<len(self.rows) and self.rows[self.i][0]==depth and self.rows[self.i][1][0].text=="否则":
                     _,other,c=self.rows[self.i];self.i+=1;l=Line(other);et=l.need("否则");l.done(True)
@@ -417,6 +421,9 @@ class Frontend:
                     self.has_text=True
                 self.frames[-1][name.text]="result:"+owned_result if owned_result else False
                 parts=[("using" if owned_result else "var" if t.text=="设" else "let",t),(encoded(name.text),name),(":",colon)]+kind+[("=",eq)]+value+[(";",t)]
+            elif t.text in ("跳出","继续"):
+                if not self.loop_depth:raise ZhError(t,t.text+"必须位于当循环中")
+                line.done();parts=[("break" if t.text=="跳出" else "continue",t),(";",t)]
             elif t.text=="返回":
                 parts=[("return",t)]+line.expr()+[(";",t)];line.done()
             elif t.text=="输出":
@@ -438,7 +445,7 @@ class Frontend:
             else:
                 if t.text=="令":name=line.name()
                 elif ident(t.text) and t.text not in WORDS:name=t
-                else:raise ZhError(t,"不支持的语句；需要设、常量、令、若、当、返回或输出")
+                else:raise ZhError(t,"不支持的语句；需要设、常量、令、若、当、跳出、继续、返回或输出")
                 op=line.take()
                 if op.text not in ("=","+=","-=","*=","/=","%="):raise ZhError(op,"需要明确的赋值运算")
                 if self.is_text(name.text):

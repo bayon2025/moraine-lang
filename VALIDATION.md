@@ -1,6 +1,15 @@
 # Validation ledger / 验证记录
 
-## Active developer preview (0.99.1, 2026-12-27)
+## Active developer preview (0.99.2, 2026-12-27)
+
+| Exact candidate target | Actual result, 406 tests in 89 modules |
+|---|---|
+| Intel macOS x86_64 / Python 3.11 / Clang | 398 passed, 8 platform skips |
+| Linux x86_64 / Python 3.12 / LLVM 19.1 / i386 QEMU | 401 passed, 5 platform skips |
+
+All 15 modified files have matching SHA-256 across candidates. Four new tests cover structured nearest-loop break/continue, nested and terminal branches, match/unsafe and reachability, Chinese lowering and diagnostics, formatter and LSP recovery; an instrumented native C allocator checks six allocations, exact frees, no double-free, all six allocation-failure injection positions, and the exact LIFO deferred-callback trace when exiting inner scopes. No existing ownership barrier was relaxed; no range-for or labelled jumps. The Vue example and ordinary packages from 0.99.1 remain unchanged apart from source guide version references. Remote CI is separate from local verification. Exact 0.99 source commit cef48c899a77b76292674fcb58509108758f18b9 passed [CI #11](https://github.com/bayon2025/moraine-lang/actions/runs/52121561553) across four Apple Silicon / Ubuntu Python 3.11 / 3.12 combinations and is available through source tag v0.99.
+
+## Previous verified developer preview (0.99.1, 2026-12-27)
 
 This patch adds an independent, optional Vue 3/Vite development example and updates SDK version/source inventory only; the 0.99 compiler, runtime, standard library and existing package code are unchanged. With the exact 18 changed files matching across candidates, pinned npm dependencies install and the Vue production-component compilation succeeds on Linux Node 24 and Intel macOS Node 22 (only the development server mounts the proxy). Both hosts pass the real local transport/security suite (10 assertions) on the actual Vite server and a fresh, locked, native Chinese Moraine SQLite backend. On macOS, Playwright 1.66.1 with installed Chrome successfully exercises real UI creation, reads, edits, refresh/reload and deletion; backend JSON is independently checked throughout, and test processes/database are removed afterward. The same Linux browser test is not claimed: Chromium executable was unavailable and the Playwright CDN download was denied. Both hosts pass all eight release/preflight/SDK smoke unit tests for the updated source inventory. The underlying 0.99 dual-platform full 402-test result is recorded below; it is not a new 0.99.1 full run. No public listener or authentication is added; only exact local origin can mutate, no remote data or credentials are forwarded, and no Node package or generated assets are bundled.
 

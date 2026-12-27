@@ -1,4 +1,4 @@
-# Moraine 0.99.1 开发者预览：在另一台电脑开始开发
+# Moraine 0.99.2 开发者预览：在另一台电脑开始开发
 
 这是可从受信 GitHub 源码安装使用的开发者预览，不是 1.0 稳定版、已签名的公网安装器或公共扩展商店。源码仓库现已公开（Apache-2.0）；通过 HTTPS 匿名克隆无需 GitHub 登录或 AI Token。
 
@@ -8,8 +8,8 @@
 
 ```sh
 mkdir -p "$HOME/dev"
-git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.99.1"
-cd "$HOME/dev/moraine-0.99.1"
+git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.99.2"
+cd "$HOME/dev/moraine-0.99.2"
 # 若已另行收到验收通过的 commit SHA，请先核对并 git checkout --detach 该 SHA。
 git rev-parse HEAD
 ./moraine --version
@@ -113,7 +113,7 @@ python3 "$SDK/tools/quickstart.py" export recordcrud "$HOME/dev/records-packages
 取得下一版受信 commit 后克隆到新目录，验证版本和 SDK smoke，再明确切换项目工具链、检查包版本/源码变更并重新锁定。旧 SDK 仍可独立使用。Git SHA 和归档 SHA 是完整性证据，不是发行者签名或公共生产认证。
 
 
-### 常规 REST 接口（0.99.1）
+### 常规 REST 接口（0.99.2）
 
 使用 `zh-crud-dev` 创建锁定项目，将中文入口的 `记录.serve_dev` 改为 `记录.serve_rest_dev`，保留其他参数，再按上文重新 lower/locked build 和启动。也可在原生 CRUD 启动参数使用 `rest-dev-write`。本地接口示例（使用合成数据）：
 
@@ -134,3 +134,5 @@ Vite + Vue 单文件组件（独立 npm 锁文件），通过已受限的同源�
 中文 Moraine REST 服务。打开精确的 http://127.0.0.1:5173。
 示例说明同时包含真实传输检查与可选 Chromium 界面回归。前端、后端
 独立运行，不将 Vue 依赖塞入编译器或标准库，也不是生产网络框架。
+
+中文循环示例：在 `当` 内使用单独一行 `继续` 或 `跳出`，与英文 `continue;` / `break;` 完全等价，退出当前词法作用域时正常清理资源。详见 [中文语法](CHINESE.md)。

@@ -80,7 +80,7 @@ HOST_TEXT = {
 }
 BUILTINS = {'to_f32','to_f64','to_i32','to_u32','cstr','argv_at','null_ptr','slice','len','widen_u32','widen_u64','narrow_u32','narrow_u8','widen_i32','unsafe_view_i16','ptr_aligned_i16','buffer_ok','vec_u8','vec_i32','vec_u32','map_u32_u32','map_utf8_u32','map_put','map_get','map_remove','map_clear','string_utf8','str_append','str_append_slice','str_scalars','str_clear','vec_push','vec_pop','vec_take','textvec_push_move','textvec_pop_move','textvec_at_len','textvec_payload_capacity','vec_reserve','vec_clear','vec_capacity','parallel2','parallel_map','task_first','task_second','ok','err'}
 BUILTINS |= VECTOR_OWNERS
-RESERVED = {'fn','extern','export','let','var','if','else','while','return','unsafe','true','false','struct','enum','import','pub','defer','using','move','alloc_u8','borrow','mut','match','try',OUTCOME} | set(TYPES) | BUILTINS
+RESERVED = {'fn','extern','export','let','var','if','else','while','break','continue','return','unsafe','true','false','struct','enum','import','pub','defer','using','move','alloc_u8','borrow','mut','match','try',OUTCOME} | set(TYPES) | BUILTINS
 
 @dataclass
 class Token:
@@ -384,6 +384,8 @@ class Parser:
             self.take();name=self.name();self.need(';');return t,name
         if self.accept('defer'):
             e=self.expr(); self.need(';'); return t,e
+        if t.text in ('break','continue'):
+            self.take();self.need(';');return t,None
         if self.accept('return'):
             e=None if self.peek().text==';' else self.expr()
             self.need(';'); return t,e
@@ -1078,7 +1080,7 @@ class Compiler:
         r=self.temp(); self.emit(r+' = '+inst)
         return r
     def function(self,n,args,ret,body,mode):
-        self.code=[]; self.alloc=[]; self.seq=0; self.current_block='entry'; self.env=[{}]; self.cleanups=[[]]; self.scope_kinds=["function"]; self.loans={}; self.ret=ret; self.unsafe=0; self.repeated_condition=False
+        self.code=[]; self.alloc=[]; self.seq=0; self.current_block='entry'; self.env=[{}]; self.cleanups=[[]]; self.scope_kinds=["function"]; self.loops=[]; self.loans={}; self.ret=ret; self.unsafe=0; self.repeated_condition=False
         self.debug_token=n
         self.debug_scope=self.debug.subprogram(n,args,ret) if self.debug else None
         for i,(name,t) in enumerate(args):
@@ -1579,6 +1581,15 @@ class Compiler:
             ret,call=self.function_call(callee,args,deferred=True)
             if ret!='unit':raise Error(t,'defer cleanup must return unit')
             self.cleanups[-1].append(call)
+        elif t.text in ('break','continue'):
+            if not self.loops:raise Error(t,t.text+' requires an enclosing while loop')
+            check,end,depth=self.loops[-1]
+            # Exit only lexical scopes belonging to the innermost loop.
+            # Cleanup emits IR without changing the static state of sibling paths.
+            for scope in reversed(self.cleanups[depth:]):
+                for entry in reversed(scope):self.cleanup(entry)
+            self.emit('br label %'+(end if t.text=='break' else check))
+            return True
         elif t.text=='return':
             returning=None
             if x and x[0]=='move':
@@ -1662,7 +1673,10 @@ class Compiler:
                 finally:self.repeated_condition=False
                 self.need(e[1],ty,'bool')
                 self.emit(f'br i1 {v}, label %{yes}, label %{end}'); self.start(yes)
-                if not self.block(body): self.emit('br label %'+check)
+                self.loops.append((check,end,len(self.cleanups)))
+                try:
+                    if not self.block(body): self.emit('br label %'+check)
+                finally:self.loops.pop()
                 self.start(end)
             else:
                 e,a,b=x; yes,no,end=self.label(),self.label(),self.label()

@@ -7,7 +7,7 @@
       {"name":"constant.character.escape.moraine","match":"\\\\(?:[\\/\"bfnrt]|u[0-9A-Fa-f]{4})"}
     ]},
     {"match":"\\b(fn)\\s+([A-Za-z_][A-Za-z_0-9]*)","captures":{"1":{"name":"keyword.declaration.function.moraine"},"2":{"name":"entity.name.function.moraine"}}},
-    {"name":"keyword.control.moraine","match":"\\b(?:if|else|while|return|try|match|defer|unsafe|import)\\b"},
+    {"name":"keyword.control.moraine","match":"\\b(?:if|else|while|break|continue|return|try|match|defer|unsafe|import)\\b"},
     {"name":"storage.modifier.moraine","match":"\\b(?:extern|export|pub|struct|owned|enum|let|var|using|move|free|borrow|mut)\\b"},
     {"name":"storage.type.moraine","match":"\\b(?:bool|[iu](?:8|16|32|64)|f32|f64|ptr|unit|outcome|string_utf8|vec|vec_[iu](?:8|16|32|64)|vec_string_utf8)\\b"},
     {"name":"constant.other.enum.moraine","match":"(?<=::)[A-Za-z_][A-Za-z_0-9]*"},

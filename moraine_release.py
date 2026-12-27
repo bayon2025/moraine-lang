@@ -64,6 +64,7 @@ tools/sdk_smoke.py
 tools/quickstart.py
 tests/test_quickstart.py
 tests/test_logic.py
+tests/test_loop_control.py
 tests/test_rest_http.py
 GETTING-STARTED.md
 tools/release_preflight.py

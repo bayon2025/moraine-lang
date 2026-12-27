@@ -1,4 +1,4 @@
-# 安装与官方扩展规划（0.99.1）
+# 安装与官方扩展规划（0.99.2）
 
 [GitHub source installation, extension export and project quickstart / GitHub 安装与实用开发](GETTING-STARTED.md)
 
@@ -7,11 +7,11 @@ Moraine SDK 是源码工具链预览，Apache-2.0 项目，现已公开 GitHub �
 1. 获取已受信来源提供的指定版本归档和独立核验的外部 SHA-256；本预览归档不是数字签名。对照外部 SHA 后，已有可信SDK可用 release verify 验证归档成员/安全路径/每项内容，不等同发布者验证。不要从未知来源执行SDK。
 2. 把已核验归档解包到新空目录（不覆盖旧SDK、不修改全局环境）。例如：
 
-    ARCHIVE=/absolute/path/moraine-0.99.1-sdk.tar.gz
+    ARCHIVE=/absolute/path/moraine-0.99.2-sdk.tar.gz
     shasum -a 256 "$ARCHIVE"  # Linux 可用 sha256sum
     install_dir="$(mktemp -d)"
     tar -xzf "$ARCHIVE" -C "$install_dir"
-    SDK="$install_dir/moraine-0.99.1"
+    SDK="$install_dir/moraine-0.99.2"
     "$SDK/moraine" --version
     "$SDK/moraine" doctor
 
