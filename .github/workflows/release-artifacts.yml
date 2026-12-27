@@ -28,6 +28,15 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Provision Linux test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libcurl4-openssl-dev libsqlite3-dev openssl \
+            libsdl2-2.0-0 libpangocairo-1.0-0 libpangoft2-1.0-0 \
+            libcairo2 libfontconfig1 fonts-noto-cjk fonts-noto-color-emoji \
+            qemu-system-x86 seabios
+
       - name: Check tracked release source
         run: python tools/release_preflight.py --tracked
 
@@ -35,6 +44,7 @@ jobs:
         run: |
           python --version
           clang --version
+          openssl version
           python moraine.py doctor
           if command -v qemu-system-i386 >/dev/null || command -v qemu-system-x86_64 >/dev/null; then
             echo "QEMU is present; QEMU tests run subject to their prerequisites."
