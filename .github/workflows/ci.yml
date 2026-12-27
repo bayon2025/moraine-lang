@@ -17,7 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15-intel]
+        # macos-15 is Apple Silicon; Intel stays a separate local validation target.
+        os: [ubuntu-24.04, macos-15]
         python: ['3.11', '3.12']
     env:
       PYTHONDONTWRITEBYTECODE: '1'
@@ -50,8 +51,14 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
-          brew install openssl@3 sdl2 pkgconf
-          echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
+          test "$(uname -m)" = arm64
+          openssl_bin="$(brew --prefix openssl@3)/bin"
+          if [[ ! -x "$openssl_bin/openssl" ]]; then brew install --force-bottle openssl@3; fi
+          if ! command -v pkg-config >/dev/null; then brew install --force-bottle pkgconf; fi
+          if ! pkg-config --exists sdl2; then brew install --force-bottle sdl2; fi
+          pkg-config --exists sdl2
+          "$openssl_bin/openssl" version
+          echo "$openssl_bin" >> "$GITHUB_PATH"
 
       - name: Check tracked release source
         run: python tools/release_preflight.py --tracked
