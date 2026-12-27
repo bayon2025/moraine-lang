@@ -55,8 +55,28 @@ jobs:
           openssl_bin="$(brew --prefix openssl@3)/bin"
           if [[ ! -x "$openssl_bin/openssl" ]]; then brew install --force-bottle openssl@3; fi
           if ! command -v pkg-config >/dev/null; then brew install --force-bottle pkgconf; fi
-          if ! pkg-config --exists sdl2; then brew install --force-bottle sdl2; fi
-          pkg-config --exists sdl2
+          # Homebrew's sdl2 alias now resolves to sdl2-compat (SDL3 underneath).
+          # Validate the same classic SDL2 2.32.10 baseline as the Intel SDK.
+          # The upstream release digest matches the archived Homebrew formula.
+          sdk="$RUNNER_TEMP/moraine-classic-sdl2"
+          mkdir -p "$sdk"
+          curl --fail --location --retry 2 --max-time 120 \
+            https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz \
+            -o "$sdk/source.tar.gz"
+          echo "5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165  $sdk/source.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$sdk/source.tar.gz" -C "$sdk"
+          (
+            cd "$sdk/SDL2-2.32.10"
+            ./configure --prefix="$sdk/install" --enable-hidapi --without-x --disable-static
+            make -j "$(sysctl -n hw.logicalcpu)"
+            make install
+          )
+          export PKG_CONFIG_PATH="$sdk/install/lib/pkgconfig"
+          test "$(pkg-config --modversion sdl2)" = 2.32.10
+          test "$(pkg-config --variable=prefix sdl2)" = "$sdk/install"
+          pkg-config --cflags --libs sdl2
+          otool -D "$sdk/install/lib/libSDL2.dylib"
+          echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
           "$openssl_bin/openssl" version
           echo "$openssl_bin" >> "$GITHUB_PATH"
 
