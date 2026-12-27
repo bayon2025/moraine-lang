@@ -1,4 +1,4 @@
-# Moraine 0.99 开发者预览：在另一台电脑开始开发
+# Moraine 0.99.1 开发者预览：在另一台电脑开始开发
 
 这是可从受信 GitHub 源码安装使用的开发者预览，不是 1.0 稳定版、已签名的公网安装器或公共扩展商店。源码仓库现已公开（Apache-2.0）；通过 HTTPS 匿名克隆无需 GitHub 登录或 AI Token。
 
@@ -8,8 +8,8 @@
 
 ```sh
 mkdir -p "$HOME/dev"
-git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.99"
-cd "$HOME/dev/moraine-0.99"
+git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.99.1"
+cd "$HOME/dev/moraine-0.99.1"
 # 若已另行收到验收通过的 commit SHA，请先核对并 git checkout --detach 该 SHA。
 git rev-parse HEAD
 ./moraine --version
@@ -50,7 +50,7 @@ curl --noproxy '*' "$base/records"
 curl --noproxy '*' -H 'Content-Type: application/json' --data-binary '{"id":7}' "$base/records/delete"
 ```
 
-真实 GET、JSON POST、参数校验、Unicode、事务、分页、201/400/403/404/409/503 状态。当前框架是本机单连接串行开发服务，没有公网上线、登录鉴权、通用 REST PUT/PATCH/DELETE 或高并发生产保证。Vue3 前端可用同源开发代理接入；目前服务严格拒绝任何 Origin 和非本机 Host，不应在浏览器直接跨域访问，也不要为此关闭安全检查。完整 Vue3 Dev Proxy 尚未作为本 SDK 的兼容功能验收。先用 curl 验证接口，再按实际工程做可信本机代理及授权设计。
+本节为兼容旧入口的真实 GET、JSON POST、参数校验、Unicode、事务、分页、201/400/403/404/409/503 状态；常规 REST 接口见本指南末尾。本机单连接串行开发服务没有公网上线、登录鉴权或高并发生产保证。服务严格拒绝任何 Origin 和非本机 Host；不要在浏览器直接跨域访问或关闭安全检查。
 
 `main.zh` 中的普通语言调用：
 
@@ -113,7 +113,7 @@ python3 "$SDK/tools/quickstart.py" export recordcrud "$HOME/dev/records-packages
 取得下一版受信 commit 后克隆到新目录，验证版本和 SDK smoke，再明确切换项目工具链、检查包版本/源码变更并重新锁定。旧 SDK 仍可独立使用。Git SHA 和归档 SHA 是完整性证据，不是发行者签名或公共生产认证。
 
 
-### 常规 REST 接口（0.99）
+### 常规 REST 接口（0.99.1）
 
 使用 `zh-crud-dev` 创建锁定项目，将中文入口的 `记录.serve_dev` 改为 `记录.serve_rest_dev`，保留其他参数，再按上文重新 lower/locked build 和启动。也可在原生 CRUD 启动参数使用 `rest-dev-write`。本地接口示例（使用合成数据）：
 
@@ -125,3 +125,12 @@ curl --noproxy '*' -X DELETE http://127.0.0.1:8765/records/7
 ```
 
 一般 REST 协议层支持 PATCH；该业务样例明确不做部分更新。中文 `且` / `或`（或 `&&` / `||`）与英文操作符一致，短路求值，`且` 优先于 `或`。条件右支不允许造成不一致的所有权状态。以上仍是回环开发接口，并非可直接部署的公网后端；具体限制见 [标准库](STANDARD-LIBRARY.md)。
+
+
+### Vue3 前后端联调
+
+可选的 [Vue3 记录管理示例](examples/vue-records/README.md) 使用标准
+Vite + Vue 单文件组件（独立 npm 锁文件），通过已受限的同源开发桥接
+中文 Moraine REST 服务。打开精确的 http://127.0.0.1:5173。
+示例说明同时包含真实传输检查与可选 Chromium 界面回归。前端、后端
+独立运行，不将 Vue 依赖塞入编译器或标准库，也不是生产网络框架。

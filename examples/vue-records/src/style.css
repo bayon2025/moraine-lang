@@ -1,0 +1,14 @@
+:root { font-family: system-ui, -apple-system, sans-serif; color: #18242c; background: #f2f5f6; font-synthesis: none; }
+* { box-sizing: border-box; } body { margin: 0; } main { max-width: 900px; margin: 48px auto; padding: 0 24px; }
+.brand { font-size: 13px; font-weight: 750; letter-spacing: .14em; color: #1a7668; } .brand span { color: #60717c; }
+h1 { font-size: 36px; margin: 12px 0 8px; letter-spacing: -.04em; } header p { color: #53636c; margin: 0 0 25px; }
+.panel { background: white; border: 1px solid #dbe3e5; border-radius: 12px; padding: 22px; margin-bottom: 16px; }
+h2 { font-size: 18px; margin: 0 0 18px; } form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; } input { min-width: 0; padding: 10px; border: 1px solid #bbc9cc; border-radius: 6px; font: inherit; }
+.wide, .actions { grid-column: 1 / -1; } button { border: 1px solid transparent; border-radius: 6px; padding: 8px 14px; background: #1b7669; color: white; font-weight: 650; cursor: pointer; }
+button.secondary { background: #fff; border-color: #c5d1d4; color: #33434b; } button.danger { background: white; color: #a92c35; border-color: #e9c7ca; }
+button:disabled { opacity: .5; cursor: not-allowed; } button:focus-visible,input:focus-visible { outline: 3px solid #88c7be; outline-offset: 2px; }
+.actions,.title-row,.row-actions,.pagination { display: flex; gap: 8px; align-items: center; } .title-row { justify-content: space-between; margin-bottom: 14px; } .title-row h2 { margin: 0; }
+.message { min-height: 20px; font-size: 14px; margin: 12px 0 0; } table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; } th { background: #f1f5f5; font-weight: 650; }
+th,td { border-bottom: 1px solid #e5ebeb; padding: 12px; overflow-wrap: anywhere; } .empty { text-align: center; color: #63737d; padding: 30px; } .pagination { justify-content: flex-end; margin-top: 14px; }
+footer { font-size: 12px; color: #657681; } @media(max-width: 560px) { main { margin: 24px auto; padding: 0 12px; } .panel { padding: 15px; } form { grid-template-columns: 1fr; } th,td { padding: 8px; } .row-actions { flex-wrap: wrap; } }

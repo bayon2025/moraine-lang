@@ -451,6 +451,16 @@ examples/sqlite-records/zh-app/main.zh
 tests/test_sqlite.py
 stdlib/jsonwrite.mor
 examples/record-crud/README.md
+examples/vue-records/README.md
+examples/vue-records/bridge.mjs
+examples/vue-records/package.json
+examples/vue-records/package-lock.json
+examples/vue-records/vite.config.js
+examples/vue-records/index.html
+examples/vue-records/src/main.js
+examples/vue-records/src/App.vue
+examples/vue-records/src/style.css
+examples/vue-records/test_e2e.py
 examples/record-crud/app/moraine.json
 examples/record-crud/app/main.mor
 examples/record-crud/provider/moraine.json

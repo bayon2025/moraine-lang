@@ -16,3 +16,5 @@ build/
 !examples/mordirstat/fixtures/skip.log
 .env
 .env.*
+
+node_modules/

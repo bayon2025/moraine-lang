@@ -1,6 +1,10 @@
 # Validation ledger / 验证记录
 
-## Active developer preview (0.99, 2026-12-27)
+## Active developer preview (0.99.1, 2026-12-27)
+
+This patch adds an independent, optional Vue 3/Vite development example and updates SDK version/source inventory only; the 0.99 compiler, runtime, standard library and existing package code are unchanged. With the exact 18 changed files matching across candidates, pinned npm dependencies install and the Vue production-component compilation succeeds on Linux Node 24 and Intel macOS Node 22 (only the development server mounts the proxy). Both hosts pass the real local transport/security suite (10 assertions) on the actual Vite server and a fresh, locked, native Chinese Moraine SQLite backend. On macOS, Playwright 1.66.1 with installed Chrome successfully exercises real UI creation, reads, edits, refresh/reload and deletion; backend JSON is independently checked throughout, and test processes/database are removed afterward. The same Linux browser test is not claimed: Chromium executable was unavailable and the Playwright CDN download was denied. Both hosts pass all eight release/preflight/SDK smoke unit tests for the updated source inventory. The underlying 0.99 dual-platform full 402-test result is recorded below; it is not a new 0.99.1 full run. No public listener or authentication is added; only exact local origin can mutate, no remote data or credentials are forwarded, and no Node package or generated assets are bundled.
+
+## Previous verified developer preview (0.99, 2026-12-27)
 
 | Exact candidate target | Actual result, 402 tests in 88 modules | Verified scope |
 |---|---|---|
