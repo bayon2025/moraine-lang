@@ -1,4 +1,4 @@
-# Moraine 0.99.8 开发者预览：在另一台电脑开始开发
+# Moraine 0.99.9 开发者预览：在另一台电脑开始开发
 
 这是可从受信 GitHub 源码安装使用的开发者预览，不是 1.0 稳定版、已签名的公网安装器或公共扩展商店。源码仓库现已公开（Apache-2.0）；通过 HTTPS 匿名克隆无需 GitHub 登录或 AI Token。
 
@@ -8,8 +8,8 @@
 
 ```sh
 mkdir -p "$HOME/dev"
-git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.99.8"
-cd "$HOME/dev/moraine-0.99.8"
+git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.99.9"
+cd "$HOME/dev/moraine-0.99.9"
 # 若已另行收到验收通过的 commit SHA，请先核对并 git checkout --detach 该 SHA。
 git rev-parse HEAD
 ./moraine --version
@@ -66,8 +66,8 @@ curl --noproxy '*' -H 'Content-Type: application/json' --data-binary '{"id":7}' 
 编辑中文代码后：
 
 ```sh
-"$SDK/moraine" zh check --project "$PWD" main.zh
-"$SDK/moraine" zh lower --project "$PWD" main.zh > main.mor
+"$SDK/moraine" zh diagnose --project "$PWD" --locked main.zh
+"$SDK/moraine" zh lower --project "$PWD" main.zh > main.mor.new && mv main.mor.new main.mor
 "$SDK/moraine" project lock
 "$SDK/moraine" project build --locked
 ./.moraine/zhcruddev
@@ -159,3 +159,7 @@ Vite + Vue 单文件组件（独立 npm 锁文件），通过已受限的同源�
 ### 自己编写中文扩展
 
 `模块` + `公开 函数` 可以把可复用业务逻辑编写成独立普通软件包，编译成审核过的 `.mor`、lock/pack/verify 后由另一工程按版本安装并 `导入`。实际中文作者和独立应用的完整教程见 [模块与扩展](examples/zh-module-library/README.md)。当前模块不接受自己的其他包导入或宿主输出/运行参数。
+
+## 直接编写接口和本机数据库
+
+0.99.9 支持中文直接导入获准标准库、独占借用整数向量和固定字节串切片，无需额外包装包。参见 [实际 HTTP/SQLite/字节编码教程](examples/zh-direct-stdlib/README.md)。

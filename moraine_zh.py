@@ -17,6 +17,9 @@ import tempfile
 TYPES={"字节":"u8","有符号字节":"i8","短整数":"i16","无符号短整数":"u16","无符号长整数":"u64","整数":"i32","长整数":"i64","无符号整数":"u32","布尔":"bool","单精度":"f32","双精度":"f64"}
 VECTORS={"字节向量":"vec_u8","整数向量":"vec_i32","无符号整数向量":"vec_u32"}
 OWNERS={"文本":"string_utf8",**VECTORS}
+# Explicit front-end allowlist, separate from the ordinary compiler's capability audit.
+PURE_STD=frozenset("std:"+n for n in ("core","stats","path","text","bytes","checksum","hash","utf8","json","jsonwrite"))
+HOSTED_STD=frozenset("std:"+n for n in ("sqlite","mysql","net","http","httpclient","time","desktop","desktoptext"))
 VECTOR_NATIVE={"vec_"+t for t in ("u8","i8","u16","i16","u32","i32","u64","i64","string_utf8")}
 def result_owner(parts):
     ty="".join(x[0] for x in parts)
@@ -24,7 +27,7 @@ def result_owner(parts):
     if not match:return None
     good=match[1]
     return good if good in OWNERS.values() or good in VECTOR_NATIVE or re.fullmatch(r"zh_[0-9a-f]+\.[A-Za-z_][A-Za-z0-9_]*",good) else None
-WORDS=set(TYPES)|set(VECTORS)|{"文本","导入","借用","函数","模块","公开","设","常量","令","若","否则","当","返回","输出","真","假","参数数量","参数匹配","参数文本有效","结果","匹配","成功","失败","字节数","追加参数文本","移动","元素数","追加元素","取末元素","向量","转入文本","取出文本","情形","尝试","且","或","跳出","继续"}
+WORDS=set(TYPES)|set(VECTORS)|{"文本","导入","借用","函数","模块","公开","可变","字节串","切片","设","常量","令","若","否则","当","返回","输出","真","假","参数数量","参数匹配","参数文本有效","结果","匹配","成功","失败","字节数","追加参数文本","移动","元素数","追加元素","取末元素","向量","转入文本","取出文本","情形","尝试","且","或","跳出","继续"}
 PUNCT=str.maketrans("（）［］，：＝＋－＊／％＜＞！；","()[],:=+-*/%<>!;")
 NUMBER=re.compile(r'[0-9]+\.[0-9]+(?:[eE][+-]?[0-9]+)?(?:f32|f64)?|[0-9]+(?:[iu](?:8|16|32|64))?')
 OPS=("&&","||","==","!=","<=",">=","+=","-=","*=","/=","%=","(",")",",",":",".","=","+","-","*","/","%","<",">","!")
@@ -198,6 +201,11 @@ class Line:
             if t.text=="追加元素":
                 comma=self.need(",");out += [(",",comma)]+self.expr(1,depth+1)
             out.append((")",self.need(")")))
+        elif t.text=="切片":
+            self.need("(");name=self.name();end=self.need(")")
+            if self.binding_kind(name.text)!="byte-literal":raise ZhError(name,"切片仅支持具名常量字节串")
+            native=encoded(name.text)
+            out=[("slice",t),("(",t),(native,name),(",",t),("0u32",t),(",",t),("len",t),("(",t),(native,name),(")",end),(")",end)]
         elif t.text=="字节数":
             self.need("(");name=self.name();end=self.need(")")
             if not self.is_text or not self.is_text(name.text):raise ZhError(name,"字节数需要具名拥有文本或只读借用文本")
@@ -222,11 +230,16 @@ class Line:
             name=self.name()
             out=[("move",t),(encoded(name.text),name)]
         elif t.text=="借用":
+            mutable=self.accept("可变")
             name=self.name()
             kind=self.binding_kind(name.text)
-            if not self.is_text(name.text) and kind not in VECTOR_NATIVE and not (isinstance(kind,str) and (kind.startswith("borrow-record:") or re.fullmatch(r"zh_[0-9a-f]+\.[A-Za-z_][A-Za-z0-9_]*",kind))):
+            if mutable:
+                if kind not in VECTOR_NATIVE or kind=="vec_string_utf8":
+                    raise ZhError(name,"可变借用仅支持具名拥有整数向量")
+                out=[("borrow",t),("mut",mutable),(encoded(name.text),name)]
+            elif not self.is_text(name.text) and kind not in VECTOR_NATIVE and not (isinstance(kind,str) and (kind.startswith("borrow-record:") or re.fullmatch(r"zh_[0-9a-f]+\.[A-Za-z_][A-Za-z0-9_]*",kind))):
                 raise ZhError(name,"借用仅支持已声明的拥有文本或只读借用文本、已知拥有结构")
-            out=[("borrow",t),(encoded(name.text),name)]
+            else:out=[("borrow",t),(encoded(name.text),name)]
         elif ident(t.text) and t.text not in WORDS:
             if t.text=="主" and self.peek().text=="(":raise ZhError(t,"主函数不能作为普通函数调用")
             out=[(encoded(t.text),t)]
@@ -284,7 +297,10 @@ class Frontend:
         self.has_output=any(tokens and tokens[0].text=="输出" for _,tokens,_ in self.rows)
         self.has_arg_text=any(t.text in ("参数文本有效","追加参数文本") for _,tokens,_ in self.rows for t in tokens)
         self.has_args=self.has_arg_text or any(t.text in ("参数数量","参数匹配") for _,tokens,_ in self.rows for t in tokens)
-        self.hosted=self.has_output or self.has_args
+        self.implicit_io=self.has_output or self.has_args
+        self.hosted=self.implicit_io or any(
+            len(tokens)>=3 and tokens[0].text=="导入" and tokens[2].text.startswith('"')
+            and json.loads(tokens[2].text) in HOSTED_STD for _,tokens,_ in self.rows)
         self.frames=[];self.has_text=False;self.temp_id=0;self.loop_depth=0
     def comments(self,depth):
         while self.i<len(self.rows) and self.rows[self.i][0] is None:
@@ -386,6 +402,16 @@ class Frontend:
                 if line.peek().text=="=":
                     raise ZhError(line.peek(),"需要显式类型，例如 "+t.text+" "+name.text+": 整数 = 0；尚不支持省略类型")
                 colon=line.need(":")
+                if line.peek().text=="字节串":
+                    ty=line.take()
+                    if t.text!="常量":raise ZhError(ty,"字节串需要常量声明")
+                    eq=line.need("=");literal=line.literal();line.done()
+                    data=json.loads(literal.text).encode("utf-8")
+                    if not 1<=len(data)<=256:raise ZhError(literal,"字节串需要1至256个UTF-8字节")
+                    self.frames[-1][name.text]="byte-literal"
+                    value="["+",".join(str(b)+"u8" for b in data)+"]"
+                    self.out.emit(depth,[("let",t),(encoded(name.text),name),(":",colon),("[u8;"+str(len(data))+"]",ty),("=",eq),(value,literal),(";",t)]+([(comment.text,comment)] if comment else []))
+                    continue
                 if line.peek().text=="文本":
                     text_type=line.take()
                     if t.text!="设" or not self.in_main:raise ZhError(text_type,"文本目前仅支持主函数中通过设创建的拥有变量")
@@ -469,10 +495,10 @@ class Frontend:
             self.out.emit(depth,parts)
         self.frames.pop()
     def compile(self):
-        if self.module_mode and self.hosted:
+        if self.module_mode and self.implicit_io:
             t=next(t for _,tokens,_ in self.rows for t in tokens if t.text in ("输出","参数数量","参数匹配","参数文本有效","追加参数文本"))
             raise ZhError(t,"中文模块不支持宿主输出或运行参数；由调用方负责")
-        if self.hosted:
+        if self.implicit_io:
             t=next(t for _,tokens,_ in self.rows for t in tokens if t.text in ("输出","参数数量","参数匹配","参数文本有效","追加参数文本"))
             self.out.emit(0,[("import",t),("io",t),('"std:io"',t),(";",t)])
             if self.has_arg_text:self.out.emit(0,[("import",t),("cli",t),('"std:cli"',t),(";",t)])
@@ -489,15 +515,20 @@ class Frontend:
             if line.peek().text=="导入":
                 head=line.take()
                 if depth!=0 or self.functions:raise ZhError(head,"导入必须顶格，位于所有函数之前")
-                if self.module_mode:raise ZhError(head,"预览中文模块暂只允许独立纯逻辑；不导入其他软件包")
-                if self.dependencies is None:raise ZhError(head,"软件包导入仅支持显式中文项目模式")
                 alias=line.name();literal=line.literal(allow_nul=False);line.done()
                 spec=json.loads(literal.text)
-                if not re.fullmatch(r'pkg:[a-z][a-z0-9_-]{0,62}',spec):raise ZhError(literal,"仅支持已声明的 pkg:alias 软件包，不接受任意路径或URL")
-                package=spec[4:]
-                if package not in self.dependencies:raise ZhError(literal,"项目未声明该固定版本软件包："+package)
-                if alias.text in self.aliases or package in self.imported_packages:raise ZhError(alias,"不允许重复软件包或本地别名")
-                self.aliases[alias.text]=package;self.imported_packages.add(package)
+                if spec in PURE_STD:
+                    pass
+                elif spec in HOSTED_STD:
+                    if self.module_mode or self.dependencies is None:
+                        raise ZhError(literal,"宿主标准库仅支持显式锁定的中文应用项目")
+                elif re.fullmatch(r'pkg:[a-z][a-z0-9_-]{0,62}',spec):
+                    if self.module_mode:raise ZhError(head,"预览中文模块暂只允许独立纯逻辑；不导入其他软件包")
+                    if self.dependencies is None:raise ZhError(head,"软件包导入仅支持显式中文项目模式")
+                    if spec[4:] not in self.dependencies:raise ZhError(literal,"项目未声明该固定版本软件包："+spec[4:])
+                else:raise ZhError(literal,"仅支持已声明的 pkg:alias 软件包和允许的 std: 标准库，不接受任意路径或URL")
+                if alias.text in self.aliases or spec in self.imported_packages:raise ZhError(alias,"不允许重复软件包或本地别名")
+                self.aliases[alias.text]=spec;self.imported_packages.add(spec)
                 self.out.emit(0,[("import",head),(encoded(alias.text),alias),(literal.text,literal),(";",head)]+([(comment.text,comment)] if comment else []))
                 self.comments(0);continue
             public=line.accept("公开")
@@ -623,11 +654,10 @@ def load_project(root):
     root=root.resolve(strict=True)
     config=read_json(root/"moraine.json")
     deps=valid_config(config)
-    if not deps:raise ValueError("中文项目模式需要至少一个明确声明的依赖")
     if any(not VERSION.fullmatch(dep["version"]) for dep in deps.values()):
         raise ValueError("中文实验项目要求依赖使用精确版本，不接受版本范围")
-    if "capabilities" not in config or not set(config["capabilities"])<={"stdout","stderr","heap","net.loopback","args","task.parallel","db.local","net.loopback.client","db.mysql.local","ui.desktop","file.read","file.private.read"}:
-        raise ValueError("中文实验项目必须显式声明 capabilities，只允许 stdout/stderr/heap/net.loopback/args/task.parallel/db.local/net.loopback.client/db.mysql.local/ui.desktop/file.read/file.private.read")
+    if "capabilities" not in config or not set(config["capabilities"])<={"stdout","stderr","heap","net.loopback","args","task.parallel","db.local","net.loopback.client","db.mysql.local","ui.desktop","file.read","file.private.read","clock.read"}:
+        raise ValueError("中文实验项目必须显式声明 capabilities，只允许 stdout/stderr/heap/net.loopback/args/task.parallel/db.local/net.loopback.client/db.mysql.local/ui.desktop/file.read/file.private.read/clock.read")
     if "file.read" in config["capabilities"] and "file.private.read" not in config["capabilities"]:
         raise ValueError("中文预览只允许明确 file.private.read 与运行时 --private-read 的私有输入")
     return root,config

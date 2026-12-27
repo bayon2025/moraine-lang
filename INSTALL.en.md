@@ -1,4 +1,4 @@
-# Install Moraine 0.99.8 (source SDK preview)
+# Install Moraine 0.99.9 (source SDK preview)
 
 [GitHub source installation, extension export and project quickstart / GitHub 安装与实用开发](GETTING-STARTED.md)
 
@@ -17,12 +17,12 @@ extension, bundled compiler, or signed SDK update is claimed.
 2. Extract into a new private directory. Example commands (replace the path):
 
 ```sh
-ARCHIVE=/absolute/path/moraine-0.99.8-sdk.tar.gz
+ARCHIVE=/absolute/path/moraine-0.99.9-sdk.tar.gz
 shasum -a 256 "$ARCHIVE"       # on Linux: sha256sum "$ARCHIVE"
 # Stop unless the digest matches the independently trusted value.
 install_dir="$(mktemp -d)"
 tar -xzf "$ARCHIVE" -C "$install_dir"
-SDK="$install_dir/moraine-0.99.8"
+SDK="$install_dir/moraine-0.99.9"
 "$SDK/moraine" --version
 "$SDK/moraine" doctor
 ```

@@ -581,7 +581,7 @@ class LanguageServerTests(unittest.TestCase):
         pkg=json.loads((path/'package.json').read_text())
         self.assertEqual(pkg['contributes']['languages'][0]['extensions'],['.mor'])
         self.assertEqual(pkg['main'],'./extension.js')
-        self.assertEqual(pkg['version'],'0.99.8')
+        self.assertEqual(pkg['version'],'0.99.9')
         self.assertEqual(pkg['dependencies']['vscode-languageclient'],'9.0.1')
         self.assertEqual(pkg['devDependencies']['@vscode/vsce'],'4.1.1')
         self.assertEqual(pkg['overrides']['@vscode/vsce']['minimatch'],'11.0.28')

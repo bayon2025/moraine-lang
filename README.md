@@ -1,8 +1,8 @@
 # Moraine
 
-Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.99.8** is a developer SDK preview, not a stable language release or a production operating system.
+Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.99.9** is a developer SDK preview, not a stable language release or a production operating system.
 
-Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.99.8 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
+Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.99.9 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
 
 ## Start here / 从这里开始
 
@@ -72,8 +72,8 @@ Expected output includes `Moraine SDK ready` and `PASS starter-output`. The SDK 
 ```sh
 python3 -m unittest discover -s tests -v
 out="$(mktemp -d)"
-./moraine release build -o "$out/moraine-0.99.8-sdk.tar.gz"
-./moraine release verify "$out/moraine-0.99.8-sdk.tar.gz"
+./moraine release build -o "$out/moraine-0.99.9-sdk.tar.gz"
+./moraine release verify "$out/moraine-0.99.9-sdk.tar.gz"
 ```
 
 The offline SDK has a strict file list and an internal SHA-256 manifest. It does not bundle Python, LLVM, GNU tools or QEMU. See [third-party tooling](THIRD_PARTY_NOTICES.md). Verification checks integrity against the manifest, not who published the archive. Use a trusted source for the archive's outer checksum.
@@ -190,3 +190,5 @@ Optional [Vue 3 + Moraine REST development example](examples/vue-records/README.
 0.99.7 provides an optional installable local VS Code-compatible language extension with both `.mor` and `.zh` grammars and explicit, trusted local SDK connection. See [editor extension](editors/README.md); no Marketplace publication or automatic SDK install.
 
 0.99.8 introduces standalone Chinese-authored modules and explicit public functions; ordinary versioned packages can now be authored and consumed using Chinese names without new runtime package semantics. See [Chinese library case](examples/zh-module-library/README.md).
+
+0.99.9 adds direct, allowlisted Chinese standard library imports, explicit mutable integer-vector borrows and bounded byte-string slices. The ordinary compiler and capability audit remain authoritative. See the [real local HTTP/SQLite and codec examples](examples/zh-direct-stdlib/README.md).

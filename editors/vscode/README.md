@@ -10,3 +10,5 @@ Local preview extension for the open-source Moraine SDK; supports `.mor` and `.z
 The SDK path is a user/machine setting; workspace settings cannot choose an executable. Untrusted, remote, virtual and multi-root workspaces cannot launch the SDK. This is a developer preview, not an official Marketplace listing. The extension does not install Python, Clang or the SDK. [Repository](https://github.com/bayon2025/moraine-lang) and [getting started](https://github.com/bayon2025/moraine-lang/blob/main/GETTING-STARTED.md).
 
 0.99.8 highlights module declarations and public functions; Chinese module author drafts use the same diagnostics.
+
+0.99.9 highlights explicit mutable borrow, fixed byte string and slice expressions.

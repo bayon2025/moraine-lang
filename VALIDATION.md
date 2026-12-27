@@ -1,6 +1,15 @@
 # Validation ledger / 验证记录
 
-## Active developer preview (0.99.8, 2026-12-28)
+## Active developer preview (0.99.9, 2026-12-28)
+
+| Exact candidate target | Actual result, 425 tests in 92 modules |
+|---|---|
+| Intel macOS x86_64 / Python 3.11 / Clang | 417 passed, 8 platform skips |
+| Linux x86_64 / Python 3.12 / LLVM 19.1 / QEMU 10.0.13 + SeaBIOS | 419 passed, 6 platform skips |
+
+All 21 changed source and guide files have equal SHA-256 digests across hosts. The 45-test targeted suite passes on Linux (75.410 s); the four new direct-library tests pass on macOS (9.819 s). Direct Chinese pure and explicitly locked hosted standard-library imports retain ordinary capability checking; no dependency package is needed for these examples. The real native loopback interface handles five tested requests including the explicit bounded Chinese service, Unicode JSON value, missing route, method rejection with Allow: GET, duplicate query rejection; no service starts without --serve through the Chinese runner. Real SQLite writes an exact maximum i64 and Chinese title in a private 700 directory / 600 database, independently verified with Python sqlite3 on both systems, and includes a direct mutable integer-vector read buffer. The exact codec and SQLite tutorial commands run on Linux; the equivalent native and locked operations pass on macOS. Existing compiler rejects overlapping mutable borrows and rejects mutable borrowed text. Static byte strings lower to bounded exact UTF-8 arrays and native slices; legacy JSON key lookup remains ASCII, values UTF-8. No external network, remote database or capability policy expansion beyond the existing clock.read capability. Exact 0.99.7 source 1feb555821503fbd4de67e79efcbee104d69415c passed all four [CI #18](https://github.com/bayon2025/moraine-lang/actions/runs/52142356272) jobs, attempt 2; v0.99.7 source tag is public.
+
+## Previous verified developer preview (0.99.8, 2026-12-28)
 
 | Exact candidate target | Actual result, 421 tests in 91 modules |
 |---|---|

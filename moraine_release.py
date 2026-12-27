@@ -176,6 +176,10 @@ examples/morinspect/main.mor
 examples/morpacket/main.mor
 examples/morcodec/main.mor
 examples/morcodec/moraine.json
+examples/zh-direct-stdlib/README.md
+examples/zh-direct-stdlib/codec.zh
+examples/zh-direct-stdlib/http.zh
+examples/zh-direct-stdlib/sqlite.zh
 examples/zh-http-demo/app/moraine.json
 examples/zh-http-demo/app/main.zh
 examples/zh-http-demo/petapi/moraine.json
@@ -575,6 +579,7 @@ examples/owned-result/text/text.mor
 examples/owned-result/text/moraine.json
 tests/test_pet_window.py
 tests/test_zh_package.py
+tests/test_zh_stdlib.py
 tests/test_zh_text.py
 tests/test_zh.py
 tests/test_multi_generic.py
