@@ -254,3 +254,33 @@ std:cli.valid_text_arg(argc:i32,index:i32)->bool 复用 read_label 与严格UTF8
 例如 `/search?term=%E4%B8%AD%E6%96%87&page=2`：查询 term 得到
 中文，page 得到2。测试实际编译服务、阻塞和增量 HTTP 请求、Unicode、
 转义、重复/超限/非法字节、旧接口拒绝编码，以及独立访问器失败不写入。
+
+### 精确 64 位整数与数据库字段（0.99.4 preview）
+
+`std:text.parse_i64(bytes,start,end)` 和 `parse_u64` 返回类型化
+`outcome<i64,u8>` / `outcome<u64,u8>`。按原 text 十进制处理
+ASCII 前后空白、可选正号（有符号可负号），逐位检查上下界；非法
+范围/语法=1，超范围=2。不经浮点或 C locale，覆盖 -9223372036854775808、
+9223372036854775807、18446744073709551615。
+
+`std:json.integer_i64(b,at,end)` / `integer_u64` 针对已验证
+JSON 文档中的整数值偏移，额外拒绝非法数字前缀及分隔符，不接受
+小数、指数、字符串、正号；无符号不接受负号（含 -0）。对应
+`std:jsonwrite.integer_i64` / `integer_u64` 返回拥有 UTF-8
+十进制 JSON 整数文本（分配失败=2），完整位数、没有浮点舍入。
+原 i32 方法保持原合同。JavaScript Number 无法精确表达超过
+2^53-1 的每个整数；如果把大型 ID 交给 Vue/浏览器，建议明确约定
+字符串型 ID，而非直接使用 JSON Number（可用 quote 序列化十进制文本）。
+
+`std:sqlite.bind_i64(stmt,index,value)` / `read_i64(stmt,index)`
+扩展到真实 SQLite INTEGER 的有符号 64 位域，保持参数绑定、列类型、
+句柄代际和回环/私有工作目录合同；MIN 不是错误标记。SQLite INTEGER
+本身不提供无符号 64 位域，不能冒称支持 BIGINT UNSIGNED。
+
+`std:mysql.bind_i64`、`bind_u64`、`read_i64`、`read_u64`
+在已有可选 Oracle 8.x 本机 Unix socket 连接上通过参数绑定真实处理
+BIGINT/UNSIGNED，检查 NULL、列种类、范围和句柄；MAX/MIN
+不是错误哨兵。不隐式转换负数为无符号或超限无符号为有符号，返回
+typed error 1。原 i32 及仅本机的凭据、连接、权限、语法、事务策略
+不变；不连接任何用户生产数据库。MySQL native 测试需要已安装的
+Oracle 8.x 客户端和隔离服务端，其他环境如实跳过。

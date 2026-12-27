@@ -96,3 +96,47 @@ pub fn integer(value: i32) -> outcome<string_utf8, u8> {
     }
     return ok::<string_utf8, u8>(move out);
 }
+
+// Exact signed i64 decimal, including MIN. All arithmetic stays integral;
+// using negative magnitude avoids attempting to negate MIN.
+pub fn integer_i64(value:i64)->outcome<string_utf8,u8> {
+    using out=string_utf8();
+    using digit=alloc_u8(1u32);
+    if !buffer_ok(digit) {return err::<string_utf8,u8>(2u8);}
+    var n:i64=value;
+    if value<0i64 {
+        if !str_append(out,"-") {return err::<string_utf8,u8>(2u8);}
+    } else {n=-value;}
+    var place:i64=1i64;
+    var scaled:i64=n;
+    while scaled<=-10i64 {scaled=scaled/10i64;place=place*10i64;}
+    // The quotient is always -9..0; convert the digit without float arithmetic.
+    let ascii:[u8;10]=[48u8,49u8,50u8,51u8,52u8,53u8,54u8,55u8,56u8,57u8];
+    while place>0i64 {
+        var d:i64=-(n/place);
+        var index:u32=0u32;
+        while d>0i64 {index=index+1u32;d=d-1i64;}
+        digit[0u32]=ascii[index];
+        if !str_append(out,borrow digit,1u32) {return err::<string_utf8,u8>(2u8);}
+        n=n%place;
+        place=place/10i64;
+    }
+    return ok::<string_utf8,u8>(move out);
+}
+
+pub fn integer_u64(value:u64)->outcome<string_utf8,u8> {
+    using out=string_utf8();
+    using digit=alloc_u8(1u32);
+    if !buffer_ok(digit) {return err::<string_utf8,u8>(2u8);}
+    var n:u64=value;
+    var place:u64=1u64;
+    var scaled:u64=n;
+    while scaled>=10u64 {scaled=scaled/10u64;place=place*10u64;}
+    while place>0u64 {
+        digit[0u32]=narrow_u8(narrow_u32(n/place)+48u32);
+        if !str_append(out,borrow digit,1u32) {return err::<string_utf8,u8>(2u8);}
+        n=n%place;
+        place=place/10u64;
+    }
+    return ok::<string_utf8,u8>(move out);
+}

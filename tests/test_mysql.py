@@ -95,6 +95,61 @@ class MysqlNativeTests(Base):
         result=self.cmd(CLI,'zh','run','--locked','--project',zh,zh/'main.zh')
         self.assertEqual(result.stdout,'27\n中文😀\0\n'.encode())
         self.assertEqual(self.server.query('SELECT id,value,HEX(label),optional IS NULL FROM moraine_fixture.records'),f'3\t27\t{("中文😀"+chr(0)).encode().hex().upper()}\t1\n'.encode())
+    def test_actual_signed_unsigned_64bit_bind_and_read(self):
+        # Only our already isolated fixture, never the user's database.
+        self.server.query("CREATE TABLE moraine_fixture.wide_values (id INT PRIMARY KEY, s BIGINT NOT NULL, u BIGINT UNSIGNED NOT NULL, optional BIGINT NULL, label VARCHAR(32))")
+        source=r'''import db "std:mysql";import io "std:io";
+import writer "std:jsonwrite";import json "std:json";
+export fn moraine_main(argc:i32)->i32 {
+    using raw=alloc_u8(256u32);let n:u32=io.read_arg(argc,1,borrow mut raw);
+    using socket=string_utf8();if !str_append(socket,borrow raw,n) {return 1;}
+    using user=string_utf8();using pass=string_utf8();using schema=string_utf8();
+    if !str_append(user,"moraine_fixture") || !str_append(pass,"fixture-pass-92") || !str_append(schema,"moraine_fixture") {return 1;}
+    let conn:i32=db.open(borrow socket,borrow user,borrow pass,borrow schema);
+    if conn<0 {return 2;}
+    if db.begin(conn)!=0 {return 3;}
+    using q=string_utf8();if !str_append(q,"INSERT INTO wide_values(id,s,u,optional,label) VALUES(?,?,?,?,?)"){return 1;}
+    let stmt:i32=db.prepare(conn,borrow q);if stmt<0 {return 4;}
+    if db.bind_i32(stmt,1,1)!=0 || db.bind_i64(stmt,2,-9223372036854775808i64)!=0 || db.bind_u64(stmt,3,18446744073709551615u64)!=0 {return 5;}
+    using label=string_utf8();if !str_append(label,"宽数值"){return 1;}
+    if db.bind_null(stmt,4)!=0 || db.bind_text(stmt,5,borrow label)!=0 {return 6;}
+    if db.step(stmt)!=0 || db.finalize(stmt)!=0 || db.commit(conn)!=0 {return 7;}
+    str_clear(q);if !str_append(q,"SELECT s,u,optional,label FROM wide_values WHERE id=? LIMIT 1"){return 1;}
+    let select:i32=db.prepare(conn,borrow q);if select<0 {return 8;}
+    if db.bind_i32(select,1,1)!=0 || db.step(select)!=1 {return 9;}
+    match db.read_i64(select,0) {
+        ok(n){if n!=-9223372036854775808i64{return 10;}}err(e){return 11;}
+    }
+    match db.read_u64(select,1) {
+        ok(n){
+            if n!=18446744073709551615u64 {return 12;}
+            using encoded=writer.integer_u64(n);
+            match move encoded {
+                ok(value){
+                    match json.integer_u64(borrow value,0u32,len(value)) {
+                        ok(parsed){if parsed!=n{return 13;}}err(e){return 14;}
+                    }
+                }
+                err(e){return 15;}
+            }
+        }
+        err(e){return 16;}
+    }
+    match db.read_i64(select,1){ok(n){return 17;}err(e){if e!=1u8{return 18;}}}
+    match db.read_u64(select,0){ok(n){return 19;}err(e){}}
+    match db.read_i64(select,2){ok(n){return 20;}err(e){}}
+    match db.read_u64(select,3){ok(n){return 21;}err(e){}}
+    match db.read_i32(select,1){ok(n){return 22;}err(e){}}
+    if db.step(select)!=0 {return 23;}
+    match db.read_u64(select,1){ok(n){return 24;}err(e){}}
+    if db.finalize(select)!=0 || db.close(conn)!=0 {return 25;}
+    return 0;
+}'''
+        f=self.root/'wide.mor';f.write_text(source);exe=self.root/'wide'
+        self.cmd(CLI,'build',f,'-o',exe)
+        self.cmd(exe,self.server.sock)
+        self.assertEqual(self.server.query("SELECT s,u,optional IS NULL,HEX(label) FROM moraine_fixture.wide_values"),
+                         ("-9223372036854775808\t18446744073709551615\t1\t"+'宽数值'.encode().hex().upper()+"\n").encode())
     def test_actual_handles_path_and_type_errors(self):
         # Each scenario uses ONLY the exact isolated server socket. No existing DB is probed.
         source='''import db "std:mysql";import io "std:io";

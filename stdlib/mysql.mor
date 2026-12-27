@@ -9,6 +9,8 @@ extern "C" fn moraine_mysql_commit(conn: i32) -> i32;
 extern "C" fn moraine_mysql_rollback(conn: i32) -> i32;
 extern "C" fn moraine_mysql_prepare(conn: i32) -> i32;
 extern "C" fn moraine_mysql_bind_int(stmt: i32, index: i32, value: i32) -> i32;
+extern "C" fn moraine_mysql_bind_i64(stmt:i32,index:i32,value:i64)->i32;
+extern "C" fn moraine_mysql_bind_u64(stmt:i32,index:i32,value:u64)->i32;
 extern "C" fn moraine_mysql_bind_null(stmt: i32, index: i32) -> i32;
 extern "C" fn moraine_mysql_bind_text(stmt: i32, index: i32) -> i32;
 extern "C" fn moraine_mysql_step(stmt: i32) -> i32;
@@ -16,6 +18,10 @@ extern "C" fn moraine_mysql_finalize(stmt: i32) -> i32;
 extern "C" fn moraine_mysql_affected(stmt: i32) -> i64;
 extern "C" fn moraine_mysql_kind(stmt: i32, index: i32) -> i32;
 extern "C" fn moraine_mysql_integer(stmt: i32, index: i32) -> i64;
+extern "C" fn moraine_mysql_i64_ok(stmt:i32,index:i32)->i32;
+extern "C" fn moraine_mysql_i64_value(stmt:i32,index:i32)->i64;
+extern "C" fn moraine_mysql_u64_ok(stmt:i32,index:i32)->i32;
+extern "C" fn moraine_mysql_u64_value(stmt:i32,index:i32)->u64;
 extern "C" fn moraine_mysql_text_size(stmt: i32, index: i32) -> u64;
 extern "C" fn moraine_mysql_text_byte(stmt: i32, index: i32, offset: u64) -> u64;
 fn clear() -> unit {
@@ -117,6 +123,12 @@ pub fn bind_i32(stmt: i32, index: i32, value: i32) -> i32 {
     }
 }
 
+pub fn bind_i64(stmt:i32,index:i32,value:i64)->i32 {
+    unsafe {return moraine_mysql_bind_i64(stmt,index,value);}
+}
+pub fn bind_u64(stmt:i32,index:i32,value:u64)->i32 {
+    unsafe {return moraine_mysql_bind_u64(stmt,index,value);}
+}
 pub fn bind_null(stmt: i32, index: i32) -> i32 {
     unsafe {
         return moraine_mysql_bind_null(stmt, index);
@@ -178,6 +190,18 @@ pub fn read_i32(stmt: i32, index: i32) -> outcome<i32, u8> {
             return err::<i32, u8>(1u8);
         }
         return ok::<i32, u8>(to_i32(to_f64(n)));
+    }
+}
+pub fn read_i64(stmt:i32,index:i32)->outcome<i64,u8> {
+    unsafe {
+        if moraine_mysql_i64_ok(stmt,index)!=1 {return err::<i64,u8>(1u8);}
+        return ok::<i64,u8>(moraine_mysql_i64_value(stmt,index));
+    }
+}
+pub fn read_u64(stmt:i32,index:i32)->outcome<u64,u8> {
+    unsafe {
+        if moraine_mysql_u64_ok(stmt,index)!=1 {return err::<u64,u8>(1u8);}
+        return ok::<u64,u8>(moraine_mysql_u64_value(stmt,index));
     }
 }
 // 1 invalid/type/NULL/range, 2 destination insufficient, 3 invalid UTF8.

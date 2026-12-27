@@ -7,6 +7,7 @@ extern "C" fn moraine_db_open() -> i32;
 extern "C" fn moraine_db_close(db: i32) -> i32;
 extern "C" fn moraine_db_prepare(db: i32) -> i32;
 extern "C" fn moraine_db_bind_int(stmt: i32, index: i32, value: i32) -> i32;
+extern "C" fn moraine_db_bind_i64(stmt:i32,index:i32,value:i64)->i32;
 extern "C" fn moraine_db_bind_null(stmt: i32, index: i32) -> i32;
 extern "C" fn moraine_db_bind_text(stmt: i32, index: i32) -> i32;
 extern "C" fn moraine_db_step(stmt: i32) -> i32;
@@ -73,6 +74,10 @@ pub fn bind_i32(stmt: i32, index: i32, value: i32) -> i32 {
     }
 }
 
+pub fn bind_i64(stmt:i32,index:i32,value:i64)->i32 {
+    unsafe {return moraine_db_bind_i64(stmt,index,value);}
+}
+
 pub fn bind_null(stmt: i32, index: i32) -> i32 {
     unsafe {
         return moraine_db_bind_null(stmt, index);
@@ -117,6 +122,13 @@ pub fn read_i32(stmt: i32, index: i32) -> outcome<i32, u8> {
             return err::<i32, u8>(1u8);
         }
         return ok::<i32, u8>(to_i32(to_f64(n)));
+    }
+}
+// Type/status is checked separately because signed MIN is a valid SQL integer.
+pub fn read_i64(stmt:i32,index:i32)->outcome<i64,u8> {
+    unsafe {
+        if moraine_db_kind(stmt,index)!=1 {return err::<i64,u8>(1u8);}
+        return ok::<i64,u8>(moraine_db_integer(stmt,index));
     }
 }
 // Exact bytes read; no implicit truncation or conversion. Invalid/NULL/type/range=1,

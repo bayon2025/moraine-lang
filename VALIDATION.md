@@ -1,6 +1,15 @@
 # Validation ledger / 验证记录
 
-## Active developer preview (0.99.3, 2026-12-27)
+## Active developer preview (0.99.4, 2026-12-28)
+
+| Exact candidate target | Actual result, 414 tests in 91 modules |
+|---|---|
+| Intel macOS x86_64 / Python 3.11 / Clang | 406 passed, 8 platform skips |
+| Linux x86_64 / Python 3.12 / LLVM 19.1 / QEMU 10.0.13 + SeaBIOS | 408 passed, 6 platform skips |
+
+All 20 changed implementation/guide/test files match their SHA-256 digests across candidates. Targeted macOS JSON, SQLite and native Oracle MySQL 8 fixture tests pass 14/14 (20.160 s); Linux passes 11 with three Oracle fixture skips. Exact signed/unsigned 64-bit decimal and JSON handling covers 121 seeded and boundary values, malformed and out-of-range inputs, typed errors, and native SQLite INTEGER and MySQL BIGINT/BIGINT UNSIGNED round trips. Independent Python SQLite and MySQL SQL fixture queries verify persisted boundaries. Existing i32 APIs and local-only database capabilities remain unchanged; no external service or browser Number precision guarantee is claimed. Remote CI is separate from these local results.
+
+## Previous verified developer preview (0.99.3, 2026-12-27)
 
 | Exact candidate target | Actual result, 409 tests in 90 modules |
 |---|---|

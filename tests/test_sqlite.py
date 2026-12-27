@@ -97,6 +97,69 @@ C(chmod(".",0755)==0);C(open_db("wide.db")<0);C(chmod(".",0700)==0);
         self.cmd('cc',ROOT/'stdlib/sqlite.c',c,link,'-o',binary)
         self.cmd(binary)
         with sqlite3.connect(self.root/'safe.db') as conn:self.assertEqual(conn.execute('SELECT v,label,optional FROM t').fetchall(),[(-2147483648,"a\0';中",None)])
+    def test_exact_signed_64bit_parameters_and_json(self):
+        source=r'''import db "std:sqlite";
+import json "std:json";
+import writer "std:jsonwrite";
+import text "std:text";
+fn sql(conn:i32,source:borrow [u8])->i32 {
+    let stmt:i32=db.prepare(conn,borrow source);
+    if stmt<0 {return -1;}
+    let status:i32=db.step(stmt);
+    let done:i32=db.finalize(stmt);
+    if status!=0 || done!=0 {return -2;}
+    return 0;
+}
+export fn moraine_main(argc:i32)->i32 {
+    using name=string_utf8();if !str_append(name,"wide.db"){return 1;}
+    let conn:i32=db.open(borrow name);if conn<0 {return 2;}
+    using q=string_utf8();
+    if !str_append(q,"CREATE TABLE wide(id INTEGER PRIMARY KEY, value INTEGER, optional INTEGER, label TEXT)") {return 1;}
+    if sql(conn,borrow q)!=0 {return 3;}
+    str_clear(q);if !str_append(q,"INSERT INTO wide VALUES(?,?,?,?)") {return 1;}
+    let insert:i32=db.prepare(conn,borrow q);if insert<0 {return 4;}
+    if db.bind_i64(insert,1,9223372036854775807i64)!=0 {return 5;}
+    if db.bind_i64(insert,2,-9223372036854775808i64)!=0 {return 6;}
+    if db.bind_null(insert,3)!=0 {return 7;}
+    using label=string_utf8();if !str_append(label,"长整型"){return 1;}
+    if db.bind_text(insert,4,borrow label)!=0 || db.step(insert)!=0 || db.finalize(insert)!=0 {return 8;}
+    str_clear(q);if !str_append(q,"SELECT id,value,optional,label FROM wide WHERE id=?"){return 1;}
+    let stmt:i32=db.prepare(conn,borrow q);if stmt<0 {return 9;}
+    if db.bind_i64(stmt,1,9223372036854775807i64)!=0 || db.step(stmt)!=1 {return 10;}
+    match db.read_i64(stmt,0) {
+        ok(n) {if n!=9223372036854775807i64{return 11;}}
+        err(e) {return 12;}
+    }
+    match db.read_i64(stmt,1) {
+        ok(n) {
+            if n!=-9223372036854775808i64 {return 13;}
+            using encoded=writer.integer_i64(n);
+            match move encoded {
+                ok(wire) {
+                    match json.integer_i64(borrow wire,0u32,len(wire)) {
+                        ok(parsed) {if parsed!=n {return 14;}}err(e){return 15;}
+                    }
+                }
+                err(e){return 16;}
+            }
+        }
+        err(e){return 17;}
+    }
+    match db.read_i64(stmt,2) {ok(n){return 18;}err(e){if e!=1u8{return 19;}}}
+    match db.read_i64(stmt,3) {ok(n){return 20;}err(e){}}
+    match db.read_i32(stmt,1) {ok(n){return 21;}err(e){}}
+    if db.step(stmt)!=0 {return 22;}
+    match db.read_i64(stmt,0) {ok(n){return 23;}err(e){}}
+    if db.finalize(stmt)!=0 || db.close(conn)!=0 {return 24;}
+    return 0;
+}'''
+        f=self.root/'wide.mor';f.write_text(source);exe=self.root/'wide'
+        self.cmd(CLI,'build',f,'-o',exe)
+        self.cmd(exe)
+        with sqlite3.connect(self.root/'wide.db') as conn:
+            self.assertEqual(conn.execute('SELECT id,value,optional,label FROM wide').fetchall(),
+                             [(9223372036854775807,-9223372036854775808,None,'长整型')])
+
     def test_lsp_fmt_and_module_contract(self):
         f=self.root/'main.mor';source='''import db "std:sqlite";
 export fn moraine_main(argc:i32)->i32 {

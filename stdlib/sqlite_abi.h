@@ -51,6 +51,7 @@ int sqlite3_finalize(sqlite3_stmt*);
 int sqlite3_bind_parameter_count(sqlite3_stmt*);
 const char *sqlite3_bind_parameter_name(sqlite3_stmt*,int);
 int sqlite3_bind_int(sqlite3_stmt*,int,int);
+int sqlite3_bind_int64(sqlite3_stmt*,int,sqlite3_int64);
 int sqlite3_bind_null(sqlite3_stmt*,int);
 int sqlite3_bind_text(sqlite3_stmt*,int,const char*,int,void(*)(void*));
 int sqlite3_step(sqlite3_stmt*);

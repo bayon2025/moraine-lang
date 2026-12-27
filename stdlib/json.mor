@@ -475,6 +475,32 @@ pub fn integer(b: borrow [u8], at: u32, end: u32) -> outcome {
     return text.parse_i32(borrow b, at, stop);
 }
 
+// The caller normally supplies an offset from a fully validated document.
+// Additionally reject a truncated/invalid numeric prefix followed by a
+// non-delimiter byte (e.g. 01, 1x), even for direct accessor calls.
+fn exact_integer_end(b:borrow [u8],at:u32,end:u32)->u32 {
+    let stop:u32=value_end(borrow b,at,end);
+    if stop==invalid() {return invalid();}
+    let next:u32=skip(borrow b,stop,end);
+    if next<end {
+        let c:u8=b[next];
+        if c!=44u8 && c!=93u8 && c!=125u8 {return invalid();}
+    }
+    return stop;
+}
+
+pub fn integer_i64(b:borrow [u8],at:u32,end:u32)->outcome<i64,u8> {
+    let stop:u32=exact_integer_end(borrow b,at,end);
+    if stop==invalid() {return err::<i64,u8>(1u8);}
+    return text.parse_i64(borrow b,at,stop);
+}
+
+pub fn integer_u64(b:borrow [u8],at:u32,end:u32)->outcome<u64,u8> {
+    let stop:u32=exact_integer_end(borrow b,at,end);
+    if stop==invalid() {return err::<u64,u8>(1u8);}
+    return text.parse_u64(borrow b,at,stop);
+}
+
 pub fn boolean(b: borrow [u8], at: u32, end: u32) -> outcome {
     let stop: u32 = value_end(borrow b, at, end);
     if stop == invalid() {

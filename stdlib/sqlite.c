@@ -155,6 +155,10 @@ int32_t moraine_db_bind_int(int32_t token,int32_t index,int32_t value) {
     struct statement *s=binding(token,index);
     return s?bound(s,index,sqlite3_bind_int(s->ptr,index,value)):INVALID;
 }
+int32_t moraine_db_bind_i64(int32_t token,int32_t index,int64_t value) {
+    struct statement *s=binding(token,index);
+    return s?bound(s,index,sqlite3_bind_int64(s->ptr,index,(sqlite3_int64)value)):INVALID;
+}
 int32_t moraine_db_bind_null(int32_t token,int32_t index) {
     struct statement *s=binding(token,index);
     return s?bound(s,index,sqlite3_bind_null(s->ptr,index)):INVALID;

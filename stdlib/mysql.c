@@ -155,6 +155,18 @@ int32_t moraine_mysql_bind_int(int32_t token,int32_t index,int32_t value){
     v->small=value;v->length=sizeof value;
     in_bind[index-1].buffer=&v->small;in_bind[index-1].buffer_length=sizeof value;return 0;
 }
+int32_t moraine_mysql_bind_i64(int32_t token,int32_t index,int64_t value){
+    struct field_buffer *v=binding(token,index,MYSQL_TYPE_LONGLONG);if(!v)return INVALID;
+    v->integer.signed_value=(long long)value;v->length=sizeof v->integer.signed_value;
+    in_bind[index-1].buffer=&v->integer.signed_value;
+    in_bind[index-1].buffer_length=v->length;return 0;
+}
+int32_t moraine_mysql_bind_u64(int32_t token,int32_t index,uint64_t value){
+    struct field_buffer *v=binding(token,index,MYSQL_TYPE_LONGLONG);if(!v)return INVALID;
+    v->integer.unsigned_value=(unsigned long long)value;v->length=sizeof v->integer.unsigned_value;
+    in_bind[index-1].buffer=&v->integer.unsigned_value;in_bind[index-1].is_unsigned=true;
+    in_bind[index-1].buffer_length=v->length;return 0;
+}
 int32_t moraine_mysql_bind_null(int32_t token,int32_t index){
     struct field_buffer *v=binding(token,index,MYSQL_TYPE_NULL);if(!v)return INVALID;
     v->null=true;return 0;
@@ -226,6 +238,26 @@ int64_t moraine_mysql_integer(int32_t token,int32_t index){
     if(!v||v->null||v->kind!=1)return INT64_MIN;
     if(v->unsign){if(v->integer.unsigned_value>INT32_MAX)return INT64_MIN;return (int64_t)v->integer.unsigned_value;}
     return (int64_t)v->integer.signed_value;
+}
+// Separate validity from the numeric bits: both signed MIN and unsigned MAX
+// are legitimate database values. Avoid signed/unsigned overflow conversions.
+int32_t moraine_mysql_i64_ok(int32_t token,int32_t index){
+    struct field_buffer *v=column(token,index);
+    return v&&!v->null&&!v->error&&v->kind==1&&(!v->unsign||v->integer.unsigned_value<=INT64_MAX)?1:0;
+}
+int64_t moraine_mysql_i64_value(int32_t token,int32_t index){
+    if(!moraine_mysql_i64_ok(token,index))return 0;
+    struct field_buffer *v=column(token,index);
+    return v->unsign?(int64_t)v->integer.unsigned_value:(int64_t)v->integer.signed_value;
+}
+int32_t moraine_mysql_u64_ok(int32_t token,int32_t index){
+    struct field_buffer *v=column(token,index);
+    return v&&!v->null&&!v->error&&v->kind==1&&(v->unsign||v->integer.signed_value>=0)?1:0;
+}
+uint64_t moraine_mysql_u64_value(int32_t token,int32_t index){
+    if(!moraine_mysql_u64_ok(token,index))return 0;
+    struct field_buffer *v=column(token,index);
+    return v->unsign?(uint64_t)v->integer.unsigned_value:(uint64_t)v->integer.signed_value;
 }
 uint64_t moraine_mysql_text_size(int32_t token,int32_t index){
     struct field_buffer *v=column(token,index);

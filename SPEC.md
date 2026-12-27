@@ -941,3 +941,19 @@ returns typed success length or errors 1 (missing), 2 (invalid), 3 (limit),
 `rest_query_number` parses a selected decoded value as at most ten unsigned
 decimal digits, checking u32 overflow. No path decoding, unrestricted URI
 parser, external networking, framework or production security claim.
+
+#### Exact signed/unsigned 64-bit decimal and database integers (0.99.4 preview)
+
+The allocation-free text decimal APIs parse the full i64/u64 domains with
+syntax/range outcomes and no float/locale conversion. JSON integer accessors
+validate the numeric token and following structural delimiter, reject exponent
+or fraction, and preserve signs/overflow rules; callers must first validate
+the entire JSON document. The owned JSON integer writers produce exact
+decimal bytes (not IEEE-754 values). Large integers exchanged with
+JavaScript should be encoded as strings when the schema requires exact
+precision beyond Number's safe range. SQLite binds and reads the complete
+signed INTEGER domain via sqlite3_bind_int64 and a separate exact column-type
+check; MySQL uses signed/unsigned MYSQL_TYPE_LONGLONG bindings and explicit
+validity checks separate from value bits, including signed MIN and unsigned
+MAX. Existing i32 behavior, database capabilities, isolated local connection
+policy and prepared statements are preserved. No new network/DDL permissions.

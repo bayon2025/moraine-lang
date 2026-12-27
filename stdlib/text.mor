@@ -160,6 +160,53 @@ pub fn parse_i32(bytes: borrow [u8], start: u32, end: u32) -> outcome {
     return ok(-value);
 }
 
+// Exact signed decimal, using negative accumulation so INT64_MIN is valid.
+// Error 1: invalid range/syntax. Error 2: outside the destination domain.
+pub fn parse_i64(bytes:borrow [u8],start:u32,end:u32)->outcome<i64,u8> {
+    if end>len(bytes) || start>=end {return err::<i64,u8>(1u8);}
+    var at:u32=skip_space(borrow bytes,start,end);
+    let stop:u32=trim_end(borrow bytes,at,end);
+    if at>=stop {return err::<i64,u8>(1u8);}
+    let negative:bool=bytes[at]==45u8;
+    if negative || bytes[at]==43u8 {at=at+1u32;}
+    if at>=stop {return err::<i64,u8>(1u8);}
+    let digits:[i64;10]=[0i64,1i64,2i64,3i64,4i64,5i64,6i64,7i64,8i64,9i64];
+    var limit:i64=7i64;
+    if negative {limit=8i64;}
+    var result:i64=0i64;
+    while at<stop {
+        let c:u8=bytes[at];
+        if c<48u8 || c>57u8 {return err::<i64,u8>(1u8);}
+        let digit:i64=digits[widen_u32(c-48u8)];
+        if result < -922337203685477580i64 {return err::<i64,u8>(2u8);}
+        if result == -922337203685477580i64 && digit>limit {return err::<i64,u8>(2u8);}
+        result=result*10i64-digit;
+        at=at+1u32;
+    }
+    if negative {return ok::<i64,u8>(result);}
+    return ok::<i64,u8>(-result);
+}
+
+// Exact unsigned decimal; optional '+' as in text.parse_i32, never '-'.
+pub fn parse_u64(bytes:borrow [u8],start:u32,end:u32)->outcome<u64,u8> {
+    if end>len(bytes) || start>=end {return err::<u64,u8>(1u8);}
+    var at:u32=skip_space(borrow bytes,start,end);
+    let stop:u32=trim_end(borrow bytes,at,end);
+    if at>=stop {return err::<u64,u8>(1u8);}
+    if bytes[at]==43u8 {at=at+1u32;}
+    if at>=stop {return err::<u64,u8>(1u8);}
+    var result:u64=0u64;
+    while at<stop {
+        let c:u8=bytes[at];
+        if c<48u8 || c>57u8 {return err::<u64,u8>(1u8);}
+        let digit:u64=widen_u64(widen_u32(c-48u8));
+        if result>(18446744073709551615u64-digit)/10u64 {return err::<u64,u8>(2u8);}
+        result=result*10u64+digit;
+        at=at+1u32;
+    }
+    return ok::<u64,u8>(result);
+}
+
 // Exact byte matching; no normalization or grapheme rules.
 pub fn starts_with(bytes: borrow [u8], end: u32, needle: borrow [u8], size: u32) -> bool {
     return equals_at(borrow bytes,0u32,end,borrow needle,size);
