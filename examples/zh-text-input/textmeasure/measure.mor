@@ -1,0 +1,15 @@
+import utf8 "std:utf8";
+pub fn scalars(value:borrow [u8])->outcome<i32,u8> {
+    var i:u32=0u32;
+    var count:i32=0;
+    while i<len(value) {
+        match utf8.decode(borrow value,i,len(value)) {
+            ok(code) {}
+            err(reason) {return err::<i32,u8>(4u8);}
+        }
+        i=i+utf8.width(borrow value,i,len(value));
+        if count==2147483647 {return err::<i32,u8>(2u8);}
+        count=count+1;
+    }
+    return ok::<i32,u8>(count);
+}

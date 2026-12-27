@@ -1,0 +1,1 @@
+{"version": 1, "name": "zhborrow", "entry": "main.mor", "capabilities": ["heap", "stdout", "stderr"], "dependencies": {"data": {"path": "vendor/borrowdata", "version": "1.0.0"}}}

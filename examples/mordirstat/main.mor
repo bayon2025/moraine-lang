@@ -1,0 +1,71 @@
+import fs "std:fs";
+import io "std:io";
+import text "std:text";
+import utf8 "std:utf8";
+
+fn scan(dir: i32, suffix: borrow [u8], size: u32, name: borrow mut [u8]) -> i32 {
+    var entries: u32 = 0u32;
+    var files: u64 = 0u64;
+    var bytes: u64 = 0u64;
+    var lf: u64 = 0u64;
+    var state: i32 = fs.next(dir);
+    while state == 1 {
+        if entries == 4096u32 { return 4; }
+        entries = entries+1u32;
+        if fs.is_file(fs.kind(dir)) {
+            let n: u32 = fs.read_name(dir,borrow mut name);
+            if n > len(name) { return 4; }
+            if text.ends_with(borrow name,n,borrow suffix,size) {
+                let observed: u64 = fs.file_size(dir);
+                if observed > 1048576u64 { return 4; }
+                if observed > 8388608u64-bytes { return 4; }
+                let file: i32 = fs.open_file(dir);
+                if file < 0 { return 3; }
+                var count: u64 = 0u64;
+                var lines: u64 = 0u64;
+                var byte: u64 = io.read_byte(file);
+                while byte <= 255u64 {
+                    if count == 1048576u64 { let closed: i32 = io.close(file); return 4; }
+                    if count == 8388608u64-bytes { let closed: i32 = io.close(file); return 4; }
+                    count = count+1u64;
+                    if byte == 10u64 { lines=lines+1u64; }
+                    byte=io.read_byte(file);
+                }
+                let closed: i32 = io.close(file);
+                if closed != 0 { return 3; }
+                if !io.is_eof(byte) { return 3; }
+                if count != observed { return 3; }
+                files=files+1u64;
+                bytes=bytes+count;
+                lf=lf+lines;
+            }
+        }
+        state=fs.next(dir);
+    }
+    if state != 0 { return 3; }
+    if io.print("files=")!=0 { return 5; }
+    if io.write_u64(1,files)!=0 { return 5; }
+    if io.print(" bytes=")!=0 { return 5; }
+    if io.write_u64(1,bytes)!=0 { return 5; }
+    if io.print(" lf=")!=0 { return 5; }
+    if io.write_u64(1,lf)!=0 { return 5; }
+    if io.println("")!=0 { return 5; }
+    return 0;
+}
+export fn moraine_main(argc: i32) -> i32 {
+    if argc != 3 { return 2; }
+    using suffix=alloc_u8(256u32);
+    using name=alloc_u8(1024u32);
+    if !buffer_ok(suffix) { return 6; }
+    if !buffer_ok(name) { return 6; }
+    let size: u32 = io.read_arg(argc,2,borrow mut suffix);
+    if size == 0u32 { return 2; }
+    if size > len(suffix) { return 2; }
+    match utf8.count(borrow suffix,size) { ok(n) {} err(reason) { return 2; } }
+    let dir: i32 = fs.open_arg(1);
+    if dir < 0 { return 3; }
+    let result: i32 = scan(dir,borrow suffix,size,borrow mut name);
+    let closed: i32 = fs.close(dir);
+    if closed != 0 { return 3; }
+    return result;
+}

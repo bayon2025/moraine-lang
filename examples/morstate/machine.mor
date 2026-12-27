@@ -1,0 +1,69 @@
+pub enum State {
+    Idle,
+    Running,
+    Paused,
+    Done
+}
+
+pub enum Event {
+    Start,
+    Pause,
+    Resume,
+    Finish,
+    Reset
+}
+// Explicit state/event model, not integer status codes.
+pub fn transition(state: State, event: Event) -> State {
+    match state {
+        State::Idle {
+            if event == Event::Start {
+                return State::Running;
+            }
+            return State::Idle;
+        }
+        State::Running {
+            match event {
+                Event::Start {
+                    return State::Running;
+                }
+                Event::Pause {
+                    return State::Paused;
+                }
+                Event::Resume {
+                    return State::Running;
+                }
+                Event::Finish {
+                    return State::Done;
+                }
+                Event::Reset {
+                    return State::Idle;
+                }
+            }
+        }
+        State::Paused {
+            match event {
+                Event::Start {
+                    return State::Paused;
+                }
+                Event::Pause {
+                    return State::Paused;
+                }
+                Event::Resume {
+                    return State::Running;
+                }
+                Event::Finish {
+                    return State::Done;
+                }
+                Event::Reset {
+                    return State::Idle;
+                }
+            }
+        }
+        State::Done {
+            if event == Event::Reset {
+                return State::Idle;
+            }
+            return State::Done;
+        }
+    }
+}

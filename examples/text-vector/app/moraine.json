@@ -1,0 +1,1 @@
+{"version":1,"name":"mortextcache","entry":"main.mor","capabilities":["heap","stdout","stderr"],"dependencies":{"data":{"path":"vendor/textcache","version":"1.0.0"}},"tests":[{"name":"text cache","args":[],"exit":0,"stdout":"第二条😀\n13\n"}]}

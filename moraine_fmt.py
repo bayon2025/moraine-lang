@@ -38,6 +38,27 @@ def format_source(source):
     collect(syntax)
 
     tokens = list(lexemes(source))
+    generic_tight=set()
+    # Parser already validated generic lists; preserve tight angle brackets
+    # for declaration, explicit application and scalar outcome types.
+    for i in range(2,len(tokens)):
+        if tokens[i][0]!='<':continue
+        is_decl=tokens[i-2][0]=='fn'
+        is_call=tokens[i-2][0]==tokens[i-1][0]==':'
+        is_result=tokens[i-1][0] in ('outcome','vec')
+        if not (is_decl or is_call or is_result):continue
+        j=i+1;level=1
+        while j<len(tokens) and tokens[j][0] not in ('{',';','('):
+            if tokens[j][0]=='<':level+=1
+            elif tokens[j][0]=='>':
+                level-=1
+                if level==0:break
+            j+=1
+        if j<len(tokens) and tokens[j][0]=='>' and level==0:
+            generic_tight.update(tokens[k][1] for k in (i,i+1,j))
+            if j+1<len(tokens) and tokens[j+1][0]=='(':generic_tight.add(tokens[j+1][1])
+    for i in range(2,len(tokens)):
+        if tokens[i-2][0]==tokens[i-1][0]==':':generic_tight.add(tokens[i][1])
     lines, braces = [], []
     depth = brackets = parens = 0
     line, previous, previous_pos = "", "", -1
@@ -60,6 +81,7 @@ def format_source(source):
             line += (" " if space else "") + text
 
     def needs_space(text, position):
+        if position in generic_tight:return False
         if not previous:
             return False
         if text in (")", "]", ",", ";", ":", "."):
@@ -67,7 +89,7 @@ def format_source(source):
         if previous in ("(", "[", ".") or previous_pos in unary:
             return False
         if text == "(":
-            return previous in ("if", "while", "match", "return", "defer", "=", "->", "+", "-", "*", "/", "%", "<", ">", "<=", ">=", "==", "!=")
+            return previous in ("if", "while", "match", "return", "try", "defer", "=", "->", "+", "-", "*", "/", "%", "<", ">", "<=", ">=", "==", "!=")
         if text == "[":
             return previous in ("borrow", "mut", ":", "->", "=", "return", ",", ";", "+", "-", "*", "/", "%", "<", ">", "<=", ">=", "==", "!=")
         return True
@@ -98,7 +120,7 @@ def format_source(source):
                 if blank and lines and lines[-1]:
                     lines.append("")
             pending = blank = False
-            if text == "struct" and depth == 0:
+            if text in ("struct", "enum") and depth == 0:
                 struct_pending = True
             if text == "{":
                 add(text, bool(line))

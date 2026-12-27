@@ -1,0 +1,86 @@
+// Hosted argument helpers built over std:io. No allocation, raw FFI or global state.
+import io "std:io";
+import utf8 "std:utf8";
+
+// -1 missing; 0 positional (including empty); 1 option; 2 exact -- separator.
+pub fn classify(argc: i32, index: i32) -> i32 {
+    if !io.has_arg(argc, index) { return -1; }
+    if io.arg_byte(index, 0u64) != 45u64 { return 0; }
+    if io.arg_byte(index, 1u64) != 45u64 { return 1; }
+    if io.arg_byte(index, 2u64) == 256u64 { return 2; }
+    return 1;
+}
+
+// A separate option value must exist and must not start with '-'.
+pub fn value_index(argc: i32, index: i32) -> i32 {
+    if classify(argc, index) != 1 { return -1; }
+    if index >= argc - 1 { return -1; }
+    if classify(argc, index + 1) != 0 { return -1; }
+    return index + 1;
+}
+
+// Read a nonempty, bounded, strictly UTF-8 single-line label. Reject C0/C1 controls and Unicode line/paragraph separators.
+pub fn read_label(argc: i32, index: i32, buffer: borrow mut [u8]) -> outcome<u32,u8> {
+    let n: u32 = io.read_arg(argc, index, borrow mut buffer);
+    if n == io.input_error() { return err::<u32,u8>(1u8); }
+    if n == io.too_long() { return err::<u32,u8>(2u8); }
+    if n == 0u32 { return err::<u32,u8>(3u8); }
+    match utf8.count(borrow buffer, n) {
+        ok(count) {}
+        err(reason) { return err::<u32,u8>(3u8); }
+    }
+    var i: u32 = 0u32;
+    while i < n {
+        match utf8.decode(borrow buffer,i,n) {
+            ok(cp) {
+                if cp < 32 { return err::<u32,u8>(3u8); }
+                if cp >= 127 {
+                    if cp <= 159 { return err::<u32,u8>(3u8); }
+                }
+                if cp == 8232 { return err::<u32,u8>(3u8); }
+                if cp == 8233 { return err::<u32,u8>(3u8); }
+            }
+            err(reason) { return err::<u32,u8>(3u8); }
+        }
+        i = i + utf8.width(borrow buffer,i,n);
+    }
+    return ok::<u32,u8>(n);
+}
+
+// Validate a caller-local scratch buffer; callers must not expose a failed prefix.
+fn read_checked(argc:i32,index:i32,scratch:borrow mut [u8])->outcome<u32,u8> {
+    if !io.has_arg(argc,index) {return err::<u32,u8>(1u8);}
+    let n:u32=io.read_arg(argc,index,borrow mut scratch);
+    if n==io.input_error() {return err::<u32,u8>(1u8);}
+    if n==io.too_long() {return err::<u32,u8>(2u8);}
+    return utf8.validate_single_line(borrow scratch,n);
+}
+
+// Exact validated bytes into caller-owned storage, no NUL. On error or short
+// capacity the destination is unchanged; a bounded scratch owner frees on exit.
+// 1 missing, 2 >256 bytes, 3 empty, 4 invalid UTF-8, 5 forbidden control,
+// 6 scratch allocation failed, 7 insufficient destination capacity.
+pub fn read_text_arg(argc:i32,index:i32,output:borrow mut [u8])->outcome<u32,u8> {
+    if !io.has_arg(argc,index) {return err::<u32,u8>(1u8);}
+    using bytes=alloc_u8(256u32);
+    if !buffer_ok(bytes) {return err::<u32,u8>(6u8);}
+    match read_checked(argc,index,borrow mut bytes) {
+        ok(n) {
+            if n>len(output) {return err::<u32,u8>(7u8);}
+            var i:u32=0u32;
+            while i<n {output[i]=bytes[i];i=i+1u32;}
+            return ok::<u32,u8>(n);
+        }
+        err(e) {return err::<u32,u8>(e);}
+    }
+}
+
+// Preserve the previous bool API and exact policy.
+pub fn valid_text_arg(argc:i32,index:i32)->bool {
+    using bytes=alloc_u8(256u32);
+    if !buffer_ok(bytes) {return false;}
+    match read_checked(argc,index,borrow mut bytes) {
+        ok(n) {return true;}
+        err(e) {return false;}
+    }
+}

@@ -1,0 +1,1 @@
+{"version": 1, "name": "localclient", "package_version": "1.0.0", "entry": "api.mor", "capabilities": ["heap", "net.loopback.client"]}

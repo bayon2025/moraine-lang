@@ -1,0 +1,94 @@
+import io "std:io";
+fn parse_number(argc: i32, index: i32, scratch: borrow mut [u8]) -> outcome<u32, u8> {
+    let size: u32 = io.read_arg(argc, index, borrow mut scratch);
+    if size == 0u32 {
+        return err::<u32, u8>(1u8);
+    }
+    if size > 10u32 {
+        return err::<u32, u8>(1u8);
+    }
+    var value: u64 = 0u64;
+    var at: u32 = 0u32;
+    while at < size {
+        let digit: u8 = scratch[at];
+        if digit < 48u8 {
+            return err::<u32, u8>(1u8);
+        }
+        if digit > 57u8 {
+            return err::<u32, u8>(1u8);
+        }
+        value = value * 10u64 + widen_u64(widen_u32(digit)) - 48u64;
+        at = at + 1u32;
+    }
+    if value > 4294967295u64 {
+        return err::<u32, u8>(1u8);
+    }
+    return ok::<u32, u8>(narrow_u32(value));
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc < 2 {
+        let status: i32 = io.eprintln("usage: morcount UINT32... (1..4096 values)");
+        return 2;
+    }
+    if argc > 4097 {
+        return 2;
+    }
+    using scratch = alloc_u8(32u32);
+    if !buffer_ok(scratch) {
+        return 4;
+    }
+    using counts = map_u32_u32();
+    using order = vec_u32();
+    var index: i32 = 1;
+    while index < argc {
+        match parse_number(argc, index, borrow mut scratch) {
+            ok(key) {
+                match map_get(counts, key) {
+                    ok(value) {
+                        if !map_put(counts, key, value + 1u32) {
+                            return 4;
+                        }
+                    }
+                    err(reason) {
+                        if !map_put(counts, key, 1u32) {
+                            return 4;
+                        }
+                        if !vec_push(order, key) {
+                            return 4;
+                        }
+                    }
+                }
+            }
+            err(reason) {
+                return 3;
+            }
+        }
+        index = index + 1;
+    }
+    var at: u32 = 0u32;
+    while at < len(order) {
+        let key: u32 = order[at];
+        match map_get(counts, key) {
+            ok(value) {
+                if io.write_u64(1, widen_u64(key)) != 0 {
+                    return 5;
+                }
+                if io.print(":") != 0 {
+                    return 5;
+                }
+                if io.write_u64(1, widen_u64(value)) != 0 {
+                    return 5;
+                }
+                if io.println("") != 0 {
+                    return 5;
+                }
+            }
+            err(reason) {
+                return 6;
+            }
+        }
+        at = at + 1u32;
+    }
+    return 0;
+}

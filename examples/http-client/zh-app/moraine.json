@@ -1,0 +1,1 @@
+{"version": 1, "entry": "main.mor", "dependencies": {"service": {"path": "vendor/localclient", "version": "1.0.0"}}, "name": "zhclient", "capabilities": ["heap", "stdout", "stderr", "net.loopback.client"]}

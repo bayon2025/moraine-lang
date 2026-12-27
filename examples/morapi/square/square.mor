@@ -1,0 +1,4 @@
+pub fn checked(n: u32) -> outcome<u32,u8> {
+    if n > 65535u32 { return err::<u32,u8>(1u8); }
+    return ok::<u32,u8>(n*n);
+}

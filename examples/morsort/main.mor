@@ -1,0 +1,47 @@
+import io "std:io";
+import text "std:text";
+import sort "sort.mor";
+export fn moraine_main(argc: i32) -> i32 {
+    if argc < 2 {
+        let status: i32 = io.eprintln("usage: morsort INTEGER... (1..4096 values)");
+        return 2;
+    }
+    if argc > 4097 {
+        return 2;
+    }
+    using input = alloc_u8(64u32);
+    if !buffer_ok(input) {
+        return 4;
+    }
+    using values = vec_i32();
+    var i: i32 = 1;
+    while i < argc {
+        let size: u32 = io.read_arg(argc, i, borrow mut input);
+        if size > len(input) {
+            return 3;
+        }
+        match text.parse_i32(borrow input, 0u32, size) {
+            ok(value) {
+                if !vec_push(values, value) {
+                    return 4;
+                }
+            }
+            err(reason) {
+                return 3;
+            }
+        }
+        i = i + 1;
+    }
+    sort.ascending(borrow mut values);
+    var at: u32 = 0u32;
+    while at < len(values) {
+        if io.write_i32(1, values[at]) != 0 {
+            return 5;
+        }
+        if io.println("") != 0 {
+            return 5;
+        }
+        at = at + 1u32;
+    }
+    return 0;
+}

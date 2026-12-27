@@ -1,0 +1,1 @@
+{"version":1,"name":"morownedresult","entry":"main.mor","capabilities":["heap","stdout","stderr"],"dependencies":{"text":{"path":"vendor/textresult","version":"1.0.0"}},"tests":[{"name":"result","args":[],"exit":0,"stdout":"中文😀é\nscalars=5\nerror=1\n"}]}

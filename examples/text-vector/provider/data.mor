@@ -1,0 +1,18 @@
+pub fn cache(mode:bool)->outcome<vec<string_utf8>,u8>{
+    using queue:vec<string_utf8> = vec::<string_utf8>();
+    using text=string_utf8();
+    if !str_append(text,"第一条"){return err::<vec<string_utf8>,u8>(1u8);}
+    if !textvec_push_move(queue,text){return err::<vec<string_utf8>,u8>(2u8);}
+    if len(text)!=0u32{return err::<vec<string_utf8>,u8>(3u8);}
+    if !mode{return err::<vec<string_utf8>,u8>(4u8);}
+    if !str_append(text,"第二条😀"){return err::<vec<string_utf8>,u8>(1u8);}
+    if !textvec_push_move(queue,text){return err::<vec<string_utf8>,u8>(2u8);}
+    return ok::<vec<string_utf8>,u8>(move queue);
+}
+pub fn byte_count(text:borrow [u8])->u32{return len(text);}
+pub owned struct Batch { records:vec<string_utf8>, version:u32 }
+pub fn batch()->outcome<Batch,u8>{
+    using queue=try cache(true);
+    using batch=Batch(move queue,1u32);
+    return ok::<Batch,u8>(move batch);
+}

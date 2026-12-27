@@ -1,0 +1,37 @@
+import data "pkg:data";
+import io "std:io";
+fn describe(reason: data.Fault) -> i32 {
+    match reason {
+        data.Fault::Disabled { return io.println("Disabled"); }
+        data.Fault::Invalid { return io.println("Invalid"); }
+        data.Fault::Exhausted { return io.println("Exhausted"); }
+    }
+}
+fn process(mode: i32) -> i32 {
+    using raw = data.prepare(mode);
+    using result: outcome<data.Batch, data.Fault> = data.relay(move raw);
+    let count: outcome<u32, data.Fault> = data.count(move result);
+    match count {
+        ok(n) {
+            if io.print("count=") != 0 { return 6; }
+            if io.write_u64(1, widen_u64(n)) != 0 { return 6; }
+            return io.println("");
+        }
+        err(reason) { return describe(reason); }
+    }
+}
+export fn moraine_main(argc: i32) -> i32 {
+    if process(1) != 0 { return 6; }
+    if process(0) != 0 { return 6; }
+    if process(-1) != 0 { return 6; }
+    using bytes: outcome<vec_u8, data.Fault> = data.vec(1);
+    match move bytes {
+        ok(v) {
+            if io.print("byte=") != 0 { return 6; }
+            if io.write_u64(1, widen_u64(widen_u32(v[0u32]))) != 0 { return 6; }
+            if io.println("") != 0 { return 6; }
+        }
+        err(reason) { return describe(reason); }
+    }
+    return io.flush(1);
+}

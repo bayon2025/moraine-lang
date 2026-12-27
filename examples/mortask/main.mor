@@ -1,0 +1,41 @@
+import work "math.mor";
+import io "std:io";
+export fn moraine_main(argc: i32) -> i32 {
+    if argc != 1 {
+        return 2;
+    }
+    match parallel2(work.sum, 10000u32, 20000u32) {
+        ok(pair) {
+            let left: u32 = task_first(pair);
+            let right: u32 = task_second(pair);
+            if left != work.sum(10000u32) {
+                return 4;
+            }
+            if right != work.sum(20000u32) {
+                return 4;
+            }
+            if io.print("left=") != 0 {
+                return 6;
+            }
+            if io.write_u64(1, widen_u64(left)) != 0 {
+                return 6;
+            }
+            if io.print(" right=") != 0 {
+                return 6;
+            }
+            if io.write_u64(1, widen_u64(right)) != 0 {
+                return 6;
+            }
+            if io.println("") != 0 {
+                return 6;
+            }
+            return 0;
+        }
+        err(reason) {
+            if io.eprintln("parallel task creation failed") != 0 {
+                return 6;
+            }
+            return 3;
+        }
+    }
+}

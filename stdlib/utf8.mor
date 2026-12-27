@@ -1,0 +1,204 @@
+// Unicode scalar values, not grapheme clusters. All bounds refer to the given prefix.
+pub fn width(bytes: borrow [u8], at: u32, end: u32) -> u32 {
+    if end > len(bytes) {
+        return 0u32;
+    }
+    if at >= end {
+        return 0u32;
+    }
+    let first: u8 = bytes[at];
+    if first < 128u8 {
+        return 1u32;
+    }
+    if first < 194u8 {
+        return 0u32;
+    }
+    if first > 244u8 {
+        return 0u32;
+    }
+    var n: u32 = 2u32;
+    if first >= 224u8 {
+        n = 3u32;
+    }
+    if first >= 240u8 {
+        n = 4u32;
+    }
+    if n > end - at {
+        return 0u32;
+    }
+    let second: u8 = bytes[at + 1u32];
+    if first == 224u8 {
+        if second < 160u8 {
+            return 0u32;
+        }
+    }
+    if first == 237u8 {
+        if second > 159u8 {
+            return 0u32;
+        }
+    }
+    if first == 240u8 {
+        if second < 144u8 {
+            return 0u32;
+        }
+    }
+    if first == 244u8 {
+        if second > 143u8 {
+            return 0u32;
+        }
+    }
+    var i: u32 = 1u32;
+    while i < n {
+        let tail: u8 = bytes[at + i];
+        if tail < 128u8 {
+            return 0u32;
+        }
+        if tail > 191u8 {
+            return 0u32;
+        }
+        i = i + 1u32;
+    }
+    return n;
+}
+
+pub fn decode(bytes: borrow [u8], at: u32, end: u32) -> outcome {
+    let n: u32 = width(borrow bytes, at, end);
+    if n == 0u32 {
+        return err(1);
+    }
+    var value: i32 = widen_i32(bytes[at]);
+    if n == 2u32 {
+        value = value - 192;
+    }
+    if n == 3u32 {
+        value = value - 224;
+    }
+    if n == 4u32 {
+        value = value - 240;
+    }
+    var i: u32 = 1u32;
+    while i < n {
+        value = value * 64 + widen_i32(bytes[at + i]) - 128;
+        i = i + 1u32;
+    }
+    return ok(value);
+}
+
+pub fn count(bytes: borrow [u8], end: u32) -> outcome {
+    if end > len(bytes) {
+        return err(1);
+    }
+    var at: u32 = 0u32;
+    var total: i32 = 0;
+    while at < end {
+        let n: u32 = width(borrow bytes, at, end);
+        if n == 0u32 {
+            return err(1);
+        }
+        if total == 2147483647 {
+            return err(2);
+        }
+        at = at + n;
+        total = total + 1;
+    }
+    return ok(total);
+}
+
+pub fn invalid_offset() -> u32 {
+    return 4294967295u32;
+}
+
+pub fn byte_offset(bytes: borrow [u8], end: u32, scalar: u32) -> u32 {
+    if end > len(bytes) {
+        return invalid_offset();
+    }
+    var at: u32 = 0u32;
+    var index: u32 = 0u32;
+    var result: u32 = invalid_offset();
+    while at < end {
+        if index == scalar {
+            result = at;
+        }
+        let n: u32 = width(borrow bytes, at, end);
+        if n == 0u32 {
+            return invalid_offset();
+        }
+        at = at + n;
+        index = index + 1u32;
+    }
+    if index == scalar {
+        return end;
+    }
+    return result;
+}
+// Returns the encoded width or zero; no mutation on invalid scalar or insufficient space.
+pub fn encode(value: u32, bytes: borrow mut [u8], at: u32) -> u32 {
+    if value > 1114111u32 {
+        return 0u32;
+    }
+    if value >= 55296u32 {
+        if value <= 57343u32 {
+            return 0u32;
+        }
+    }
+    var n: u32 = 1u32;
+    if value >= 128u32 {
+        n = 2u32;
+    }
+    if value >= 2048u32 {
+        n = 3u32;
+    }
+    if value >= 65536u32 {
+        n = 4u32;
+    }
+    if at > len(bytes) {
+        return 0u32;
+    }
+    if n > len(bytes) - at {
+        return 0u32;
+    }
+    var rest: u32 = value;
+    var i: u32 = n;
+    while i > 1u32 {
+        i = i - 1u32;
+        bytes[at + i] = narrow_u8(128u32 + rest % 64u32);
+        rest = rest / 64u32;
+    }
+    var base: u32 = 0u32;
+    if n == 2u32 {
+        base = 192u32;
+    }
+    if n == 3u32 {
+        base = 224u32;
+    }
+    if n == 4u32 {
+        base = 240u32;
+    }
+    bytes[at] = narrow_u8(base + rest);
+    return n;
+}
+
+// Pure nonempty single-line display text policy. The selected byte prefix is
+// checked; 3 empty, 4 out of bounds/invalid UTF-8, 5 forbidden control.
+pub fn validate_single_line(bytes:borrow [u8],size:u32)->outcome<u32,u8> {
+    if size>len(bytes) {return err::<u32,u8>(4u8);}
+    if size==0u32 {return err::<u32,u8>(3u8);}
+    var at:u32=0u32;
+    while at<size {
+        match decode(borrow bytes,at,size) {
+            ok(cp) {
+                if cp<32 {return err::<u32,u8>(5u8);}
+                if cp>=127 {if cp<=159 {return err::<u32,u8>(5u8);}}
+                if cp==1564 {return err::<u32,u8>(5u8);}
+                if cp==8206 {return err::<u32,u8>(5u8);}
+                if cp==8207 {return err::<u32,u8>(5u8);}
+                if cp>=8232 {if cp<=8238 {return err::<u32,u8>(5u8);}}
+                if cp>=8294 {if cp<=8297 {return err::<u32,u8>(5u8);}}
+                if cp==65279 {return err::<u32,u8>(5u8);}
+            }
+            err(reason) {return err::<u32,u8>(4u8);}
+        }
+        at=at+width(borrow bytes,at,size);
+    }
+    return ok::<u32,u8>(size);
+}

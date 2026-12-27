@@ -1,0 +1,16 @@
+// Copies a validated bounded input into a new owned UTF-8 value.
+pub fn copy(input: borrow [u8], size: u32) -> outcome<string_utf8, u8> {
+    using text = string_utf8();
+    if size > len(input) { return err::<string_utf8, u8>(1u8); }
+    if !str_append(text, borrow input, size) { return err::<string_utf8, u8>(2u8); }
+    return ok::<string_utf8, u8>(move text);
+}
+pub fn relay(result: outcome<string_utf8, u8>) -> outcome<string_utf8, u8> {
+    return move result;
+}
+pub fn count(result: outcome<string_utf8, u8>) -> outcome<u32, u8> {
+    match move result {
+        ok(text) { return ok::<u32, u8>(str_scalars(text)); }
+        err(code) { return err::<u32, u8>(code); }
+    }
+}

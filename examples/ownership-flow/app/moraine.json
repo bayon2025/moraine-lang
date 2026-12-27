@@ -1,0 +1,1 @@
+{"version":1,"name":"morflow","entry":"main.mor","capabilities":["heap","stdout","stderr"],"dependencies":{"routing":{"path":"vendor/routing","version":"1.0.0"}},"tests":[{"name":"flow","args":[],"exit":0,"stdout":"measured=5\ndiscarded=0\nerror=2\n"}]}

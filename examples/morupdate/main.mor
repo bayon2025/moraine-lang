@@ -1,0 +1,39 @@
+import fs "std:fs";
+import io "std:io";
+import utf8 "std:utf8";
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc != 5 { return 2; }
+    using data=alloc_u8(1048576u32);
+    using name=alloc_u8(1024u32);
+    if !buffer_ok(data) { return 6; }
+    if !buffer_ok(name) { return 6; }
+    let old:u32=io.read_arg(argc,3,borrow mut data);
+    if old>len(data) { return 2; }
+    match utf8.count(borrow data,old) { ok(v) {} err(e) { return 2; } }
+    let count:u32=io.read_arg(argc,4,borrow mut data);
+    if count>len(data) { return 2; }
+    let n:u32=io.read_arg(argc,2,borrow mut name);
+    if n==0u32 { return 2; }
+    if n>len(name) { return 2; }
+    match utf8.count(borrow name,n) { ok(v) {} err(e) { return 2; } }
+    match utf8.count(borrow data,count) { ok(v) {} err(e) { return 2; } }
+    let dir:i32=fs.open_arg(1);
+    if dir<0 { return 3; }
+    let tx:i32=fs.atomic_update_begin(dir,2,3);
+    let closed:i32=fs.close(dir);
+    if tx<0 { return 4; }
+    if closed!=0 { let aborted:i32=fs.atomic_abort(tx); return 3; }
+    var i:u32=0u32;
+    while i<count {
+        if fs.atomic_write(tx,widen_u64(widen_u32(data[i])))!=0 {
+            let aborted:i32=fs.atomic_abort(tx);
+            return 5;
+        }
+        i=i+1u32;
+    }
+    let result:i32=fs.atomic_commit(tx);
+    if result<0 { return 5; }
+    if result==1 { let warning:i32=io.eprintln("published; staging cleanup warning"); return 7; }
+    return io.println("updated");
+}

@@ -7,7 +7,7 @@
 需要 GNU as/ld 和已配置的 LLVM 后端；脚本验证和模拟命令使用真实 QEMU x86 系统模拟器。若是用户态解包的 QEMU，只有在需要时传现成固件目录 `--firmware-dir DIR`。
 
 ```sh
-cd ~/work/moraine-lang
+# Run from your extracted SDK or source root.
 out="$(mktemp -d)"
 ./moraine bare build kernel-x86 examples/kernel-console/main.mor -o "$out/kernel.elf"
 ./moraine bare check kernel-x86 "$out/kernel.elf"

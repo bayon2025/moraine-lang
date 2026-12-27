@@ -1,0 +1,1 @@
+{"version":1,"name":"zhrecordresult","entry":"main.mor","capabilities":["heap","stdout","stderr"],"dependencies":{"bundle":{"path":"vendor/bundle","version":"1.0.0"}}}

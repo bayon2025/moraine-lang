@@ -1,0 +1,35 @@
+import json "std:json";
+// Error codes are explicitly u8, while the validated port is i32.
+pub fn port(bytes: borrow [u8], end: u32) -> outcome<i32, u8> {
+    if !json.validate(borrow bytes, end) {
+        return err::<i32, u8>(2u8);
+    }
+    let key: [u8; 4] = [112u8, 111u8, 114u8, 116u8];
+    let at: u32 = json.member(borrow bytes, 0u32, end, slice(key, 0u32, 4u32));
+    if at == json.absent() {
+        return err::<i32, u8>(1u8);
+    }
+    if at == json.duplicate() {
+        return err::<i32, u8>(4u8);
+    }
+    if at == json.invalid() {
+        return err::<i32, u8>(2u8);
+    }
+    match json.integer(borrow bytes, at, end) {
+        ok(n) {
+            if n < 1 {
+                return err::<i32, u8>(3u8);
+            }
+            if n > 65535 {
+                return err::<i32, u8>(3u8);
+            }
+            return ok::<i32, u8>(n);
+        }
+        err(reason) {
+            if reason == 2 {
+                return err::<i32, u8>(3u8);
+            }
+            return err::<i32, u8>(2u8);
+        }
+    }
+}

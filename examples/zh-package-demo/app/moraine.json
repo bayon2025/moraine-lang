@@ -1,0 +1,1 @@
+{"version":1,"name":"zhpet","entry":"main.mor","capabilities":["stdout","stderr"],"dependencies":{"petmath":{"path":"vendor/petmath","version":"1.0.0"}}}

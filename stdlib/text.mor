@@ -159,3 +159,29 @@ pub fn parse_i32(bytes: borrow [u8], start: u32, end: u32) -> outcome {
     }
     return ok(-value);
 }
+
+// Exact byte matching; no normalization or grapheme rules.
+pub fn starts_with(bytes: borrow [u8], end: u32, needle: borrow [u8], size: u32) -> bool {
+    return equals_at(borrow bytes,0u32,end,borrow needle,size);
+}
+
+pub fn ends_with(bytes: borrow [u8], end: u32, needle: borrow [u8], size: u32) -> bool {
+    if size > end { return false; }
+    return equals_at(borrow bytes,end-size,end,borrow needle,size);
+}
+
+// Return match start, or end when not found; empty needle matches start.
+// Invalid range -> end. Use valid ranges to disambiguate.
+pub fn find(bytes: borrow [u8], start: u32, end: u32, needle: borrow [u8], size: u32) -> u32 {
+    if end > len(bytes) { return end; }
+    if start > end { return end; }
+    if size > len(needle) { return end; }
+    if size > end-start { return end; }
+    if size == 0u32 { return start; }
+    var i: u32 = start;
+    while i <= end-size {
+        if equals_at(borrow bytes,i,end,borrow needle,size) { return i; }
+        i = i+1u32;
+    }
+    return end;
+}

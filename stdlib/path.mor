@@ -1,0 +1,76 @@
+// POSIX slash-separated lexical UTF-8 paths, not filesystem authorization.
+import utf8 "std:utf8";
+
+pub fn valid(bytes: borrow [u8], size: u32) -> bool {
+    if size == 0u32 { return false; }
+    if size > len(bytes) { return false; }
+    match utf8.count(borrow bytes,size) {
+        ok(count) {}
+        err(reason) { return false; }
+    }
+    var i: u32 = 0u32;
+    while i < size {
+        if bytes[i] == 0u8 { return false; }
+        i = i + 1u32;
+    }
+    return true;
+}
+
+// Trailing '/' ignored except '/' itself; invalid path -> 2^32-1.
+pub fn basename_end(bytes: borrow [u8], size: u32) -> u32 {
+    if !valid(borrow bytes,size) { return 4294967295u32; }
+    var end: u32 = size;
+    while end > 1u32 {
+        if bytes[end-1u32] != 47u8 { return end; }
+        end = end - 1u32;
+    }
+    return end;
+}
+
+pub fn basename_start(bytes: borrow [u8], size: u32) -> u32 {
+    let end: u32 = basename_end(borrow bytes,size);
+    if end == 4294967295u32 { return end; }
+    if end == 1u32 { return 0u32; }
+    var start: u32 = end;
+    while start > 0u32 {
+        if bytes[start-1u32] == 47u8 { return start; }
+        start = start - 1u32;
+    }
+    return 0u32;
+}
+
+// Prefix length; 0 means no parent component. Root's parent prefix is '/'.
+pub fn dirname_end(bytes: borrow [u8], size: u32) -> u32 {
+    var start: u32 = basename_start(borrow bytes,size);
+    if start == 4294967295u32 { return start; }
+    if start == 0u32 {
+        if bytes[0u32] == 47u8 { return 1u32; }
+        return 0u32;
+    }
+    while start > 1u32 {
+        if bytes[start-1u32] != 47u8 { return start; }
+        start = start - 1u32;
+    }
+    if bytes[0u32] == 47u8 { return 1u32; }
+    return 1u32;
+}
+
+// Join a nonempty left and relative right. No dot resolution, no normalization,
+// no filesystem access. Error 1 invalid path; 2 insufficient capacity. No partial writes.
+pub fn join(left: borrow [u8], left_size: u32, right: borrow [u8], right_size: u32, output: borrow mut [u8]) -> outcome<u32,u8> {
+    if !valid(borrow left,left_size) { return err::<u32,u8>(1u8); }
+    if !valid(borrow right,right_size) { return err::<u32,u8>(1u8); }
+    if right[0u32] == 47u8 { return err::<u32,u8>(1u8); }
+    let end: u32 = basename_end(borrow left,left_size);
+    var separator: u32 = 1u32;
+    if left[end-1u32] == 47u8 { separator = 0u32; }
+    if end > len(output) { return err::<u32,u8>(2u8); }
+    if separator > len(output)-end { return err::<u32,u8>(2u8); }
+    if right_size > len(output)-end-separator { return err::<u32,u8>(2u8); }
+    var i: u32 = 0u32;
+    while i < end { output[i] = left[i]; i = i+1u32; }
+    if separator == 1u32 { output[i] = 47u8; i = i+1u32; }
+    var j: u32 = 0u32;
+    while j < right_size { output[i+j] = right[j]; j = j+1u32; }
+    return ok::<u32,u8>(i+right_size);
+}

@@ -1,0 +1,26 @@
+import route "pkg:routing";
+import io "std:io";
+export fn moraine_main(argc: i32) -> i32 {
+    using prepared = route.prepare(true);
+    using value = route.select(move prepared, true);
+    let count: u32 = route.measure(move value, true);
+    if io.print("measured=") != 0 { return 6; }
+    if io.write_u64(1, widen_u64(count)) != 0 { return 6; }
+    if io.println("") != 0 { return 6; }
+    using discarded = route.prepare(true);
+    let none: u32 = route.measure(move discarded, false);
+    if io.print("discarded=") != 0 { return 6; }
+    if io.write_u64(1, widen_u64(none)) != 0 { return 6; }
+    if io.println("") != 0 { return 6; }
+    using rejected = route.prepare(true);
+    using error = route.select(move rejected, false);
+    match move error {
+        ok(unexpected) { return 7; }
+        err(code) {
+            if io.print("error=") != 0 { return 6; }
+            if io.write_u64(1, widen_u64(widen_u32(code))) != 0 { return 6; }
+            if io.println("") != 0 { return 6; }
+        }
+    }
+    return io.flush(1);
+}

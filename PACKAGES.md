@@ -45,4 +45,116 @@ cp -R examples/package-demo "$work/demo"
 # 串口输入 user，最后输入 exit。
 ```
 
-`user` 目标产出离线链接的 MAPP，仍受独立用户 ABI 限制。包解析只在编译阶段发生，QEMU 不读取宿主的 vendor 目录。没有 registry、远程包、版本范围、任意外部路径和自动依赖安装；此版也没有把本地包工作区集成进编辑器或 SDK 清单。
+`user` 目标产出离线链接的 MAPP，仍受独立用户 ABI 限制。包解析只在编译阶段发生，QEMU 不读取宿主的 vendor 目录。没有 registry、远程包、版本范围、任意外部路径和自动依赖安装；0.19 当时未把本地包工作区集成进编辑器或 SDK 清单；0.42 已支持 LSP 的本地包解析。
+
+## 0.42：独立归档、安装与验证
+
+以前可以直接放置 vendor 源码。现在也可以把自己开发的包独立打包，再从归档安装给另一个工程，不需要复制作者工程。完整例子（新临时目录）：
+
+```sh
+SDK="$(pwd)"  # 在 SDK 根目录运行
+work="$(mktemp -d)"
+cp -R "$SDK/examples/package-archive-demo" "$work/demo"
+cd "$work/demo"
+"$SDK/moraine" package pack --project offset -o offset.morpkg
+"$SDK/moraine" package verify offset.morpkg
+"$SDK/moraine" package install --project math --alias offset offset.morpkg
+"$SDK/moraine" package pack --project math -o math.morpkg
+"$SDK/moraine" package install --project app --alias math math.morpkg offset.morpkg
+"$SDK/moraine" package tree --project app
+"$SDK/moraine" package list --project app
+"$SDK/moraine" project lock --project app
+"$SDK/moraine" project test --locked --project app
+"$SDK/moraine" project run --locked --project app
+```
+
+实际原生输出 `answer=42`。app 使用 `math@1.0.0`，math 使用 `offset@2.0.0`；两份归档相互独立。安装前需在目标 manifest 声明 alias、`vendor/<包名>` 与精确版本；不自动改 manifest，不覆盖已有安装，也不替用户更新 lock 或能力。先审阅代码与内容指纹，再显式 lock。重复安装相同内容仅验证；内容已变化则拒绝。math 归档记录作者打包时的 offset 传递图 SHA-256，同版本不同内容也拒绝。可把两份 `.morpkg` 留作离线包缓存，安装到不同项目；不需要服务器或共享全局缓存。
+
+- `package verify` 输出 JSON：归档格式、名、版本、文件数、包内容 SHA-256（包括 pins）、归档文件 SHA-256、依赖内容 pins；独立 verify 不宣称已验证未提供的依赖归档。
+- `package list` 展平图（格式1，项目和包路径、名、版本、图 SHA256）；`package tree` 为按 alias 嵌套的 JSON 图。
+- 不压缩、不执行安装脚本、不接受链接/路径逃逸/数据文件。仅源码和 manifest，作者先安装好自身依赖才能 pack。包格式有严格大小与深度限制，未支持平台二进制及数据资产。不是签名和来源信任；不执行代码之前仍需读源码、核验独立可信哈希/签名（签名机制后续设计）。
+- 包写入当前工程 vendor 临时目录，校验通过后独立 alias 子树原子发布；普通失败不会覆盖已有内容。进程崩溃可能留下隐藏暂存/锁；确认无安装进程后人工检查，不自动删除。只保证合作工具间串行，不是对具有同一目录写入权限的恶意程序防护。
+- 普通项目能力审计以根 manifest 为准，依赖自己的 capabilities 不授予主程序权限。包安装后普通编译检查内容标记，`--locked` 固定项目完整图；锁与标记都不是签名。
+
+下一阶段路线：版本范围与冲突解析、可审计的共享缓存/离线索引，再逐步加入显式 Git 获取、来源签名/可信 Registry、稳定的发布/兼容政策、分层标准库与跨平台验证。目前无远程下载、自动更新、全局缓存或脚本。
+
+
+## 0.43：共享本地缓存、范围和显式更新
+
+真实示例：两份独立 `number` 源码包（1.0.0/1.1.0），两个不同 app 共用同一个缓存，不依赖作者目录。请在 SDK 根目录运行：
+
+```sh
+SDK="$(pwd)"
+work="$(mktemp -d)"
+cp -R "$SDK/examples/package-resolver-demo" "$work/demo"
+cd "$work/demo"
+"$SDK/moraine" package pack --project number-1 -o number-1.morpkg
+"$SDK/moraine" package pack --project number-2 -o number-2.morpkg
+"$SDK/moraine" package cache-add --cache cache number-1.morpkg
+"$SDK/moraine" package resolve --project app --cache cache
+"$SDK/moraine" project lock --project app
+"$SDK/moraine" project run --locked --project app  # value=42
+
+"$SDK/moraine" package cache-add --cache cache number-2.morpkg
+"$SDK/moraine" package cache-list --cache cache
+"$SDK/moraine" package resolve --project app --cache cache  # locked, 保持1.0.0
+"$SDK/moraine" project run --locked --project app  # value=42
+
+cp -R "$SDK/examples/package-resolver-demo/app" "$work/app2"
+"$SDK/moraine" package resolve --project "$work/app2" --cache cache
+"$SDK/moraine" project lock --project "$work/app2"
+"$SDK/moraine" project run --locked --project "$work/app2"  # value=43
+
+"$SDK/moraine" package resolve --project app --cache cache --update
+# 旧 moraine.lock 保持不变，--locked 此时拒绝旧锁；看过 diff 后主动重新锁定。
+"$SDK/moraine" package tree --project app
+"$SDK/moraine" project lock --project app
+"$SDK/moraine" project run --locked --project app  # value=43
+```
+
+| 约束 | 含义 |
+|---|---|
+| `1.2.3` | 仅 1.2.3 |
+| `^1.2.3` | >=1.2.3，<2.0.0 |
+| `^0.2.3` | >=0.2.3，<0.3.0 |
+| `^0.0.3` | >=0.0.3，<0.0.4 |
+| `>=1.2.0 <1.5.0` | 左闭右开 |
+| `~`、`*`、`||`、预发布和 build metadata | 尚不支持 |
+
+缓存为明确选定的目录，命名为归档 SHA-256 的文件，每次读取复核文件与归档，拒绝同名同版本的不同内容；无需额外软件或服务，不会自动获取远程依赖。只对新项目或已受管理的 vendor 快照使用 resolve；不会覆盖手工 vendor 或损坏/修改过的受管理快照。更新时旧归档仍须在缓存内以核验旧内容。已有 exact/path/显式归档 install 工程可以继续照原流程；不自动迁移。
+
+根依赖按 alias 排序、候选版本数值降序并有界回溯，整棵图同一个包名只能使用一个精确内容；作者打包时的传递内容 pin 保持不可替换。菱形依赖冲突明确拒绝或回溯，不会悄悄并存两版。新版项目锁包含每个包的实际版本、相对路径、archive/content/graph SHA-256；与同一缓存一起可在无 vendor 的新目录重建旧选择。源改动、能力声明或依赖选择变化后仍须显式重锁，包自身权限不能替根项目授予。JSON 输出适合 IDE 读取。没有远程 Registry、预发布、自动下载、脚本、签名或完整 SAT 求解，故仍非成熟包生态。
+
+后续阶段：分层标准库和跨平台/API稳定策略；受控 Git 获取、来源签名/可信 Registry；再开放包发布、依赖生态及生产兼容测试。先把本地缓存、锁与依赖冲突可靠地打牢。
+
+## 中文前端固定依赖预览（0.65）
+
+复用普通包归档、包源哈希、精确版本和普通锁。示例 examples/zh-package-demo，完整指令见 START.md。中文别名只导入 manifest 定义的 pkg:alias，公开函数使用原生 ASCII 名；根权限只许当前实验的 stdout/stderr/heap，不新增网络等权限。
+
+
+## 已检查的普通源码接口与版本比较（0.72 预览）
+- moraine package interface ROOT.morpkg [--dependency DEP.morpkg ...] 只取用户明确提供的canonical归档，实际验 archive content/递归依赖pins/graph limits，隔离临时树校验，按普通被导入包入口走真实编译器/hosted profile和根cap审计。无代码执行、链接、安装、网络、项目锁写入。根必须有明确capabilities与精确版本；普通源码包不能从入口导出 C ABI。所有加载模块真实类型检查，未导入的备用源按内容校验但不宣称编译。缺归档、版本/pin不合、未知格式、无效源、缺权限或无法表示的接口均报错，不给兼容结论。此处仅验证完整性，签名仓库/来源信任仍是独立显式流程。
+- 输出规范化 JSON format=1, kind=moraine-source-interface-preview。元数据包含 SDK 版本、实际 checked target、package/version、archive_sha256、递归 graph_sha256、dependencies（安装槽、包名、精确版本、实际graph摘要）；interface 包含按名称排序的 pub 函数、泛型位置域与每一个有限具体类型参数实例、按原顺序的参数类型/返回、公开名义类型及签名实际引用的外部名义类型（稳定身份为包安装槽|包名|entry或source:相对模块|符号名）、enum顺序及其标量载荷、owned struct字段顺序/所有者种类、根declared/actual required capabilities。参数名/源码位置/实现/临时mN编号不是签名。公开结构类型只是现有 pub enum/owned struct；私人类型或未来未知类型拒绝/不比较。非泛型实例 type_args=[]；泛型定义支持现有1/2参数有限域，规范化成完整笛卡尔积实例，不是任意泛型型变。
+- interface_sha256 = SHA256(canonical JSON {format,kind,package,interface}); 不含 version、graph/archive 内容摘要、SDK版本或目标路径，内容/版本变化但签名与权限不变时接口摘要相同。actual declared/required 权限属于合同，扩大则摘要变化。依赖pin变化单列复核，不直接计作签名变化；引用的外部名义类型形状变化仍是破坏变更。
+- moraine package compare OLD.morpkg NEW.morpkg [--old-dependency ...] [--new-dependency ...] 对双方重新执行相同检查，仅接受归档，不接收可被伪造的接口JSON。要求相同包名，新版本不得早于旧；同精确版本不同内容拒绝。输出 classification（interface-unchanged、compatible-additions、compatible-with-review、breaking）及 breaking/additions/review；新增函数/类型或扩域且旧实例不变视为源码接口新增；删除/签名类型与借用模式变更、枚举变体增删/重排（旧穷尽匹配）、owned struct字段/顺序变化、declared/required权限扩大一律 breaking；权限缩小、依赖内容变化、泛型域变化作为独立review证据。旧实例不变的扩域仍可兼容。接口未变也可能有依赖review。Exit0非breaking，3 breaking，1校验或编译错误；命令不自动确定SemVer bump、升级、重新锁定或授权。仅证明当前支持的源码调用合同，不证明行为、链接、稳定C ABI、平台全覆盖或可信发布。最大16归档/已有64文件4MiB源码与512泛型实例限制，以及2048公开函数实例/256公开类型/2MiB报告限制；超限失败关闭。
+
+0.74 普通接口签名识别有限 affine `outcome<string_utf8,u8>`；报告 schema 1
+不变。拥有结果是新类型，不是旧 scalar outcome 的可兼容替换。声明及实际
+heap 能力会审计；源级比较不保证运行行为或内部 ABI。真实独立包与消费者见
+examples/owned-result。
+
+0.75 接口报告将三个具体向量拥有结果的完整类型名包含在普通签名中；即使
+descriptor布局相同，改变返回/参数载荷元素类型也判定 breaking，根heap审计
+不由包授权替代。旧0.72 scalar与0.74字符串接口摘要保持不变。
+
+0.77 名义拥有结构成功的结果类型采用结构化 type contract：
+`{"owned_outcome":{"ok":{"nominal":"slot|package|module|Type"},"err":"u8"}}`。
+引用实际公开拥有结构并记录其有序字段 shape；相同布局、不同名义身份不兼容，
+改字段元素类型或顺序亦是 breaking。通过限定别名导入的外部名义类型保留其
+真实所属包与模块身份，改本地别名不改变摘要。旧标量/具体owner结果的签名
+仍为原有字符串且摘要不变。schema 1 预览扩展，不暗示固定二进制 ABI。
+
+0.78 支持公开无载荷错误枚举。接口中的 `owned_outcome.err` 或新结构化
+`outcome.err` 指向真正名义身份及有序枚举 shape，改变错误集合（含新增变体）
+判定 breaking：原穷尽调用方必须更新。旧报告的标量和u8结果表示/摘要保持不变；
+改导入别名而不改实际声明不改变接口摘要。新增 schema 1 预览表示并非 ABI 冻结。

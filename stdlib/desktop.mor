@@ -1,0 +1,258 @@
+// Optional hosted SDL2 single main-thread window; bounded own-canvas operations.
+extern "C" fn moraine_desktop_title_clear() -> i32;
+extern "C" fn moraine_desktop_title_byte(b: u64) -> i32;
+extern "C" fn moraine_desktop_open(w: i32, h: i32, hidden: i32) -> i32;
+extern "C" fn moraine_desktop_close(window: i32) -> i32;
+extern "C" fn moraine_desktop_clear(window: i32, rgba: u32) -> i32;
+extern "C" fn moraine_desktop_rect(window: i32, x: i32, y: i32, w: i32, h: i32, rgba: u32) -> i32;
+extern "C" fn moraine_desktop_present(window: i32) -> i32;
+extern "C" fn moraine_desktop_pixel(window: i32, x: i32, y: i32) -> i64;
+extern "C" fn moraine_desktop_text_input(window: i32, enabled: i32) -> i32;
+extern "C" fn moraine_desktop_poll(window: i32, timeout_ms: i32) -> i32;
+extern "C" fn moraine_desktop_event_value(window: i32, field: i32) -> i32;
+extern "C" fn moraine_desktop_text_size(window: i32) -> u64;
+extern "C" fn moraine_desktop_text_byte(window: i32, index: u64) -> u64;
+// Returns generation-checked positive handle or negative error; hidden is explicit.
+pub fn open(title: borrow [u8], width: i32, height: i32, hidden: bool) -> i32 {
+    unsafe {
+        let reset: i32 = moraine_desktop_title_clear();
+        var i: u32 = 0u32;
+        if len(title) == 0u32 {
+            return -1;
+        }
+        if len(title) > 128u32 {
+            return -1;
+        }
+        while i < len(title) {
+            if moraine_desktop_title_byte(widen_u64(widen_u32(title[i]))) != 0 {
+                let discarded: i32 = moraine_desktop_title_clear();
+                return -1;
+            }
+            i = i + 1u32;
+        }
+        var hide: i32 = 0;
+        if hidden {
+            hide = 1;
+        }
+        let result: i32 = moraine_desktop_open(width, height, hide);
+        let cleared: i32 = moraine_desktop_title_clear();
+        return result;
+    }
+}
+
+pub fn close(window: i32) -> i32 {
+    unsafe {
+        return moraine_desktop_close(window);
+    }
+}
+// RGBA packed 0xRRGGBBAA, software renderer; no clipping outside canvas.
+pub fn clear(window: i32, rgba: u32) -> i32 {
+    unsafe {
+        return moraine_desktop_clear(window, rgba);
+    }
+}
+
+pub fn rect(window: i32, x: i32, y: i32, width: i32, height: i32, rgba: u32) -> i32 {
+    unsafe {
+        return moraine_desktop_rect(window, x, y, width, height, rgba);
+    }
+}
+
+pub fn present(window: i32) -> i32 {
+    unsafe {
+        return moraine_desktop_present(window);
+    }
+}
+// Read one pixel of the caller's own backbuffer before present (not screen capture).
+pub fn pixel(window: i32, x: i32, y: i32) -> i64 {
+    unsafe {
+        return moraine_desktop_pixel(window, x, y);
+    }
+}
+
+pub fn text_input(window: i32, enabled: bool) -> i32 {
+    var value: i32 = 0;
+    if enabled {
+        value = 1;
+    }
+    unsafe {
+        return moraine_desktop_text_input(window, value);
+    }
+}
+// 0 none,1 close,2 key down,3 key up,4 button down,5 button up,6 committed text.
+// At most 32 queued events examined; timeout 0..250ms; negative status on error.
+pub fn poll(window: i32, timeout_ms: i32) -> i32 {
+    unsafe {
+        return moraine_desktop_poll(window, timeout_ms);
+    }
+}
+
+pub fn key(window: i32) -> i32 {
+    unsafe {
+        return moraine_desktop_event_value(window, 0);
+    }
+}
+
+pub fn x(window: i32) -> i32 {
+    unsafe {
+        return moraine_desktop_event_value(window, 1);
+    }
+}
+
+pub fn y(window: i32) -> i32 {
+    unsafe {
+        return moraine_desktop_event_value(window, 2);
+    }
+}
+
+pub fn button(window: i32) -> i32 {
+    unsafe {
+        return moraine_desktop_event_value(window, 3);
+    }
+}
+// Valid UTF-8 from last opt-in text event, max31 bytes. Insufficient dest untouched.
+pub fn read_text(window: i32, out: borrow mut [u8]) -> outcome<u32, u8> {
+    unsafe {
+        let size: u64 = moraine_desktop_text_size(window);
+        if size == 0u64 {
+            return err::<u32, u8>(1u8);
+        }
+        if size > 31u64 {
+            return err::<u32, u8>(1u8);
+        }
+        if size > widen_u64(len(out)) {
+            return err::<u32, u8>(2u8);
+        }
+        let n: u32 = narrow_u32(size);
+        var i: u32 = 0u32;
+        while i < n {
+            let value: u64 = moraine_desktop_text_byte(window, widen_u64(i));
+            if value > 255u64 {
+                return err::<u32, u8>(1u8);
+            }
+            out[i] = narrow_u8(narrow_u32(value));
+            i = i + 1u32;
+        }
+        return ok::<u32, u8>(n);
+    }
+}
+// Draw bounded monochrome mask (one byte per pixel, 0 transparent/1 filled).
+// Validate mask and full canvas bounds before drawing. Native failure may leave
+// a partially drawn backbuffer; caller must redraw before presenting.
+pub fn blit_mask(window: i32, x: i32, y: i32, width: i32, height: i32, mask: borrow [u8], rgba: u32) -> i32 {
+    if width < 1 {
+        return -1;
+    }
+    if width > 128 {
+        return -1;
+    }
+    if height < 1 {
+        return -1;
+    }
+    if height > 128 {
+        return -1;
+    }
+    if x < 0 {
+        return -1;
+    }
+    if y < 0 {
+        return -1;
+    }
+    if x > 1280 {
+        return -1;
+    }
+    if y > 960 {
+        return -1;
+    }
+    let n: u32 = to_u32(to_f64(width * height));
+    if len(mask) != n {
+        return -1;
+    }
+    var index: u32 = 0u32;
+    while index < n {
+        if mask[index] > 1u8 {
+            return -1;
+        }
+        index = index + 1u32;
+    }
+    if pixel(window, x, y) < 0i64 {
+        return -1;
+    }
+    if pixel(window, x + width - 1, y + height - 1) < 0i64 {
+        return -1;
+    }
+    var row: i32 = 0;
+    while row < height {
+        var col: i32 = 0;
+        while col < width {
+            let at: u32 = to_u32(to_f64(row * width + col));
+            if mask[at] == 1u8 {
+                if rect(window, x + col, y + row, 1, 1, rgba) != 0 {
+                    return -2;
+                }
+                col = col + 1;
+            } else {
+                col = col + 1;
+            }
+        }
+        row = row + 1;
+    }
+    return 0;
+}
+// Byte-order RGBA8, straight alpha in caller-owned bytes. No file access.
+// PNG is strict RGBA8 noninterlaced IHDR/IDAT/IEND only, <=256x256, <=1MiB.
+extern "C" fn moraine_desktop_image_reset(window: i32, n: u64) -> i32;
+extern "C" fn moraine_desktop_image_byte(window: i32, b: u64) -> i32;
+extern "C" fn moraine_desktop_image_rgba(window: i32, x: i32, y: i32, w: i32, h: i32) -> i32;
+extern "C" fn moraine_desktop_image_png(window: i32, x: i32, y: i32) -> i32;
+fn stage_image(window: i32, pixels: borrow [u8]) -> bool {
+    if len(pixels) > 1048576u32 {
+        return false;
+    }
+    unsafe {
+        if moraine_desktop_image_reset(window, widen_u64(len(pixels))) != 0 {
+            return false;
+        }
+        var i: u32 = 0u32;
+        while i < len(pixels) {
+            if moraine_desktop_image_byte(window, widen_u64(widen_u32(pixels[i]))) != 0 {
+                return false;
+            }
+            i = i + 1u32;
+        }
+    }
+    return true;
+}
+
+pub fn blit_rgba(window: i32, x: i32, y: i32, w: i32, h: i32, pixels: borrow [u8]) -> i32 {
+    if w < 1 {
+        return -1;
+    }
+    if w > 256 {
+        return -1;
+    }
+    if h < 1 {
+        return -1;
+    }
+    if h > 256 {
+        return -1;
+    }
+    if len(pixels) != to_u32(to_f64(w * h * 4)) {
+        return -1;
+    }
+    if !stage_image(window, borrow pixels) {
+        return -1;
+    }
+    unsafe {
+        return moraine_desktop_image_rgba(window, x, y, w, h);
+    }
+}
+
+pub fn blit_png(window: i32, x: i32, y: i32, png: borrow [u8]) -> i32 {
+    if !stage_image(window, borrow png) {
+        return -1;
+    }
+    unsafe {
+        return moraine_desktop_image_png(window, x, y);
+    }
+}

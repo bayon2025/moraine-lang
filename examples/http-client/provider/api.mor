@@ -1,0 +1,54 @@
+import client "std:httpclient";
+import json "std:json";
+import writer "std:jsonwrite";
+pub fn send(tls: bool, post: bool, port: i32, path: borrow [u8], body: borrow [u8], ca: borrow [u8]) -> outcome<client.Reply, u8> {
+    using result = client.request(tls, post, port, borrow path, borrow body, borrow ca);
+    return move result;
+}
+// Synthetic echo protocol; actual service response is validated and decoded.
+pub fn echo(tls: bool, port: i32, message: borrow [u8], ca: borrow [u8]) -> outcome<string_utf8, u8> {
+    using path = string_utf8();
+    if !str_append(path, "/echo") {
+        return err::<string_utf8, u8>(7u8);
+    }
+    using body = string_utf8();
+    if !str_append(body, "{\"text\":") {
+        return err::<string_utf8, u8>(7u8);
+    }
+    using quoted = try writer.quote(borrow message);
+    if !str_append(body, borrow quoted, len(quoted)) {
+        return err::<string_utf8, u8>(7u8);
+    }
+    if !str_append(body, "}") {
+        return err::<string_utf8, u8>(7u8);
+    }
+    using result = client.request(tls, true, port, borrow path, borrow body, borrow ca);
+    match move result {
+        ok(reply) {
+            if reply.status != 200 {
+                return err::<string_utf8, u8>(8u8);
+            }
+            let key: [u8; 4] = [116u8, 101u8, 120u8, 116u8];
+            let at: u32 = json.member(borrow reply.body, 0u32, len(reply.body), slice(key, 0u32, 4u32));
+            if at >= len(reply.body) {
+                return err::<string_utf8, u8>(6u8);
+            }
+            using bytes = alloc_u8(4096u32);
+            if !buffer_ok(bytes) {
+                return err::<string_utf8, u8>(7u8);
+            }
+            let n: u32 = json.decode_string(borrow reply.body, at, len(reply.body), borrow mut bytes);
+            if n > 4096u32 {
+                return err::<string_utf8, u8>(6u8);
+            }
+            using out = string_utf8();
+            if !str_append(out, borrow bytes, n) {
+                return err::<string_utf8, u8>(7u8);
+            }
+            return ok::<string_utf8, u8>(move out);
+        }
+        err(reason) {
+            return err::<string_utf8, u8>(reason);
+        }
+    }
+}

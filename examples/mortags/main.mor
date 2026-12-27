@@ -1,0 +1,77 @@
+import io "std:io";
+fn print_entry(bytes: borrow [u8], size: u32, count: u32) -> i32 {
+    if io.write_u64(1, widen_u64(size)) != 0 {
+        return 5;
+    }
+    if io.print(":") != 0 {
+        return 5;
+    }
+    var i: u32 = 0u32;
+    while i < size {
+        if io.write_byte(1, widen_u64(widen_u32(bytes[i]))) != 0 {
+            return 5;
+        }
+        i = i + 1u32;
+    }
+    if io.print("=") != 0 {
+        return 5;
+    }
+    if io.write_u64(1, widen_u64(count)) != 0 {
+        return 5;
+    }
+    return io.println("");
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc < 2 {
+        let status: i32 = io.eprintln("usage: mortags TAG... (1..4096 tags, 4096 bytes each)");
+        return 2;
+    }
+    if argc > 4097 {
+        return 2;
+    }
+    using scratch = alloc_u8(4096u32);
+    if !buffer_ok(scratch) {
+        return 4;
+    }
+    using tags = map_utf8_u32();
+    var index: i32 = 1;
+    while index < argc {
+        let n: u32 = io.read_arg(argc, index, borrow mut scratch);
+        match map_get(tags, borrow scratch, n) {
+            ok(count) {
+                if !map_put(tags, borrow scratch, n, count + 1u32) {
+                    return 4;
+                }
+            }
+            err(reason) {
+                if reason != 1u8 {
+                    return 3;
+                }
+                if !map_put(tags, borrow scratch, n, 1u32) {
+                    return 4;
+                }
+            }
+        }
+        index = index + 1;
+    }
+    // Second pass emits first occurrence order, then removes that key.
+    index = 1;
+    while index < argc {
+        let n: u32 = io.read_arg(argc, index, borrow mut scratch);
+        match map_remove(tags, borrow scratch, n) {
+            ok(count) {
+                if print_entry(borrow scratch, n, count) != 0 {
+                    return 5;
+                }
+            }
+            err(reason) {
+                if reason != 1u8 {
+                    return 6;
+                }
+            }
+        }
+        index = index + 1;
+    }
+    return 0;
+}

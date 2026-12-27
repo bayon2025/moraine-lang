@@ -1,0 +1,1 @@
+{"version":1,"name":"zhpetapi","entry":"main.mor","capabilities":["heap","net.loopback","stderr","stdout"],"dependencies":{"petapi":{"path":"vendor/petapi","version":"1.1.0"}}}

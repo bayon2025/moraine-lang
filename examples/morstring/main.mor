@@ -1,0 +1,80 @@
+import io "std:io";
+fn print_bytes(bytes: borrow [u8]) -> i32 {
+    var i: u32 = 0u32;
+    while i < len(bytes) {
+        if io.write_byte(1, widen_u64(widen_u32(bytes[i]))) != 0 {
+            return 6;
+        }
+        i = i + 1u32;
+    }
+    return io.println("");
+}
+
+fn number(argc: i32, index: i32, scratch: borrow mut [u8]) -> u32 {
+    let size: u32 = io.read_arg(argc, index, borrow mut scratch);
+    if size == 0u32 {
+        return 4294967295u32;
+    }
+    if size > 6u32 {
+        return 4294967295u32;
+    }
+    var value: u32 = 0u32;
+    var i: u32 = 0u32;
+    while i < size {
+        let digit: u8 = scratch[i];
+        if digit < 48u8 {
+            return 4294967295u32;
+        }
+        if digit > 57u8 {
+            return 4294967295u32;
+        }
+        value = value * 10u32 + widen_u32(digit) - 48u32;
+        i = i + 1u32;
+    }
+    return value;
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc != 5 {
+        let status: i32 = io.eprintln("usage: morstring PREFIX SUFFIX START COUNT");
+        return 2;
+    }
+    using scratch = alloc_u8(65536u32);
+    if !buffer_ok(scratch) {
+        return 5;
+    }
+    using combined = string_utf8();
+    var arg: i32 = 1;
+    while arg <= 2 {
+        let n: u32 = io.read_arg(argc, arg, borrow mut scratch);
+        if !str_append(combined, borrow scratch, n) {
+            return 3;
+        }
+        arg = arg + 1;
+    }
+    let start: u32 = number(argc, 3, borrow mut scratch);
+    let count: u32 = number(argc, 4, borrow mut scratch);
+    using selected = string_utf8();
+    if !str_append_slice(selected, borrow combined, start, count) {
+        return 4;
+    }
+    if print_bytes(borrow combined) != 0 {
+        return 6;
+    }
+    if print_bytes(borrow selected) != 0 {
+        return 6;
+    }
+    if io.print("bytes=") != 0 {
+        return 6;
+    }
+    if io.write_u64(1, widen_u64(len(combined))) != 0 {
+        return 6;
+    }
+    if io.print(" scalars=") != 0 {
+        return 6;
+    }
+    if io.write_u64(1, widen_u64(str_scalars(combined))) != 0 {
+        return 6;
+    }
+    return io.println("");
+}

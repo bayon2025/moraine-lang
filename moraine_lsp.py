@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from moraine import BUILTINS, HOST_TEXT, Compiler, Error, LEX, Modules, STD_MODULES, Token
+from moraine import BUILTINS, HOST_TEXT, Compiler, Error, LEX, Modules, STD_MODULES, Token, GENERIC_DOMAINS
 
 MAX_FRAME = 4 * 1024 * 1024
 MAX_DOC = 1024 * 1024
@@ -21,23 +21,63 @@ IO_DOCS = {
             f'{name}(stream: i32, literal) -> i32'))
     for name, (_, index, _, boolean) in HOST_TEXT.items()
 }
-TYPES = ('bool', 'i8', 'i16', 'i32', 'i64', 'u8', 'u16', 'u32', 'u64', 'ptr', 'unit', 'outcome')
+TYPES = ('bool', 'i8', 'i16', 'i32', 'i64', 'u8', 'u16', 'u32', 'u64', 'f32', 'f64', 'ptr', 'unit', 'outcome')
 DOCS = {
-    'using':'Allocate explicitly or receive a moved owner. Owners stay in their declaring block.',
+    'f32':'IEEE-754 binary32 floating point; explicit decimal suffix, no implicit conversion.',
+    'f64':'IEEE-754 binary64 floating point; default decimal literal type.',
+    'to_f32':'Explicit integer or float conversion to binary32, rounded; narrowing may overflow to infinity.',
+    'to_f64':'Explicit integer or float conversion to binary64, rounded.',
+    'to_i32':'Checked float to i32; traps on nonfinite or outside [-2^31,2^31), truncates toward zero.',
+    'to_u32':'Checked float to u32; traps on nonfinite or outside [0,2^32), truncates toward zero.',
+    'try':'Explicit typed outcome propagation, only as a let/var/using initializer. Same error type; on failure returns after lexical cleanup. Owned outcomes require using try move or a returning call.',
+    'using':'Allocate explicitly, receive a moved owner, or group owners in an owned struct. Cross-if consumption requires all continuing paths to agree; loops, match and unsafe remain ownership barriers.',
+    'owned':'Declare a bounded acyclic owning record of concrete resource leaves, named owned records and integer/bool values. Move resource fields; initialize and assign scalar fields by value.',
     'move':'Transfer the owner without copying the buffer. The original name is consumed.',
-    'free':'Consume a live owner in its declaring block. Later reads or frees are invalid.',
-    'borrow':'Borrow a buffer for a synchronous call, without copying its bytes.',
+    'free':'Consume a live owner; across if branches only when continuing paths agree. Later reads or frees are invalid.',
+    'borrow':'Borrow a buffer or a named shared owned-record view for a synchronous call, without copying heap bytes or transferring ownership. Named records are read-only.',
     'mut':'Request an exclusive writable borrow, unavailable while another loan overlaps.',
-    'outcome':'A tagged result: ok(i32) or err(i32). Handle both branches in match.',
+    'float':'Explicit generic domain T: float, instantiated for f32 and f64.',
+    'number':'Explicit generic domain T: number, instantiated for all fixed-width integers and f32/f64.',
+    'integer':'Explicit generic domain T: integer (default), instantiated for eight fixed-width integers.',
+    'outcome':'A tagged result: legacy i32 or explicit outcome<Success, Error> scalar payloads; owned string_utf8, vec_u8/vec_i32/vec_u32 or named owned struct success with u8 or a non-owning enum error (unit or one integer/bool payload per variant) is affine: using, explicit move and exhaustive match move. Handle both branches in match.',
     'defer':'Capture arguments now; run the cleanup on ordinary block exit in reverse order.',
     'len':'Return the length of an array, slice, owned buffer or borrowed view as u32.',
+    'parallel_map':'Run a bounded native task group on up to 8 threads: pure u32 worker, shared input and exclusive equal-length output (max 4096). Join all before publishing ordered results; failure leaves output unchanged.',
+    'parallel2':'Run two independent u32 workers on native threads and join; returns outcome<u64,u8>.',
+    'task_first':'Return the first u32 result from a successful parallel2 pair.',
+    'task_second':'Return the second u32 result from a successful parallel2 pair.',
+    'vec':'Create a fixed-width integer vector with vec::<T>(); integer widths share a checked 1 MiB byte limit. vec::<string_utf8>() owns text elements with explicit transfers.',
+    'textvec_push_move':'Move the UTF-8 allocation into a text vector, resetting the source owner to empty only on success. Failure preserves both.',
+    'textvec_pop_move':'Move the last text allocation into a fresh/unallocated empty text owner. Failure preserves both.',
+    'textvec_at_len':'Return the byte length at an index without exposing a borrowed element or pointer.',
+    'textvec_payload_capacity':'Total retained text allocation capacity in bytes, bounded to 1 MiB.',
+    'vec_take':'Pop a typed outcome<T,u8> for every integer vector; empty is err(1u8). Legacy byte vec_pop remains unchanged.',
+    'vec_u8':'Create an empty owned growable byte vector using using; no allocation until reserve or push.',
+    'map_u32_u32':'Create an empty owning u32 to u32 map; no allocation until first insert.',
+    'map_utf8_u32':'Create an empty owning UTF-8 key to u32 map; keys are copied, exact byte equality, max 4096 bytes each.',
+    'map_put':'Insert or replace a key and u32 value; false preserves map on illegal key, capacity or allocation failure. Text keys accept literal or borrow + byte count.',
+    'map_get':'Look up key; outcome<u32,u8> error 1 missing, error 2 invalid text key.',
+    'map_remove':'Remove key; outcome<u32,u8> old value, error 1 missing, error 2 invalid text key.',
+    'map_clear':'Clear all entries while retaining allocated capacity.',
+    'string_utf8':'Create an empty owned UTF-8 string; only validated append or clear can mutate it.',
+    'str_append':'Append literal or explicit prefix of a borrowed byte view; false on invalid UTF-8, bounds or capacity/allocation failure.',
+    'str_append_slice':'Append a Unicode scalar range of a fully valid borrowed UTF-8 view; false on failure, destination unchanged.',
+    'str_scalars':'Count Unicode scalars in an owned UTF-8 string (not grapheme clusters).',
+    'str_clear':'Clear owned UTF-8 text, retaining capacity.',
+    'vec_i32':'Create an empty owned growable signed i32 vector using using.',
+    'vec_u32':'Create an empty owned growable unsigned u32 vector using using.',
+    'vec_push':'Append one element of the vector type; false if allocation fails or total byte limit is reached.',
+    'vec_reserve':'Reserve capacity; failure preserves existing contents.',
+    'vec_pop':'Remove last element: legacy outcome for u8, typed outcome<i32,u8> or outcome<u32,u8> for 32-bit vectors; error 1 if empty.',
+    'vec_clear':'Clear logical length, retaining capacity.',
+    'vec_capacity':'Return capacity in elements (u8 elements are bytes).',
     'alloc_u8':'Explicitly allocate and zero a byte buffer. Check buffer_ok before reading.',
     'widen_u64':'Convert u32 to u64 without changing its value.',
     'narrow_u32':'Convert u64 to u32, trapping if the value exceeds u32 max.',
     'narrow_u8':'Convert u32 to u8, trapping if the value exceeds 255.',
     'buffer_ok':'Check whether a byte-buffer allocation succeeded.',
-    'ok':'Construct the successful i32 branch of outcome.',
-    'err':'Construct the error i32 branch of outcome.',
+    'ok':'Construct success with ok(i32) or explicit ok::<Success, Error>(value).',
+    'err':'Construct failure with err(i32) or explicit err::<Success, Error>(value).',
 }
 
 def utf16(text):
@@ -94,11 +134,30 @@ class Symbol:
     detail:str
     kind:int=3
     public:bool=False
+    owner_type:str=None
+    result_owner:tuple=None
+
+def result_owner_at(tokens,index):
+    """Tolerant recognition of explicit outcome<Good, Error> annotations."""
+    if index+5>=len(tokens) or tokens[index].text!='outcome' or tokens[index+1].text!='<':return None
+    def type_at(j):
+        if j>=len(tokens):return '',j
+        name=tokens[j].text;j+=1
+        if name=='vec' and j+2<len(tokens) and tokens[j].text=='<' and tokens[j+2].text=='>':
+            name='vec_'+tokens[j+1].text;j+=3
+        if j+1<len(tokens) and tokens[j].text=='.':
+            name+='.'+tokens[j+1].text;j+=2
+        return name,j
+    good,j=type_at(index+2)
+    if j>=len(tokens) or tokens[j].text!=',':return None
+    bad,j=type_at(j+1)
+    if j>=len(tokens) or tokens[j].text!='>':return None
+    return good,bad
 
 class Index:
     def __init__(self,path,text):
         self.path=path;self.text=text;self.tokens,self.trivia=lex_index(text,path)
-        self.members={};self.imports={};self.bodies=[]
+        self.members={};self.imports={};self.bodies=[];self.enums={};self.records={}
         t=self.tokens;i=0
         while i<len(t):
             cur=t[i].text
@@ -111,7 +170,7 @@ class Index:
             if i+1>=len(t):break
             if t[i].text=='fn':
                 name=t[i+1];j=i+2
-                while j<len(t) and t[j].text not in ('{',';','fn','import','struct'):j+=1
+                while j<len(t) and t[j].text not in ('{',';','fn','import','struct','enum'):j+=1
                 end=t[j].pos if j<len(t) else len(text)
                 if re.fullmatch(WORD,name.text):
                     self.members[name.text]=Symbol(name,' '.join(text[t[first].pos:end].split()),3,pub)
@@ -121,38 +180,122 @@ class Index:
                         depth+=(t[k].text=='{')-(t[k].text=='}');k+=1
                     end=t[k-1].pos if not depth else len(text)
                     params=[]
-                    for p in range(i+3,j-1):
+                    start_params=next((k for k in range(i+2,j) if t[k].text=='('),j)
+                    for p in range(start_params+1,j-1):
                         if t[p].text==')':break
                         if t[p+1].text==':' and re.fullmatch(WORD,t[p].text):
-                            params.append(Symbol(t[p],'parameter',6))
+                            offset=p+2
+                            shared=offset+1<j and t[offset].text=='borrow' and re.fullmatch(WORD,t[offset+1].text) and t[offset+1].text!='mut'
+                            if shared:offset+=1
+                            type_name=t[offset].text if offset<j else ''
+                            if offset+2<j and t[offset+1].text=='.':type_name+='.'+t[offset+2].text
+                            result=result_owner_at(t,p+2)
+                            params.append(Symbol(t[p],'parameter: '+('outcome<'+','.join(result)+'>' if result else ('borrow ' if shared else '')+type_name),6,owner_type=None if result else type_name,result_owner=result))
                     self.bodies.append((j,k,end,params))
                     i=k;continue
                 i=max(j,i+2);continue
+            if t[i].text=='enum' and re.fullmatch(WORD,t[i+1].text):
+                name=t[i+1];self.members[name.text]=Symbol(name,('pub ' if pub else '')+'enum '+name.text,13,pub)
+                j=i+2;variants={}
+                if j<len(t) and t[j].text=='{':
+                    j+=1
+                    while j<len(t) and t[j].text!='}':
+                        if re.fullmatch(WORD,t[j].text):
+                            v=t[j];detail='enum '+name.text+'::'+v.text
+                            if j+1<len(t) and t[j+1].text=='(':
+                                k=j+2
+                                while k<len(t) and t[k].text not in (')','}'):k+=1
+                                detail+='('+''.join(token.text for token in t[j+2:k])+')'
+                                j=k if k<len(t) and t[k].text==')' else max(j,k-1)
+                            variants.setdefault(v.text,Symbol(v,detail,20,pub))
+                        j+=1
+                self.enums[name.text]=variants
+                i=max(i+2,j+1);continue
+            if t[i].text=='owned' and i+2<len(t) and t[i+1].text=='struct':
+                name=t[i+2];self.members[name.text]=Symbol(name,('pub ' if pub else '')+'owned struct '+name.text,7,pub)
+                j=i+3;fields={}
+                if j<len(t) and t[j].text=='{':
+                    j+=1
+                    while j+2<len(t) and t[j].text!='}':
+                        if re.fullmatch(WORD,t[j].text) and t[j+1].text==':':
+                            field=t[j];k=j+3
+                            if k+1<len(t) and t[k].text=='.':k+=2
+                            fields[field.text]=Symbol(field,'owned field '+field.text+': '+''.join(x.text for x in t[j+2:k]),5);j=k
+                        else:j+=1
+                self.records[name.text]=fields;i=max(i+3,j+1);continue
             if t[i].text=='struct' and re.fullmatch(WORD,t[i+1].text):
                 name=t[i+1];self.members[name.text]=Symbol(name,'struct '+name.text,22,False)
-                while i<len(t) and t[i].text!='}':i+=1
+                j=i+2;fields={}
+                if j<len(t) and t[j].text=='{':
+                    j+=1
+                    while j+2<len(t) and t[j].text!='}':
+                        if re.fullmatch(WORD,t[j].text) and t[j+1].text==':':
+                            field=t[j];k=j+2;angle=0
+                            while k<len(t):
+                                word=t[k].text
+                                if angle==0 and word in (',','}'):break
+                                if word=='<':angle+=1
+                                if word=='>':angle-=1
+                                k+=1
+                            fields[field.text]=Symbol(field,'value field '+field.text+': '+''.join(x.text for x in t[j+2:k]),5)
+                            j=k
+                        else:j+=1
+                self.records[name.text]=fields;i=max(i+2,j+1);continue
             i=max(first+1,i+1)
 
-    def scopes(self,caret):
+    def scopes(self,caret,resolve_owner=None):
         for start,limit,end,params in self.bodies:
             if not self.tokens[start].pos<caret<=end:continue
             visible=[{p.token.text:p for p in params}]
+            matches=[None]
             tokens=self.tokens
             for i in range(start+1,limit):
                 t=tokens[i]
                 if t.pos>=caret:break
                 if t.text=='{':
-                    visible.append({})
+                    matched=None
+                    if (i>=3 and tokens[i-3].text=='match' and tokens[i-2].text=='move') or (i>=2 and tokens[i-2].text=='match'):
+                        source=tokens[i-1].text
+                        for frame in reversed(visible):
+                            if source in frame:matched=frame[source].result_owner;break
+                    visible.append({});matches.append(matched)
                     if i>=4 and tokens[i-4].text in ('ok','err') and tokens[i-3].text=='(' and tokens[i-1].text==')':
-                        n=tokens[i-2];visible[-1][n.text]=Symbol(n,'outcome payload: i32',6)
-                elif t.text=='}' and len(visible)>1:visible.pop()
+                        n=tokens[i-2];parts=matches[-2] if len(matches)>1 else None
+                        success=tokens[i-4].text=='ok';payload=parts[0 if success else 1] if parts else None
+                        visible[-1][n.text]=Symbol(n,'outcome payload: '+payload if payload else 'outcome payload (branch-specific type)',6,owner_type=payload if success else None)
+                    elif i>=6 and tokens[i-6].text==tokens[i-5].text==':' and tokens[i-3].text=='(' and tokens[i-1].text==')' and re.fullmatch(WORD,tokens[i-2].text):
+                        n=tokens[i-2];visible[-1][n.text]=Symbol(n,'enum payload (branch-specific type)',6)
+                elif t.text=='}' and len(visible)>1:visible.pop();matches.pop()
                 elif t.text in ('let','var','using') and i+1<limit:
                     n=tokens[i+1]
                     if n.pos+len(n.text)<=caret and re.fullmatch(WORD,n.text):
                         detail=t.text+' '+n.text
-                        if t.text=='using':detail+=': owned buffer'
-                        elif i+3<limit and tokens[i+2].text==':':detail+=': '+tokens[i+3].text
-                        visible[-1][n.text]=Symbol(n,detail,6)
+                        owner_type=None;result=None
+                        if t.text=='using':
+                            detail+=': owned buffer'
+                            if i+3<limit and tokens[i+2].text==':':
+                                result=result_owner_at(tokens,i+3)
+                                if not result and resolve_owner:
+                                    annotation=tokens[i+3].text
+                                    if i+5<limit and tokens[i+4].text=='.':annotation+='.'+tokens[i+5].text
+                                    owner_type=resolve_owner(annotation)
+                            if result:detail=t.text+' '+n.text+': outcome<'+','.join(result)+'>'
+                            if i+3<limit and tokens[i+2].text=='=':
+                                candidate=tokens[i+3].text
+                                if candidate in self.records and self.members[candidate].kind==7:owner_type=candidate
+                                elif candidate!='move' and resolve_owner:
+                                    if i+5<limit and tokens[i+4].text=='.':candidate+='.'+tokens[i+5].text
+                                    owner_type=resolve_owner(candidate)
+                                elif candidate=='move' and i+4<limit:
+                                    source=tokens[i+4].text
+                                    for frame in reversed(visible):
+                                        if source in frame:owner_type=frame[source].owner_type;result=frame[source].result_owner;break
+                            if owner_type:detail=t.text+' '+n.text+': owned struct '+owner_type
+                        elif i+3<limit and tokens[i+2].text==':':
+                            name=tokens[i+3].text;result=result_owner_at(tokens,i+3)
+                            detail+=': '+('outcome<'+','.join(result)+'>' if result else name)
+                            if name in self.records and self.members[name].kind==22:owner_type=name
+                        visible[-1][n.text]=Symbol(n,detail,6,owner_type=owner_type,result_owner=result)
             merged={}
             for frame in visible:merged.update(frame)
             return merged
@@ -225,17 +368,28 @@ class Server:
     def validate_text(self,value):
         if not isinstance(value,str) or len(value.encode('utf-8'))>MAX_DOC:raise ValueError('document exceeds 1 MiB')
 
+    def source_graph(self,path):
+        root=self.project_root(path);manifest=root/'moraine.json';package_graph=None
+        if manifest.exists() or manifest.is_symlink():
+            from moraine_packages import read_json,resolve_project
+            config=read_json(manifest)
+            if not isinstance(config,dict):raise ValueError('invalid project manifest')
+            if config.get('dependencies'):
+                package_graph=resolve_project(manifest,config)
+        return Modules(path,overlays=self.overlays(),project_root=root,package_graph=package_graph)
+
     def diagnostics(self):
         overlays=self.overlays();errors={};seen=set()
         for path in sorted(overlays):
-            graph=Modules(path,overlays=overlays,project_root=self.project_root(path))
+            graph=None
             try:
                 self.workspace_path(path.as_uri())
+                graph=self.source_graph(path)
                 Compiler(graph.parse(path),self.target).compile()
             except (Error, OSError, UnicodeError, RecursionError, ValueError) as caught:
                 if isinstance(caught,Error):
                     origin=caught.token.origin or path
-                    text=graph.sources.get(origin,overlays.get(origin,''))
+                    text=(graph.sources if graph else {}).get(origin,overlays.get(origin,''))
                     pos=caught.token.pos
                     # Use the source token since resolved names can include internal namespaces.
                     token=LEX.match(text,pos)
@@ -297,8 +451,8 @@ class Server:
     def imported(self,index,alias):
         record=index.imports.get(alias)
         if not record:return None
-        graph=Modules(index.path,overlays=self.overlays(),project_root=self.project_root(index.path))
         try:
+            graph=self.source_graph(index.path)
             target=graph.import_path(index.path,record[1])
             # Built-ins are read-only and resolved from the compiler bundle, not arbitrary URIs.
             if target in STD_MODULES.values():
@@ -307,20 +461,87 @@ class Server:
             return self.index(target)
         except (Error,ValueError,OSError,UnicodeError):return None
 
+    def enum_symbols(self,index,qualifier):
+        if '.' in qualifier:
+            alias,name=qualifier.split('.',1);doc=self.imported(index,alias)
+            if doc and name in doc.enums and doc.members[name].public:return doc,doc.enums[name]
+        elif qualifier in index.enums:return index,index.enums[qualifier]
+        return None,{}
+
+    def owner_fields(self,index,qualifier):
+        if qualifier and '.' in qualifier:
+            alias,name=qualifier.split('.',1);doc=self.imported(index,alias)
+            if doc and name in doc.records and doc.members[name].public:return doc,doc.records[name]
+        elif qualifier in index.records:return index,index.records[qualifier]
+        return None,{}
+
+    def nested_owner_fields(self,index,local,path):
+        base,*fields=path.split('.')
+        binding=(local or {}).get(base)
+        if not binding or not binding.owner_type:return None,{}
+        doc,members=self.owner_fields(index,binding.owner_type)
+        for field in fields:
+            symbol=members.get(field)
+            if not doc or not symbol:return None,{}
+            ty=symbol.detail.rsplit(': ',1)[-1]
+            doc,members=self.owner_fields(doc,ty)
+        return doc,members
+
+    def owner_result(self,index,candidate):
+        if '.' in candidate:
+            alias,name=candidate.split('.',1);doc=self.imported(index,alias)
+            if not doc:return None
+            member=doc.members.get(name)
+            if not member or not member.public:return None
+            if name in doc.records:return candidate
+            match=re.search(r'->\s*('+WORD+r')$',member.detail)
+            if match and match[1] in doc.records and doc.members[match[1]].public:return alias+'.'+match[1]
+        else:
+            if candidate in index.records:return candidate
+            member=index.members.get(candidate)
+            if member:
+                match=re.search(r'->\s*((?:'+WORD+r'\.)?'+WORD+r')$',member.detail)
+                if match and self.owner_fields(index,match[1])[0]:return match[1]
+        return None
+
     def language(self,method,params):
         path=self.workspace_path(params['textDocument']['uri']);index=self.index(path)
         if not index:return [] if method.endswith('/completion') else None
         caret=offset(index.text,params['position'])
         if index.in_trivia(caret):return [] if method.endswith('/completion') else None
-        local=index.scopes(caret)
+        local=index.scopes(caret,lambda candidate:self.owner_result(index,candidate))
         if method.endswith('/completion'):
             before=index.text[index.text.rfind('\n',0,caret)+1:caret]
-            qualified=re.search(r'('+WORD+r')\.([A-Za-z_0-9]*)$',before)
+            variant=re.search(r'((?:'+WORD+r'\.)?'+WORD+r')::([A-Za-z_0-9]*)$',before)
+            qualified=re.search(r'('+WORD+r'(?:\.'+WORD+r')*)\.([A-Za-z_0-9]*)$',before)
             fragment=re.search(r'[A-Za-z_][A-Za-z0-9_]*$',before)
             items={}
             def add(label,kind,detail):items.setdefault(label,{'label':label,'kind':kind,'detail':detail})
-            if qualified:
-                alias,prefix=qualified.groups();module=self.imported(index,alias)
+            type_args=re.search(r'((?:'+WORD+r'\.)?'+WORD+r')::\s*<\s*((?:'+WORD+r'\s*,\s*)?)([A-Za-z_0-9]*)$',before)
+            if type_args:
+                callee,prior,prefix=type_args.groups()
+                module=index;name=callee
+                if '.' in callee:
+                    alias,name=callee.split('.',1);module=self.imported(index,alias)
+                symbol=module.members.get(name) if module else None
+                if callee=='vec' and not prior:
+                    for label in GENERIC_DOMAINS['integer']:add(label,25,'Fixed-width vector element type')
+                    add('string_utf8',25,'Owning UTF-8 text vector element')
+                if symbol and (module is index or symbol.public):
+                    generic=re.search(r'fn\s+'+WORD+r'\s*<([^>]+)>',symbol.detail)
+                    if generic:
+                        params=generic[1].split(',');position=1 if prior else 0
+                        if position<len(params):
+                            parts=params[position].split(':');domain=parts[1].strip() if len(parts)==2 else 'integer'
+                            for label in GENERIC_DOMAINS.get(domain,()):add(label,25,'Explicit '+domain+' type argument')
+            elif variant:
+                qualifier,prefix=variant.groups();_,symbols=self.enum_symbols(index,qualifier)
+                for label,symbol in symbols.items():add(label,symbol.kind,symbol.detail)
+            elif qualified:
+                alias,prefix=qualified.groups();record=(local or {}).get(alias.split('.')[0])
+                if record and record.owner_type:
+                    for label,symbol in self.nested_owner_fields(index,local,alias)[1].items():add(label,symbol.kind,symbol.detail)
+                module=None if record and record.owner_type or '.' in alias else self.imported(index,alias)
                 if module:
                     for label,symbol in module.members.items():
                         if symbol.public:add(label,symbol.kind,symbol.detail)
@@ -332,10 +553,12 @@ class Server:
                 prefix=fragment[0] if fragment else ''
                 tail=before[:fragment.start()] if fragment else before
                 typing=bool(re.search(r'(:|->)\s*$',tail))
-                if typing:
+                if re.search(r'fn\s+'+WORD+r'\s*<[^>{}]*\b[A-Z][A-Za-z0-9]*\s*:\s*$',tail):
+                    for label in ('integer','float','number'):add(label,25,DOCS[label])
+                elif typing:
                     for label in TYPES:add(label,25,'Moraine type')
                     for label,symbol in index.members.items():
-                        if symbol.kind==22:add(label,22,symbol.detail)
+                        if symbol.kind in (22,13,7):add(label,symbol.kind,symbol.detail)
                 else:
                     for source in (local or {},index.members):
                         for label,symbol in source.items():add(label,symbol.kind,symbol.detail)
@@ -344,13 +567,24 @@ class Server:
                         for name in sorted(BUILTINS|set(DOCS)):add(name,3 if name in BUILTINS else 14,DOCS.get(name,'Moraine built-in'))
                         for name in ('let','var','return','if','while','match','unsafe'):add(name,14,'Moraine keyword')
                     else:
-                        for name in ('import','fn','pub','export','extern','struct'):add(name,14,'Moraine declaration')
+                        for name in ('import','fn','pub','export','extern','struct','enum','owned'):add(name,14,'Moraine declaration')
             return [items[k] for k in sorted(items) if k.startswith(prefix)][:100]
         token,alias=index.word(caret)
         if not token:return None
         doc=index;symbol=None;intrinsic=None
-        if alias:
-            imported=self.imported(index,alias)
+        preceding=index.text[index.text.rfind('\n',0,token.pos)+1:token.pos]
+        variant=re.search(r'((?:'+WORD+r'\.)?'+WORD+r')::\s*$',preceding)
+        if variant:
+            found,symbols=self.enum_symbols(index,variant.group(1))
+            if found:doc=found;symbol=symbols.get(token.text)
+        elif alias:
+            chain=re.search(r'('+WORD+r'(?:\.'+WORD+r')*)\.\s*$',preceding)
+            alias=chain[1] if chain else alias
+            record=(local or {}).get(alias.split('.')[0])
+            if record and record.owner_type:
+                found,fields=self.nested_owner_fields(index,local,alias)
+                if found:doc=found;symbol=fields.get(token.text)
+            imported=None if record and record.owner_type or '.' in alias else self.imported(index,alias)
             if imported:
                 member=imported.members.get(token.text)
                 if member and member.public:symbol=member;doc=imported

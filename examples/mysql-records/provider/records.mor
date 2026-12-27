@@ -1,0 +1,236 @@
+import db "std:mysql";
+fn open(socket: borrow [u8], user: borrow [u8], password: borrow [u8], schema: borrow [u8]) -> i32 {
+    return db.open(borrow socket, borrow user, borrow password, borrow schema);
+}
+
+fn insert(conn: i32, id: i32, value: i32, label: borrow [u8]) -> i32 {
+    using sql = string_utf8();
+    if !str_append(sql, "INSERT INTO records(id,value,label,optional) VALUES(?,?,?,?)") {
+        return -1;
+    }
+    let stmt: i32 = db.prepare(conn, borrow sql);
+    if stmt < 0 {
+        return stmt;
+    }
+    var status: i32 = db.bind_i32(stmt, 1, id);
+    if status == 0 {
+        status = db.bind_i32(stmt, 2, value);
+    }
+    if status == 0 {
+        status = db.bind_text(stmt, 3, borrow label);
+    }
+    if status == 0 {
+        status = db.bind_null(stmt, 4);
+    }
+    if status == 0 {
+        status = db.step(stmt);
+    }
+    if status == 0 {
+        match db.affected(stmt) {
+            ok(n) {
+                if n != 1 {
+                    status = -1;
+                }
+            }
+            err(e) {
+                status = -1;
+            }
+        }
+    }
+    let final: i32 = db.finalize(stmt);
+    if status != 0 {
+        return status;
+    }
+    return final;
+}
+
+fn update(conn: i32, id: i32, value: i32, label: borrow [u8]) -> i32 {
+    using sql = string_utf8();
+    if !str_append(sql, "UPDATE records SET value=?,label=? WHERE id=?") {
+        return -1;
+    }
+    let stmt: i32 = db.prepare(conn, borrow sql);
+    if stmt < 0 {
+        return stmt;
+    }
+    var status: i32 = db.bind_i32(stmt, 1, value);
+    if status == 0 {
+        status = db.bind_text(stmt, 2, borrow label);
+    }
+    if status == 0 {
+        status = db.bind_i32(stmt, 3, id);
+    }
+    if status == 0 {
+        status = db.step(stmt);
+    }
+    if status == 0 {
+        match db.affected(stmt) {
+            ok(n) {
+                if n != 1 {
+                    status = -1;
+                }
+            }
+            err(e) {
+                status = -1;
+            }
+        }
+    }
+    let final: i32 = db.finalize(stmt);
+    if status != 0 {
+        return status;
+    }
+    return final;
+}
+
+fn delete(conn: i32, id: i32) -> i32 {
+    using sql = string_utf8();
+    if !str_append(sql, "DELETE FROM records WHERE id=?") {
+        return -1;
+    }
+    let stmt: i32 = db.prepare(conn, borrow sql);
+    if stmt < 0 {
+        return stmt;
+    }
+    var status: i32 = db.bind_i32(stmt, 1, id);
+    if status == 0 {
+        status = db.step(stmt);
+    }
+    if status == 0 {
+        match db.affected(stmt) {
+            ok(n) {
+                if n != 1 {
+                    status = -1;
+                }
+            }
+            err(e) {
+                status = -1;
+            }
+        }
+    }
+    let final: i32 = db.finalize(stmt);
+    if status != 0 {
+        return status;
+    }
+    return final;
+}
+// mode1=create,2=update,3=delete. Begin/commit or rollback, always close.
+pub fn change(socket: borrow [u8], user: borrow [u8], password: borrow [u8], schema: borrow [u8], mode: i32, id: i32, value: i32, label: borrow [u8], commit: bool) -> i32 {
+    if mode < 1 {
+        return -1;
+    }
+    if mode > 3 {
+        return -1;
+    }
+    if id < 1 {
+        return -1;
+    }
+    let conn: i32 = open(borrow socket, borrow user, borrow password, borrow schema);
+    if conn < 0 {
+        return conn;
+    }
+    if db.begin(conn) != 0 {
+        let closed: i32 = db.close(conn);
+        return -1;
+    }
+    var status: i32 = -1;
+    if mode == 1 {
+        status = insert(conn, id, value, borrow label);
+    }
+    if mode == 2 {
+        status = update(conn, id, value, borrow label);
+    }
+    if mode == 3 {
+        status = delete(conn, id);
+    }
+    if status == 0 {
+        if commit {
+            status = db.commit(conn);
+        } else {
+            status = db.rollback(conn);
+        }
+    } else {
+        let rolled: i32 = db.rollback(conn);
+    }
+    let closed: i32 = db.close(conn);
+    if status != 0 {
+        return status;
+    }
+    return closed;
+}
+
+pub owned struct Record {
+    value: i32,
+    label: string_utf8
+}
+
+fn read(stmt: i32) -> outcome<Record, u8> {
+    let status: i32 = db.step(stmt);
+    if status == 0 {
+        return err::<Record, u8>(2u8);
+    }
+    if status != 1 {
+        return err::<Record, u8>(1u8);
+    }
+    if db.kind(stmt, 2) != 5 {
+        return err::<Record, u8>(1u8);
+    }
+    let value: i32 = try db.read_i32(stmt, 0);
+    using bytes = alloc_u8(4096u32);
+    if !buffer_ok(bytes) {
+        return err::<Record, u8>(1u8);
+    }
+    let n: u32 = try db.read_text(stmt, 1, borrow mut bytes);
+    using label = string_utf8();
+    if !str_append(label, borrow bytes, n) {
+        return err::<Record, u8>(1u8);
+    }
+    if db.step(stmt) != 0 {
+        return err::<Record, u8>(1u8);
+    }
+    using record = Record(value, move label);
+    return ok::<Record, u8>(move record);
+}
+
+fn query(conn: i32, id: i32) -> outcome<Record, u8> {
+    using sql = string_utf8();
+    if !str_append(sql, "SELECT value,label,optional FROM records WHERE id=? LIMIT 1") {
+        return err::<Record, u8>(1u8);
+    }
+    let stmt: i32 = db.prepare(conn, borrow sql);
+    if stmt < 0 {
+        return err::<Record, u8>(1u8);
+    }
+    if db.bind_i32(stmt, 1, id) != 0 {
+        let final: i32 = db.finalize(stmt);
+        return err::<Record, u8>(1u8);
+    }
+    using result = read(stmt);
+    if db.finalize(stmt) != 0 {
+        return err::<Record, u8>(1u8);
+    }
+    return move result;
+}
+
+pub fn lookup(socket: borrow [u8], user: borrow [u8], password: borrow [u8], schema: borrow [u8], id: i32) -> outcome<Record, u8> {
+    let conn: i32 = open(borrow socket, borrow user, borrow password, borrow schema);
+    if conn < 0 {
+        return err::<Record, u8>(1u8);
+    }
+    using result = query(conn, id);
+    if db.close(conn) != 0 {
+        return err::<Record, u8>(1u8);
+    }
+    return move result;
+}
+
+pub fn value(record: borrow Record) -> i32 {
+    return record.value;
+}
+
+pub fn label(record: borrow Record) -> outcome<string_utf8, u8> {
+    using out = string_utf8();
+    if !str_append(out, borrow record.label, len(record.label)) {
+        return err::<string_utf8, u8>(1u8);
+    }
+    return ok::<string_utf8, u8>(move out);
+}

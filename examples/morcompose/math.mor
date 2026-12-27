@@ -1,0 +1,6 @@
+pub fn add<T: number>(a:T,b:T)->T {return a+b;}
+pub fn ratio<T: float>(a:T,b:T)->outcome<T,u8> {
+    // x-x is zero for finite values; this example uses finite inputs only.
+    if b==b-b { return err::<T,u8>(1u8); }
+    return ok::<T,u8>(a/b);
+}

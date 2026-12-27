@@ -1,4 +1,5 @@
 import contextlib
+import json
 import pathlib
 import select
 import shutil
@@ -66,6 +67,27 @@ class LoopbackNetworkTests(unittest.TestCase):
             if len(data) > 4096:
                 raise AssertionError("unbounded HTTP response")
         return bytes(data)
+
+    def test_multiple_queued_connections_and_json(self):
+        program = self.morserve()
+        server = subprocess.Popen([program, "0", "4"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            self.assertTrue(select.select([server.stdout], [], [], 4)[0])
+            port = int(server.stdout.readline().strip().split(b"=")[1])
+            with contextlib.ExitStack() as stack:
+                clients = [stack.enter_context(socket.create_connection(("127.0.0.1", port), timeout=4)) for _ in range(4)]
+                for client, path in zip(clients, [b"/missing", b"/health", b"/api/status", b"/"]):
+                    client.sendall(b"GET " + path + b" HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                responses = [self.exchange(client) for client in clients]
+                self.assertIn(b"404 Not Found", responses[0])
+                self.assertEqual(json.loads(responses[1].split(b"\r\n\r\n")[1]), {"status": "ok"})
+                self.assertEqual(json.loads(responses[2].split(b"\r\n\r\n")[1]), {"service": 'Moraine "HTTP"'})
+                self.assertIn(b"Hello from Moraine", responses[3])
+            self.assertEqual(server.wait(timeout=4), 0)
+        finally:
+            if server.poll() is None:
+                server.kill()
+            server.communicate(timeout=2)
 
     def test_http_routes_actual_native_one_shot(self):
         program = self.morserve()

@@ -1,0 +1,1 @@
+{"version":1,"name":"morvector","entry":"main.mor","capabilities":["heap","stdout","stderr"],"dependencies":{"data":{"path":"vendor/vectorwork","version":"1.0.0"}},"tests":[{"name":"native generic data","args":[],"exit":0,"stdout":"18446744073709551615\n"}]}

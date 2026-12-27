@@ -1,0 +1,37 @@
+import io "std:io";
+import hash "std:hash";
+import bytes "std:bytes";
+fn close_file(file:i32)->unit { let ignored:i32=io.close(file); }
+export fn moraine_main(argc:i32)->i32 {
+    if argc!=2 { return 2; }
+    using state=alloc_u8(hash.sha256_state_size());
+    using chunk=alloc_u8(4096u32);
+    using digest=alloc_u8(32u32);
+    using hex=alloc_u8(64u32);
+    if !buffer_ok(state) { return 5; } if !buffer_ok(chunk) { return 5; }
+    if !buffer_ok(digest) { return 5; } if !buffer_ok(hex) { return 5; }
+    match hash.sha256_init(borrow mut state) { ok(n) {} err(e) { return 5; } }
+    let file:i32=io.open_file_arg(1);
+    if file<0 { return 3; }
+    defer close_file(file);
+    var total:u32=0u32;
+    var used:u32=0u32;
+    var b:u64=io.read_byte(file);
+    while b<=255u64 {
+        if total>=16777216u32 { return 4; }
+        chunk[used]=narrow_u8(narrow_u32(b));
+        used=used+1u32; total=total+1u32;
+        if used==4096u32 {
+            match hash.sha256_update(borrow mut state,borrow chunk,used) { ok(n) {} err(e) { return 5; } }
+            used=0u32;
+        }
+        b=io.read_byte(file);
+    }
+    if io.is_error(b) { return 3; }
+    match hash.sha256_update(borrow mut state,borrow chunk,used) { ok(n) {} err(e) { return 5; } }
+    match hash.sha256_finish(borrow mut state,borrow mut digest) { ok(n) {} err(e) { return 5; } }
+    match bytes.hex_encode(borrow digest,32u32,borrow mut hex) { ok(n) {} err(e) { return 5; } }
+    var i:u32=0u32;
+    while i<64u32 { if io.write_byte(1,widen_u64(widen_u32(hex[i])))!=0 { return 6; } i=i+1u32; }
+    return io.println("");
+}

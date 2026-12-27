@@ -1,0 +1,64 @@
+import io "std:io";
+
+// Raw LF-delimited records; a final nonempty unterminated record counts.
+struct Report { total:u64, records:u64, empty:u64, longest:u64, status:i32 }
+fn scan(file:i32, chunk:borrow mut [u8])->Report {
+    var total:u64=0u64;
+    var records:u64=0u64;
+    var empty:u64=0u64;
+    var longest:u64=0u64;
+    var length:u64=0u64;
+    var done:bool=false;
+    while !done {
+        match io.read_chunk(file,borrow mut chunk) {
+            ok(n) {
+                if n==0u32 { done=true; }
+                else {
+                    if widen_u64(n)>16777216u64-total { return Report(0u64,0u64,0u64,0u64,4); }
+                    total=total+widen_u64(n);
+                    var i:u32=0u32;
+                    while i<n {
+                        if chunk[i]==10u8 {
+                            records=records+1u64;
+                            if length==0u64 { empty=empty+1u64; }
+                            if length>longest { longest=length; }
+                            length=0u64;
+                        } else { length=length+1u64; }
+                        i=i+1u32;
+                    }
+                }
+            }
+            err(e) { return Report(0u64,0u64,0u64,0u64,3); }
+        }
+    }
+    if length>0u64 {
+        records=records+1u64;
+        if length>longest { longest=length; }
+    }
+    return Report(total,records,empty,longest,0);
+}
+fn output(report:Report)->i32 {
+    if io.print("bytes=")!=0 { return 6; }
+    if io.write_u64(1,report.total)!=0 { return 6; }
+    if io.print(" records=")!=0 { return 6; }
+    if io.write_u64(1,report.records)!=0 { return 6; }
+    if io.print(" empty=")!=0 { return 6; }
+    if io.write_u64(1,report.empty)!=0 { return 6; }
+    if io.print(" longest=")!=0 { return 6; }
+    if io.write_u64(1,report.longest)!=0 { return 6; }
+    if io.println("")!=0 { return 6; }
+    if io.flush(1)!=0 { return 6; }
+    return 0;
+}
+export fn moraine_main(argc:i32)->i32 {
+    if argc!=2 { return 2; }
+    using chunk=alloc_u8(4096u32);
+    if !buffer_ok(chunk) { return 5; }
+    let file:i32=io.open_file_arg(1);
+    if file<0 { return 3; }
+    let result:Report=scan(file,borrow mut chunk);
+    let closed:i32=io.close(file);
+    if result.status!=0 { return result.status; }
+    if closed!=0 { return 3; }
+    return output(result);
+}

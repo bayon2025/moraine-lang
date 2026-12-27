@@ -1,0 +1,14 @@
+import io "std:io";
+export fn moraine_main(argc:i32)->i32 {
+    if io.println("你好，世界！")!=0 {return 74;}
+    using message=string_utf8();
+    if !str_append(message,"Moraine") {return 75;}
+    if !str_append(message,"，欢迎你 😀") {return 75;}
+    match io.write_chunk(1,borrow message,len(message)) {
+        ok(written) {}
+        err(reason) {return 74;}
+    }
+    if io.println("")!=0 {return 74;}
+    if io.flush(1)!=0 {return 74;}
+    return 0;
+}

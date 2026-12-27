@@ -1,0 +1,24 @@
+import data "pkg:data";
+import io "std:io";
+fn check_direct()->outcome<u32,u8>{
+    using inputs=vec::<u32>();using outputs=vec::<u32>();
+    var i:u32=0u32;
+    while i<11u32{
+        if !vec_push(inputs,10u32-i){return err::<u32,u8>(4u8);}
+        if !vec_push(outputs,0u32){return err::<u32,u8>(4u8);}
+        i=i+1u32;
+    }
+    let n:u32=try parallel_map(data.score,borrow inputs,borrow mut outputs,8u32);
+    i=0u32;
+    while i<n{if outputs[i]!=data.score(inputs[i]){return err::<u32,u8>(5u8);}i=i+1u32;}
+    return ok::<u32,u8>(n);
+}
+export fn moraine_main(argc:i32)->i32{
+    let result:outcome<u32,u8> = data.batch(128u32,4u32);
+    match result{ok(n){if io.write_u64(1,widen_u64(n))!=0{return 6;}if io.println("")!=0{return 6;}}err(e){return 7;}}
+    let direct:outcome<u32,u8> = check_direct();
+    match direct{ok(n){if io.write_u64(1,widen_u64(n))!=0{return 6;}if io.println("")!=0{return 6;}}err(e){return 8;}}
+    let invalid:outcome<u32,u8> = data.batch(2u32,0u32);
+    match invalid{ok(n){return 9;}err(e){if e!=2u8{return 10;}}}
+    return io.flush(1);
+}

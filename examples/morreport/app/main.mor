@@ -1,0 +1,95 @@
+import io "std:io";
+import cli "std:cli";
+import report "pkg:report";
+
+fn usage_error() -> i32 {
+    let status: i32 = io.eprintln("invalid arguments");
+    return 2;
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc == 2 {
+        if io.arg_is(1,"--help") {
+            return io.println("usage: morreport [--label TEXT|--quiet] [--] CONFIG");
+        }
+    }
+    if argc > 64 { return usage_error(); }
+    var path: i32 = -1;
+    var label: i32 = -1;
+    var quiet: bool = false;
+    var literal: bool = false;
+    var i: i32 = 1;
+    while i < argc {
+        let kind: i32 = cli.classify(argc,i);
+        if literal {
+            if path != -1 { return usage_error(); }
+            path = i;
+        } else {
+            if kind == 2 {
+                literal = true;
+                if i == argc - 1 { return usage_error(); }
+            } else {
+                if kind == 1 {
+                    if io.arg_is(i,"--quiet") {
+                        if quiet { return usage_error(); }
+                        if label != -1 { return usage_error(); }
+                        quiet = true;
+                    } else {
+                        if !io.arg_is(i,"--label") { return usage_error(); }
+                        if quiet { return usage_error(); }
+                        if label != -1 { return usage_error(); }
+                        label = cli.value_index(argc,i);
+                        if label < 0 { return usage_error(); }
+                        i = label;
+                    }
+                } else {
+                    if path != -1 { return usage_error(); }
+                    path = i;
+                }
+            }
+        }
+        i = i + 1;
+    }
+    if path < 0 { return usage_error(); }
+    using text = alloc_u8(4096u32);
+    using bytes = alloc_u8(65536u32);
+    if !buffer_ok(text) { return 6; }
+    if !buffer_ok(bytes) { return 6; }
+    var label_size: u32 = 0u32;
+    if label != -1 {
+        match cli.read_label(argc,label,borrow mut text) {
+            ok(n) { label_size = n; }
+            err(reason) { return usage_error(); }
+        }
+    }
+    let file: i32 = io.open_file_arg(path);
+    if file < 0 { return 3; }
+    let size: u32 = io.read_all(file,borrow mut bytes);
+    let closed: i32 = io.close(file);
+    if closed != 0 { return 3; }
+    if size == io.input_error() { return 3; }
+    if size == io.too_long() { return 5; }
+    var total: i32 = 0;
+    match report.total(borrow bytes,size) {
+        ok(value) { total = value; }
+        err(reason) {
+            if reason == 1u8 { return 4; }
+            return 7;
+        }
+    }
+    if !quiet {
+        if label_size > 0u32 {
+            if io.print("label=") != 0 { return 6; }
+            var at: u32 = 0u32;
+            while at < label_size {
+                if io.write_byte(1,widen_u64(widen_u32(text[at]))) != 0 { return 6; }
+                at = at + 1u32;
+            }
+            if io.print(" ") != 0 { return 6; }
+        }
+        if io.print("total=") != 0 { return 6; }
+    }
+    if io.write_i32(1,total) != 0 { return 6; }
+    if io.println("") != 0 { return 6; }
+    return 0;
+}

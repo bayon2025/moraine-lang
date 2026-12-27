@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "name": "mormulti",
+  "package_version": "0.1.0",
+  "entry": "main.mor",
+  "capabilities": [
+    "args",
+    "stdout",
+    "stderr"
+  ],
+  "tests": [
+    {
+      "name": "normal",
+      "args": [
+        "normal"
+      ],
+      "exit": 0,
+      "stdout": "measurement tenths=32\n"
+    },
+    {
+      "name": "error",
+      "args": [
+        "error"
+      ],
+      "exit": 3,
+      "stdout": "error code=42\n"
+    },
+    {
+      "name": "invalid",
+      "args": [
+        "bad"
+      ],
+      "exit": 2,
+      "stdout": ""
+    }
+  ]
+}

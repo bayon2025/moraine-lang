@@ -1,0 +1,24 @@
+fn square<T:integer>(x:T)->T{return x*x;}
+pub fn score(x:u32)->u32{
+    return square::<u32>(x)+3u32*x+7u32;
+}
+pub fn batch(count:u32,workers:u32)->outcome<u32,u8>{
+    if count>4096u32{return err::<u32,u8>(1u8);}
+    using inputs=vec::<u32>();
+    using outputs=vec::<u32>();
+    var i:u32=0u32;
+    while i<count{
+        if !vec_push(inputs,i+1u32){return err::<u32,u8>(4u8);}
+        if !vec_push(outputs,0u32){return err::<u32,u8>(4u8);}
+        i=i+1u32;
+    }
+    let done:u32=try parallel_map(score,borrow inputs,borrow mut outputs,workers);
+    if done!=count{return err::<u32,u8>(5u8);}
+    var sum:u32=0u32;
+    i=0u32;
+    while i<count{
+        if outputs[i]!=score(inputs[i]){return err::<u32,u8>(5u8);}
+        sum=sum+outputs[i];i=i+1u32;
+    }
+    return ok::<u32,u8>(sum);
+}

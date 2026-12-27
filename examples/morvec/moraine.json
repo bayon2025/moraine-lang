@@ -1,0 +1,1 @@
+{"version":1,"name":"morvec","package_version":"0.1.0","entry":"main.mor","capabilities":["args","file.read","heap","stdout","stderr"],"tests":[{"name":"sample","args":["fixtures/sample.txt"],"exit":0,"stdout":"bytes=7 scalars=7\n"}]}

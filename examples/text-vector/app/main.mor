@@ -1,0 +1,21 @@
+import data "pkg:data";
+import io "std:io";
+fn process()->outcome<u32,u8>{
+    using batch:data.Batch = try data.batch();
+    let length:u32=try textvec_at_len(batch.records,1u32);
+    using text=string_utf8();
+    if !textvec_pop_move(batch.records,text){return err::<u32,u8>(5u8);}
+    if data.byte_count(borrow text)!=length{return err::<u32,u8>(6u8);}
+    match io.write_chunk(1,borrow text,length){ok(n){}err(e){return err::<u32,u8>(7u8);}}
+    if io.println("")!=0{return err::<u32,u8>(7u8);}
+    if textvec_pop_move(batch.records,text){return err::<u32,u8>(8u8);}
+    if len(batch.records)!=1u32{return err::<u32,u8>(9u8);}
+    return ok::<u32,u8>(length);
+}
+export fn moraine_main(argc:i32)->i32{
+    let r:outcome<u32,u8> = process();
+    match r{ok(n){if io.write_u64(1,widen_u64(n))!=0{return 6;}if io.println("")!=0{return 6;}}err(e){return 7;}}
+    using failed=data.cache(false);
+    match move failed{ok(q){return 8;}err(e){if e!=4u8{return 9;}}}
+    return io.flush(1);
+}

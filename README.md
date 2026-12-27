@@ -1,8 +1,20 @@
 # Moraine
 
-Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.24** is a developer SDK preview, not a stable language release or a production operating system.
+Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.97** is a developer SDK preview, not a stable language release or a production operating system.
 
-Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.24 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
+Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.97 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
+
+## Start here / 从这里开始
+
+- [Offline setup (English)](INSTALL.en.md) · [中文安装与第一个程序](INSTALL.md) · [语言规范](SPEC.md) · [验证与平台支持](VALIDATION.md)。
+- [原生 CLI 文件工具](examples/morstat) · [本机HTTP + SQLite CRUD](examples/record-crud/README.md) · [本机MySQL](examples/mysql-records/README.md) · [中文/英文桌面与合成模型](examples/configured-desktop/README.md)。这些是可独立编译、明确锁包的验收样例，不是商用框架或真实百炼。
+- [IDE/LSP 与本地语法配置](IDE.md) · [中文确定性语法](CHINESE.md) · [包生态与信任](PACKAGES.md)。不依赖 AI Token 才能写中文程序。
+- [公开预览和1.0余项](APP-VALIDATION.md) · [贡献](CONTRIBUTING.md) · [安全报告限制](SECURITY.md) · [许可和依赖出处](THIRD_PARTY_NOTICES.md)。当前没有已发布或已签名的公共SDK安装服务，GitHub CI未验证当前提交。
+
+
+## Release policy / 发布定位
+
+0.x 是开发者预览，当前源 SDK 本地验证、可重建并不意味着已经公开发布或具有1.0稳定兼容性。目标先使公开源码发布达到明确门槛（版本化规范与中文语义映射，module/ABI/capability/lock/trust 合同，测试与CI可复现，许可/出处/隐私审计，干净安装与平台矩阵、贡献及安全报告），再逐步稳定1.0核心兼容。应用样例是验收工程，领域能力应作为可选软件包提供，详见 [ROADMAP.md](ROADMAP.md) 和 [APP-VALIDATION.md](APP-VALIDATION.md)。当前不存在可承诺的公开发行或生产认证；历史远端的 Linux CI 失败仍需在实际最新源码上核验，未将本地结果当作远端CI通过。
 
 In 0.21: hosted programs can print text, compare CLI arguments, and safely create a new output file without hand-written C declarations. See [morcopy](examples/morcopy/main.mor) and the [Chinese quick start](START.md).
 
@@ -12,13 +24,15 @@ In 0.22: bounded line and byte processing, a native [log search](examples/morlog
 
 0.23 adds descriptor-relative directory traversal and [morfind](examples/morfind/main.mor), a read-only file search tool. 0.23 新增目录遍历和文件搜索：[中文入门](START.md)。
 
-0.24 adds localhost-only TCP and a one-shot native [HTTP demo](examples/morserve/main.mor). 0.24 可以在本机跑 TCP 和一次连接后退出的 HTTP 小服务，见 [中文入门](START.md)。
+The SDK includes reusable HTTP parsing and a bounded multi-request local [HTTP demo](examples/morserve/main.mor). 本 SDK 可以在本机跑 TCP 和可处理多个连接的 HTTP 小服务，见 [中文入门](START.md)。
+
+0.57 adds pure streaming SHA-256 and a native bounded read-only [morhash](examples/morhash) file digest tool. SHA-256 is not authentication. 0.57 增加纯标准库流式 SHA-256 文件摘要，不代表身份认证。
 
 ## Start here / 从这里开始
 
 Try a native terminal app first. No Rust, Node.js or QEMU is needed for this part. / 建议先做一个终端小程序，这一步不需要 Rust、Node.js 或 QEMU。
 
-From the source or unpacked SDK directory, with Python 3.9+ and a usable native toolchain:
+From the source or unpacked SDK directory, with Python 3.11 or 3.12 and a usable native toolchain (see the exact tested matrix in [VALIDATION.md](VALIDATION.md)). [English installation](INSTALL.en.md) / [中文安装](INSTALL.md):
 
 ```sh
 SDK="$(pwd -P)"
@@ -37,7 +51,7 @@ Expected output includes `Moraine SDK ready` and `PASS starter-output`. The SDK 
 ## What works / 当前能力
 
 - **Native tools:** Local file I/O, fixed-width integers, checked conversions, and testable command-line programs. The [SDK example](SDK.md) shares the same byte-counting code between native programs and the QEMU demo.
-- **Offline projects:** [Local packages](PACKAGES.md), explicit dependency locks, and a syntax-aware formatter. No registry, network fetch, or installation hooks.
+- **Offline projects:** [Local packages](PACKAGES.md), explicit dependency locks, and a syntax-aware formatter. Explicit signed-registry HTTPS fetch is available; no implicit network fetch or installation hooks.
 - **Editor:** [Stdio LSP and optional integration](IDE.md). Editor assets are included; no IDE extension is installed or published by the SDK.
 - **Systems experiments:** The [kernel guide](KERNEL.md) covers QEMU boot, scheduling, page tables and a restricted user-app ABI. This is not general ELF loading, a production sandbox, or a claim of physical hardware support.
 
@@ -48,10 +62,100 @@ Expected output includes `Moraine SDK ready` and `PASS starter-output`. The SDK 
 ```sh
 python3 -m unittest discover -s tests -v
 out="$(mktemp -d)"
-./moraine release build -o "$out/moraine-0.24-sdk.tar.gz"
-./moraine release verify "$out/moraine-0.24-sdk.tar.gz"
+./moraine release build -o "$out/moraine-0.72-sdk.tar.gz"
+./moraine release verify "$out/moraine-0.72-sdk.tar.gz"
 ```
 
 The offline SDK has a strict file list and an internal SHA-256 manifest. It does not bundle Python, LLVM, GNU tools or QEMU. See [third-party tooling](THIRD_PARTY_NOTICES.md). Verification checks integrity against the manifest, not who published the archive. Use a trusted source for the archive's outer checksum.
 
 [Language specification / 语言规范](SPEC.md) · [Developer guide / 贡献指南](CONTRIBUTING.md) · [Security / 安全政策](SECURITY.md) · [License / 许可证](LICENSE)
+
+0.58 adds bounded chunk reads and [morrecords](examples/morrecords), a native raw LF record summary with constant buffer space.
+
+0.59 adds atomic bounded chunk output and [morstreamcopy](examples/morstreamcopy), a native byte-exact exclusive file copy.
+
+0.60 adds compiler-native scalar IEEE binary32 and binary64 floating point, with exact decimal literals, checked conversions and [morfloat](examples/morfloat). See [1.0 readiness](ROADMAP.md).
+
+0.61 adds explicit numeric generic domains, bounded nested value records and scalar float outcomes. See [morcompose](examples/morcompose).
+
+0.62 adds two independent explicit numeric type parameters with bounded deterministic specialization and domain-aware diagnostics. See [mormulti](examples/mormulti).
+
+0.63 introduces an **experimental offline Chinese syntax**. Run the same native compiler via `moraine zh run examples/chinese/sum.zh` (55). It is not arbitrary natural language, a GUI framework, an AI service or a new runtime. [中文编程实验规范](CHINESE.md).
+
+0.64 adds UTF-8 literal and explicitly owned text output in the Chinese frontend and native std:io.write_chunk. Try [hello.zh](examples/chinese/hello.zh). See [offline installation and future IDE integration](INSTALL.md).
+
+0.65 adds explicit pinned ordinary package imports from the experimental Chinese frontend. See [zh-package-demo](examples/zh-package-demo) and CHINESE.md for auditable lower/lock/run and read-only draft diagnostics.
+
+0.66 adds an explicitly authorized, finite loopback HTTP/JSON service driven by Chinese source, using a locked local package and safe readonly text borrowing. See [zh-http-demo](examples/zh-http-demo). Never binds externally or calls a model/database.
+
+0.67 adds a bounded server-rendered HTML status page at GET / in the pinned Chinese demo (petapi 1.1.0). The same Chinese score and label drive the existing JSON routes; no JavaScript or external resources.
+
+0.68 supports explicit bounded UTF-8 argv in ordinary Chinese programs, with a native Chinese event/state machine example (examples/chinese/pet-state.zh). No model, network, persistence or GUI.
+
+0.69 includes a local Mac AppKit desktop example ([pet-window](examples/pet-window)), driven by the actual compiled Chinese state machine. Swift handles UI/IPC only; no model/network/persistence.
+
+0.70 adds general bounded UTF-8 argument validation and uses the existing AppKit example to test native data/event separation, host lifecycle and simple offline replies. Desktop pet is an application validation fixture, not the language product. See APP-VALIDATION.md.
+
+0.71 adds transactional typed bounded text argument input, read-only Chinese function borrows and scalar typed outcomes/exhaustive matching, with two independent pure locked packages. See examples/zh-text-input and SPEC.md; no new owner ABI, GUI or model API.
+
+0.72 exposes checked deterministic ordinary package source interfaces and read-only compatibility comparison from exact verified archives (moraine package interface / package compare). It distinguishes source additions, breaking signatures/nominal changes, and capability expansion; not stable binary ABI or behavior compatibility. See PACKAGES.md and examples/package-interface.
+
+0.74 adds an affine owned UTF-8 success / u8 error result for ordinary
+functions and packages, with explicit moves, exhaustive matching and normal
+scope cleanup. It is intentionally not a general owned generic type.
+See [the native and Chinese example](examples/owned-result/README.md).
+
+0.75 extends the shared affine result mechanism to byte, signed and unsigned
+32-bit vectors. Type identity, explicit moves and the existing bounded
+allocation contract hold across ordinary packages. See [vector result demo](examples/vector-result/README.md).
+
+0.76 adds conservative structured if/else ownership joins and allows explicit
+moves through nested conditional scopes. All continuing paths must agree;
+loops, match branches and unsafe blocks remain barriers for outer values.
+See [ownership flow](examples/ownership-flow/README.md).
+
+0.77 adds finite nominal owned record success results with u8 errors, preserving
+qualified source identity, existing member cleanup order and explicit moves.
+See the [native and locked Chinese package consumers](examples/record-result/README.md).
+
+0.78 adds non-owning named enum errors to scalar and existing affine results,
+with precise cross-package identity and exhaustive matching. See the
+[typed-error example](examples/typed-error/README.md).
+
+0.79 extends the same nominal result contract to integer/bool error data; see [payload-error](examples/payload-error/README.md).
+
+0.80 adds explicit same-error typed propagation with deterministic early-return resource cleanup; see [try-result](examples/try-result/README.md).
+
+0.81 adds bounded acyclic nested owned records and leaf borrows with whole-tree affine moves; see [nested-record](examples/nested-record/README.md).
+
+0.82 supports fixed-width integer and bool fields alongside affine resources, including nested scalar assignment, whole-tree moves and precise cleanup; see [mixed-record](examples/mixed-record/README.md).
+
+0.83 provides synchronous non-escaping shared owned-record views with per-leaf loan checking, no heap data copy, and unchanged ownership; see [borrow-record](examples/borrow-record/README.md).
+
+0.84 adds actual integer-domain vector factories and borrowed generic views across all eight fixed-width integer types, with a shared width-parametric runtime; see [generic-vector](examples/generic-vector/README.md).
+
+0.85 implements a bounded owning UTF-8 text vector with explicit allocation transfers, transactional failure, and recursive resource destruction; see [text-vector](examples/text-vector/README.md).
+
+0.86 adds bounded synchronous parallel_map task groups with native pthreads, deterministic output and transactional spawn failure; see [task-group](examples/task-group/README.md).
+
+0.87 adds a bounded loopback HTTP JSON POST API (pure Moraine stdlib on the existing transport) and a real locked native/Chinese [record service](examples/json-service/README.md), not a production web server.
+
+0.88 links the existing system SQLite engine only for hosted programs importing std:sqlite, with explicit db.local capability for projects, typed parameter and bounded handle APIs, transactions and real locked native/Chinese [local record examples](examples/sqlite-records/README.md). Not a remote database driver or production sandbox.
+
+0.89 combines the actual local HTTP JSON and SQLite APIs in a reusable independent [record CRUD package](examples/record-crud/README.md): persistent native process restart, explicit mutation policy, bounded pagination and deterministic Chinese caller, no AI or production services.
+
+0.90 adds a bounded loopback-only HTTP(S) JSON client using installed system libcurl with real TLS certificate/hostname verification and explicit net.loopback.client, plus a [locked native/Chinese local echo client](examples/http-client/README.md). No remote services, credentials or AI.
+
+0.91 validates a real local TLS [synthetic chat-completions client package](examples/model-client/README.md), including typed errors, bounded Bearer and actual JSON array/usage/schema processing; no real model, credential or external service.
+
+0.92 adds optional installed Oracle MySQL 8.x local Unix socket [prepared CRUD package](examples/mysql-records/README.md) with explicit db.mysql.local. No default server discovery, TCP, installation or credentials. Real integration requires existing client headers/library and an isolated server; unsupported platforms fail explicitly.
+
+0.93 adds optional hosted SDL2 [native desktop canvas](examples/desktop-canvas/README.md) with real software drawing/readback, bounded own-window events and explicit `ui.desktop` capability. Native/Chinese locked packages share one compiler; no model or business-specific syntax. Linux dummy rendering is not visible desktop validation.
+
+0.94 adds the reusable explicit private-file capability and [configured native role/TLS integration](examples/configured-desktop/README.md). Ordinary packages, exact public config, separate caller-selected private credential file and real loopback TLS; SDL2 events and native role/status canvas, with terminal-only reply text. Synthetic protocol server only, no real AI/provider; synchronous network still blocks the preview, not production-ready.
+
+0.95 adds optional [native system-font desktop text](examples/desktop-canvas/README.md) and the actual [Chinese role text UI](examples/configured-desktop/README.md): typed input, status and validated local synthetic model replies are shaped, wrapped and drawn into the application's own SDL canvas. CoreText on Mac, Pango/Cairo and installed system fonts on Linux. No bundled fonts or user-image assets; native color glyphs where available and backend-specific fallback/metrics; no full text editor, actual provider or async network.
+
+0.96 adds bounded main-thread cooperative asynchronous local HTTP/TLS via libcurl multi, two generation-checked task slots, explicit poll/take/cancel/close, and a monotonic three-second request deadline. The same ordinary Chinese/English desktop application can cancel with Escape, resend, handle close while a synthetic reply is pending, and repeat submissions. Old sync API and audit permissions remain. No real provider, external network, general-purpose async syntax or worker-shared state.
+
+0.97 adds generic bounded RGBA8 compositing and a strict subset PNG decoder using existing system zlib and SDL (no image-library installation/bundled binary), plus a runnable Chinese/English ordinary package application with actual clickable controls and one explicit previous successful context turn. The synthetic TLS server verifies the prior user/assistant/new user data and reset behavior. This is a developer preview app acceptance project, not a complete desktop pet, live model provider or production GUI framework.

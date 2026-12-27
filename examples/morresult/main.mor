@@ -1,0 +1,66 @@
+import io "std:io";
+import config "config.mor";
+fn explain(reason: u8) -> i32 {
+    if reason == 1u8 {
+        let n: i32 = io.println("error=missing");
+        return 7;
+    }
+    if reason == 2u8 {
+        let n: i32 = io.println("error=invalid");
+        return 8;
+    }
+    if reason == 3u8 {
+        let n: i32 = io.println("error=range");
+        return 9;
+    }
+    let n: i32 = io.println("error=duplicate");
+    return 10;
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc != 2 {
+        return 2;
+    }
+    let file: i32 = io.open_file_arg(1);
+    if file < 0 {
+        return 3;
+    }
+    using bytes = vec_u8();
+    var byte: u64 = io.read_byte(file);
+    while byte <= 255u64 {
+        if len(bytes) == 65536u32 {
+            let closed: i32 = io.close(file);
+            return 5;
+        }
+        if !vec_push(bytes, narrow_u8(narrow_u32(byte))) {
+            let closed: i32 = io.close(file);
+            return 6;
+        }
+        byte = io.read_byte(file);
+    }
+    let closed: i32 = io.close(file);
+    if closed != 0 {
+        return 3;
+    }
+    if !io.is_eof(byte) {
+        return 3;
+    }
+    let result: outcome<i32, u8> = config.port(borrow bytes, len(bytes));
+    match result {
+        ok(n) {
+            if io.print("port=") != 0 {
+                return 6;
+            }
+            if io.write_i32(1, n) != 0 {
+                return 6;
+            }
+            if io.println("") != 0 {
+                return 6;
+            }
+            return 0;
+        }
+        err(reason) {
+            return explain(reason);
+        }
+    }
+}

@@ -1,0 +1,148 @@
+"""Explicit HTTPS fetch of signed offline repository snapshots. No proxy/redirect discovery."""
+import contextlib
+import http.client
+import ipaddress
+from pathlib import Path
+import re
+import signal
+import socket
+import ssl
+import tempfile
+import time
+from urllib.parse import urlsplit
+
+from moraine_packages import canonical, decode_json, digest, require, safe_read
+from moraine_registry import (INDEX, SIGNATURE, MAX_INDEX, active, check_floor, index_shape,
+                              import_snapshot, trust_file, verify_signature)
+from moraine_resolve import entry, MAX_CACHE_BYTES
+from moraine_archive import MAX_ARCHIVE
+
+MAX_CA=262144
+MAX_SECONDS=60
+IO_TIMEOUT=5
+
+
+def origin(url,allow_loopback,ca):
+    require(isinstance(url,str) and len(url)<=2048 and url.isascii() and
+            not any(ord(c)<=32 or ord(c)>=127 for c in url),'invalid HTTPS URL')
+    parsed=urlsplit(url)
+    require(parsed.scheme=='https' and parsed.netloc and not parsed.username and not parsed.password and
+            '@' not in parsed.netloc and not parsed.query and not parsed.fragment and
+            '?' not in url and '#' not in url,'explicit HTTPS base URL without credentials/query/fragment required')
+    host=parsed.hostname
+    require(host is not None and len(host)<=253 and re.fullmatch(r'[a-z0-9.-]+',host) and
+            all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?',part) for part in host.split('.')),
+            'invalid IPv4/DNS HTTPS host')
+    require(re.fullmatch(r'[A-Za-z0-9.-]+(?::[0-9]{1,5})?',parsed.netloc),'invalid HTTPS authority')
+    port=parsed.port if parsed.port is not None else 443;require(1<=port<=65535,'invalid HTTPS port')
+    # Restrict base path to literal canonical segments; never resolve URL supplied by server.
+    path=parsed.path
+    require(not path or path=='/' or re.fullmatch(r'/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+/?',path),
+            'HTTPS base path must contain only literal ASCII segments')
+    ip=None
+    try:ip=ipaddress.ip_address(host)
+    except ValueError:pass
+    if allow_loopback:
+        require(host=='127.0.0.1' and ca is not None,'loopback requires literal 127.0.0.1 and explicit CA file')
+    else:
+        if ip is not None:require(ip.version==4 and public_ip(ip),'non-public IPv4 HTTPS source refused')
+        else:require('.' in host,'public DNS hostname required')
+    return host,port,path.rstrip('/')+'/'
+
+
+@contextlib.contextmanager
+def wall_deadline(seconds):
+    # CLI runs in main thread. SIGALRM interrupts blocking DNS/TLS/read where OS permits.
+    require(not signal.getitimer(signal.ITIMER_REAL)[0],'fetch cannot replace an existing process alarm')
+    old=signal.getsignal(signal.SIGALRM)
+    def expired(signum,frame):raise TimeoutError('repository fetch exceeded overall deadline')
+    signal.signal(signal.SIGALRM,expired);signal.setitimer(signal.ITIMER_REAL,seconds)
+    try:yield
+    finally:signal.setitimer(signal.ITIMER_REAL,0);signal.signal(signal.SIGALRM,old)
+
+
+def public_ip(ip):
+    return ip.is_global and not ip.is_multicast and not ip.is_reserved and not ip.is_unspecified and not ip.is_loopback and not ip.is_link_local
+
+def pin_ipv4(host,port,allow_loopback):
+    # Resolve once and validate every candidate; connect only to checked sockaddr, preserving TLS SNI.
+    answers=socket.getaddrinfo(host,port,socket.AF_INET,socket.SOCK_STREAM, socket.IPPROTO_TCP)
+    require(1<=len(answers)<=32,'HTTPS DNS result count outside limit')
+    checked=[]
+    for family,kind,proto,_,address in answers:
+        ip=ipaddress.IPv4Address(address[0])
+        require(str(ip)=='127.0.0.1' if allow_loopback else public_ip(ip),
+                'HTTPS DNS resolved to non-public/private address')
+        checked.append((family,kind,proto,address))
+    return checked[0]
+
+
+def tls_context(ca):
+    if ca is None:ctx=ssl.create_default_context()
+    else:
+        data=safe_read(ca.parent,ca.name,MAX_CA)
+        ctx=ssl.create_default_context(cadata=data.decode('ascii'))
+    ctx.minimum_version=ssl.TLSVersion.TLSv1_2
+    require(ctx.check_hostname and ctx.verify_mode==ssl.CERT_REQUIRED,'TLS verification unavailable')
+    return ctx
+
+
+class Fetcher:
+    def __init__(self,host,port,path,pinned,context):
+        self.host=host;self.port=port;self.path=path;self.pinned=pinned;self.context=context
+        self.remaining=MAX_CACHE_BYTES+MAX_INDEX+64
+    def get(self,name,limit):
+        require(name in (INDEX,SIGNATURE) or re.fullmatch(r'[0-9a-f]{64}\.morpkg',name),'unapproved download path')
+        conn=http.client.HTTPSConnection(self.host,self.port,timeout=IO_TIMEOUT,context=self.context)
+        family,kind,proto,address=self.pinned
+        def connect(_destination,timeout,source_address=None):
+            sock=socket.socket(family,kind,proto);sock.settimeout(timeout)
+            try:sock.connect(address);return sock
+            except BaseException:sock.close();raise
+        conn._create_connection=connect
+        try:
+            conn.request('GET',self.path+name,headers={'Accept-Encoding':'identity','Connection':'close','User-Agent':'Moraine-registry/0.49'})
+            response=conn.getresponse()
+            require(response.status==200,'HTTPS repository response must be 200 (redirects refused): '+str(response.status))
+            headers=response.headers
+            require(not headers.get_all('Transfer-Encoding') and not headers.get_all('Content-Encoding'),
+                    'repository response transfer/content encoding refused')
+            lengths=headers.get_all('Content-Length') or []
+            require(len(lengths)==1 and re.fullmatch(r'[0-9]{1,10}',lengths[0]),'repository response requires one exact Content-Length')
+            size=int(lengths[0]);require(0<size<=limit and size<=self.remaining,'repository response exceeds size limit')
+            data=bytearray()
+            while len(data)<size:
+                chunk=response.read1(min(65536,size-len(data)))
+                require(bool(chunk),'truncated HTTPS repository response')
+                data.extend(chunk)
+            require(len(data)==size,'repository response size mismatch')
+            self.remaining-=size
+            return bytes(data)
+        finally:conn.close()
+
+
+def fetch(url,trust_path,cache,ca=None,allow_loopback=False):
+    # Validate trust and target before any network request.
+    trust,der=trust_file(trust_path);active(trust)
+    host,port,path=origin(url,allow_loopback,ca);context=tls_context(ca)
+    with tempfile.TemporaryDirectory(prefix='moraine-https-fetch-') as td:
+        stage=Path(td)/'snapshot';stage.mkdir()
+        with wall_deadline(MAX_SECONDS):
+            pinned=pin_ipv4(host,port,allow_loopback);client=Fetcher(host,port,path,pinned,context)
+            raw=client.get(INDEX,MAX_INDEX);sig=client.get(SIGNATURE,64)
+            index=decode_json(raw);index_shape(index)
+            require(canonical(index)==raw and index['repo']==trust['repo'],'repository index identity or canonical encoding mismatch')
+            verify_signature(raw,sig,der)
+            require(index['expires']>int(time.time()),'signed repository index expired')
+            check_floor(index,raw,trust)
+            (stage/INDEX).write_bytes(raw);(stage/SIGNATURE).write_bytes(sig)
+            # Never request package bytes before validating signed index/epoch/floor.
+            for row in index['packages']:
+                sha=row['archive_sha256'];name=sha+'.morpkg';data=client.get(name,MAX_ARCHIVE)
+                require(digest(data)==sha,'downloaded archive SHA-256 mismatch')
+                destination=stage/name;destination.write_bytes(data)
+                from moraine_registry import record
+                require(record(entry(destination))==row,'downloaded archive content does not match signed index')
+        # Import re-verifies everything under the trust lock; no automatic trust, resolution or installation.
+        result=import_snapshot(stage,cache,trust_path)
+        return {**result,'transport':'https','source':host+':'+str(port)+path}

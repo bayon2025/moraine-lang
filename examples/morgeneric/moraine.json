@@ -1,0 +1,1 @@
+{"version":1,"name":"morgeneric","package_version":"0.1.0","entry":"main.mor","capabilities":["stdout","stderr"],"tests":[{"name":"reuse-types","args":[],"exit":0,"stdout":"u32=14 u8=18\n"}]}

@@ -1,0 +1,90 @@
+import service "pkg:service";
+import client "std:httpclient";
+import io "std:io";
+import text "std:text";
+fn arg(argc: i32, index: i32, cap: u32) -> outcome<string_utf8, u8> {
+    using raw = alloc_u8(cap);
+    if !buffer_ok(raw) {
+        return err::<string_utf8, u8>(7u8);
+    }
+    let n: u32 = io.read_arg(argc, index, borrow mut raw);
+    if n > cap {
+        return err::<string_utf8, u8>(5u8);
+    }
+    using out = string_utf8();
+    if !str_append(out, borrow raw, n) {
+        return err::<string_utf8, u8>(1u8);
+    }
+    return ok::<string_utf8, u8>(move out);
+}
+
+fn request_args(argc: i32, tls: bool, post: bool, port: i32) -> outcome<client.Reply, u8> {
+    using path = try arg(argc, 3, 256u32);
+    using body = try arg(argc, 5, 8192u32);
+    using ca = try arg(argc, 6, 16384u32);
+    using result = service.send(tls, post, port, borrow path, borrow body, borrow ca);
+    return move result;
+}
+
+fn run(argc: i32, tls: bool, post: bool, port: i32) -> i32 {
+    using result = request_args(argc, tls, post, port);
+    match move result {
+        ok(reply) {
+            if io.write_i32(1, reply.status) != 0 {
+                return 9;
+            }
+            if io.println("") != 0 {
+                return 9;
+            }
+            match io.write_chunk(1, borrow reply.body, len(reply.body)) {
+                ok(n) {
+                    return io.println("");
+                }
+                err(e) {
+                    return 9;
+                }
+            }
+        }
+        err(reason) {
+            return 10 + to_i32(to_f64(reason));
+        }
+    }
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc != 7 {
+        return 2;
+    }
+    var tls: bool = false;
+    if io.arg_is(1, "https") {
+        tls = true;
+    } else {
+        if !io.arg_is(1, "http") {
+            return 2;
+        }
+    }
+    var post: bool = false;
+    if io.arg_is(4, "post") {
+        post = true;
+    } else {
+        if !io.arg_is(4, "get") {
+            return 2;
+        }
+    }
+    using port_arg = alloc_u8(16u32);
+    if !buffer_ok(port_arg) {
+        return 17;
+    }
+    let size: u32 = io.read_arg(argc, 2, borrow mut port_arg);
+    if size > 16u32 {
+        return 2;
+    }
+    match text.parse_i32(borrow port_arg, 0u32, size) {
+        ok(port) {
+            return run(argc, tls, post, port);
+        }
+        err(e) {
+            return 2;
+        }
+    }
+}

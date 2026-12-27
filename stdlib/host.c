@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700
 #ifdef __APPLE__
 #define _DARWIN_C_SOURCE
 #endif
@@ -7,6 +8,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
+#include <stdlib.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
@@ -15,6 +17,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/file.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -23,6 +26,16 @@ static struct { FILE *file; int32_t generation; int writing; } slots[SLOTS];
 static int arg_count;
 static char **args;
 extern int32_t moraine_main(int32_t argc);
+
+uint64_t moraine_clock_read(int32_t kind) {
+    struct timespec ts;
+    if (kind != 0 && kind != 1) return UINT64_MAX;
+    if (clock_gettime(kind == 0 ? CLOCK_REALTIME : CLOCK_MONOTONIC, &ts) ||
+        ts.tv_sec < 0 || ts.tv_nsec < 0 || ts.tv_nsec >= 1000000000L) return UINT64_MAX;
+    uint64_t seconds = (uint64_t)ts.tv_sec, fraction = (uint64_t)ts.tv_nsec / 1000000;
+    if (seconds > (UINT64_MAX - 1 - fraction) / 1000) return UINT64_MAX;
+    return seconds * 1000 + fraction;
+}
 
 static const char *argument(int32_t i) {
     return i > 0 && i < arg_count ? args[i] : NULL;
@@ -55,6 +68,40 @@ static int32_t open_arg(int32_t i, int writing) {
     return -1;
 }
 int32_t moraine_os_open_arg(int32_t i) { return open_arg(i, 0); }
+/* Explicit opt-in private regular file. Never search credentials/configuration.
+ * Canonical absolute parent, current uid, no group/other access, no symlink or
+ * extra hard link. Caller still bounds actual reads and closes. This is not
+ * protection from hostile same-uid concurrent writers or privileged OS access. */
+int32_t moraine_os_open_private_arg(int32_t index, uint32_t max_bytes) {
+    const char *path=argument(index);
+    if (!path || path[0]!='/' || !max_bytes || max_bytes>1048576u) return -1;
+    size_t n=strnlen(path,4097);
+    if (n<3 || n>4096 || path[n-1]=='/') return -1;
+    const char *leaf=strrchr(path,'/')+1;
+    if (!strcmp(leaf,".") || !strcmp(leaf,"..") || strlen(leaf)>255) return -1;
+    size_t parent_len=(size_t)(leaf-path-1);
+    if (!parent_len) return -1;
+    char parent[4097],resolved[4097];
+    memcpy(parent,path,parent_len);parent[parent_len]=0;
+    if (!realpath(parent,resolved) || strcmp(parent,resolved)) return -1;
+    int dir=open(parent,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+    if (dir<0) return -1;
+    struct stat ds;
+    if (fstat(dir,&ds)||!S_ISDIR(ds.st_mode)||ds.st_uid!=geteuid()||(ds.st_mode&0077)) {close(dir);return -1;}
+    int fd=openat(dir,leaf,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+    close(dir);
+    if (fd<0) return -1;
+    struct stat st;
+    if (fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_uid!=geteuid()||st.st_nlink!=1||(st.st_mode&0077)||st.st_size<0||(uint64_t)st.st_size>max_bytes) {close(fd);return -1;}
+    for (int k=0;k<SLOTS;++k) {
+        if (slots[k].file||slots[k].generation>=(INT32_MAX-SLOTS)/SLOTS) continue;
+        FILE *file=fdopen(fd,"rb");if(!file){close(fd);return -1;}
+        slots[k].file=file;slots[k].writing=0;++slots[k].generation;
+        return slots[k].generation*SLOTS+k;
+    }
+    close(fd);return -1;
+}
+
 int32_t moraine_os_create_arg(int32_t i) { return open_arg(i, 1); }
 static FILE *lookup(int32_t token) {
     if (token < SLOTS) return NULL;
@@ -233,6 +280,41 @@ int32_t moraine_fs_open_child(int32_t token) {
     return directory_adopt(fd);
 }
 
+/* Open only the observed regular entry, rechecking identity after openat.
+ * No path reassembly; the returned handle belongs to the existing read-only IO table. */
+int32_t moraine_fs_open_file(int32_t token) {
+    struct directory_slot *d = directory(token);
+    if (!d || !d->length || !S_ISREG(d->entry.st_mode)) return FS_INVALID;
+    int k;
+    for (k = 0; k < SLOTS; ++k) {
+        if (!slots[k].file && slots[k].generation < (INT32_MAX-SLOTS)/SLOTS) break;
+    }
+    if (k == SLOTS) return FS_LIMIT;
+    struct stat current;
+    if (fstatat(dirfd(d->dir), d->name, &current, AT_SYMLINK_NOFOLLOW))
+        return errno == ENOENT || errno == ENOTDIR ? FS_CHANGED : fs_error(errno);
+    if (!S_ISREG(current.st_mode) || current.st_dev != d->entry.st_dev ||
+        current.st_ino != d->entry.st_ino) return FS_CHANGED;
+    int fd = openat(dirfd(d->dir), d->name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) {
+        int e = errno;
+        return e == ENOENT || e == ENOTDIR || e == ELOOP ? FS_CHANGED : fs_error(e);
+    }
+    if (fstat(fd, &current)) { int e = errno; close(fd); return fs_error(e); }
+    if (!S_ISREG(current.st_mode) || current.st_dev != d->entry.st_dev ||
+        current.st_ino != d->entry.st_ino) { close(fd); return FS_CHANGED; }
+    FILE *file = fdopen(fd, "rb");
+    if (!file) { int e = errno; close(fd); return fs_error(e); }
+    slots[k].file = file; slots[k].writing = 0; ++slots[k].generation;
+    return slots[k].generation * SLOTS + k;
+}
+
+uint64_t moraine_fs_modified_seconds(int32_t token) {
+    struct directory_slot *d = directory(token);
+    if (!d || !d->length || d->entry.st_mtime < 0) return UINT64_MAX;
+    return (uint64_t)d->entry.st_mtime;
+}
+
 int32_t moraine_fs_close(int32_t token) {
     struct directory_slot *d = directory(token);
     if (!d) return FS_INVALID;
@@ -240,6 +322,182 @@ int32_t moraine_fs_close(int32_t token) {
     d->dir = NULL;
     d->length = 0;
     return closedir(dir) ? fs_error(errno) : 0;
+}
+
+/* Atomic exclusive new file; private same-directory staging. */
+enum { ATOMIC_SLOTS=4, ATOMIC_MAX=1048576 };
+static struct atomic_slot {
+    int active,parent,stage,fd,failed,updating;
+    const char *expected;
+    struct stat old;
+    int32_t generation;
+    size_t count;
+    struct stat identity;
+    char temporary[80],target[FS_COMPONENT+1];
+} atomics[ATOMIC_SLOTS];
+static uint64_t atomic_nonce;
+static struct atomic_slot *atomic_lookup(int32_t token) {
+    if(token<ATOMIC_SLOTS) return NULL;
+    struct atomic_slot *a=&atomics[token%ATOMIC_SLOTS];
+    return a->active && a->generation==token/ATOMIC_SLOTS ? a : NULL;
+}
+static int atomic_cleanup(struct atomic_slot *a) {
+    int bad=0;
+    if(a->fd>=0 && close(a->fd)) bad=1;
+    if(a->stage>=0) {
+        if(unlinkat(a->stage,"data",0) && errno!=ENOENT) bad=1;
+        if(close(a->stage)) bad=1;
+        struct stat n;
+        if(fstatat(a->parent,a->temporary,&n,AT_SYMLINK_NOFOLLOW) ||
+            n.st_dev!=a->identity.st_dev || n.st_ino!=a->identity.st_ino ||
+            unlinkat(a->parent,a->temporary,AT_REMOVEDIR)) bad=1;
+    }
+    if(a->parent>=0 && close(a->parent)) bad=1;
+    a->active=0;a->parent=a->stage=a->fd=-1;
+    return bad ? FS_IO : 0;
+}
+static int same_version(const struct stat *a,const struct stat *b) {
+#ifdef __APPLE__
+    return a->st_dev==b->st_dev && a->st_ino==b->st_ino &&
+        a->st_size==b->st_size && a->st_mode==b->st_mode &&
+        a->st_uid==b->st_uid && a->st_gid==b->st_gid && a->st_nlink==b->st_nlink &&
+        a->st_mtimespec.tv_sec==b->st_mtimespec.tv_sec && a->st_mtimespec.tv_nsec==b->st_mtimespec.tv_nsec &&
+        a->st_ctimespec.tv_sec==b->st_ctimespec.tv_sec && a->st_ctimespec.tv_nsec==b->st_ctimespec.tv_nsec;
+#else
+    return a->st_dev==b->st_dev && a->st_ino==b->st_ino &&
+        a->st_size==b->st_size && a->st_mode==b->st_mode &&
+        a->st_uid==b->st_uid && a->st_gid==b->st_gid && a->st_nlink==b->st_nlink &&
+        a->st_mtim.tv_sec==b->st_mtim.tv_sec && a->st_mtim.tv_nsec==b->st_mtim.tv_nsec &&
+        a->st_ctim.tv_sec==b->st_ctim.tv_sec && a->st_ctim.tv_nsec==b->st_ctim.tv_nsec;
+#endif
+}
+/* Exact bounded old bytes and identity; caller holds cooperative directory lock. */
+static int update_matches(struct atomic_slot *a,int initial) {
+    struct stat named,opened,after;
+    size_t size=strnlen(a->expected,ATOMIC_MAX+1);
+    if(size>ATOMIC_MAX) return 0;
+    if(fstatat(a->parent,a->target,&named,AT_SYMLINK_NOFOLLOW) ||
+       !S_ISREG(named.st_mode) || (named.st_mode&07777)!=0600 || named.st_uid!=geteuid() ||
+       named.st_nlink!=1 || named.st_size<0 || (uint64_t)named.st_size!=size) return 0;
+    if(!initial && !same_version(&a->old,&named)) return 0;
+    int fd=openat(a->parent,a->target,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+    if(fd<0) return 0;
+    int good=!fstat(fd,&opened) && same_version(&named,&opened);
+    size_t pos=0;char buf[4096];
+    while(good && pos<size) {
+        size_t amount=size-pos < sizeof(buf) ? size-pos : sizeof(buf);
+        ssize_t n=read(fd,buf,amount);
+        if(n<0 && errno==EINTR) continue;
+        if(n<=0 || memcmp(buf,a->expected+pos,(size_t)n)) {good=0;break;}
+        pos+=(size_t)n;
+    }
+    if(good) {
+        ssize_t n;
+        do {n=read(fd,buf,1);} while(n<0 && errno==EINTR);
+        good=n==0 && !fstat(fd,&after) && same_version(&named,&after) &&
+             !fstatat(a->parent,a->target,&after,AT_SYMLINK_NOFOLLOW) && same_version(&named,&after);
+    }
+    if(close(fd)) good=0;
+    if(good && initial) a->old=named;
+    return good;
+}
+static int32_t atomic_begin_impl(int32_t token,int32_t index,int32_t expected_index) {
+    struct directory_slot *dir=directory(token);
+    const char *name=argument(index);
+    if(!dir || !name || !*name || strchr(name,'/') || !strcmp(name,".") ||
+        !strcmp(name,"..") || !strncmp(name,".moraine-stage-",15)) return FS_INVALID;
+    if(strnlen(name,FS_COMPONENT+1)>FS_COMPONENT) return FS_LIMIT;
+    const char *expected=expected_index>0 ? argument(expected_index) : NULL;
+    if(expected_index>0 && !expected) return FS_INVALID;
+    if(expected && strnlen(expected,ATOMIC_MAX+1)>ATOMIC_MAX) return FS_LIMIT;
+    struct stat current;
+    if(!expected) {
+        if(!fstatat(dirfd(dir->dir),name,&current,AT_SYMLINK_NOFOLLOW)) return FS_CHANGED;
+        if(errno!=ENOENT) return fs_error(errno);
+    }
+    int k;
+    for(k=0;k<ATOMIC_SLOTS;++k)
+        if(!atomics[k].active && atomics[k].generation<(INT32_MAX-ATOMIC_SLOTS)/ATOMIC_SLOTS) break;
+    if(k==ATOMIC_SLOTS) return FS_LIMIT;
+    struct atomic_slot *a=&atomics[k];
+    a->parent=openat(dirfd(dir->dir),".",directory_flags);
+    if(a->parent<0) return fs_error(errno);
+    a->stage=a->fd=-1;a->active=1;a->failed=0;a->count=0;
+    strcpy(a->target,name);a->updating=expected!=NULL;a->expected=expected;
+    if(a->updating) {
+        if(flock(a->parent,LOCK_EX|LOCK_NB)) {atomic_cleanup(a);return FS_CHANGED;}
+        if(!update_matches(a,1)) {atomic_cleanup(a);return FS_CHANGED;}
+    }
+    int created=0;
+    for(int i=0;i<64 && atomic_nonce<UINT64_MAX;++i) {
+        snprintf(a->temporary,sizeof(a->temporary),".moraine-stage-%ld-%" PRIu64,(long)getpid(),++atomic_nonce);
+        if(!mkdirat(a->parent,a->temporary,0700)) {created=1;break;}
+        if(errno!=EEXIST) {int e=errno;atomic_cleanup(a);return fs_error(e);}
+    }
+    if(!created) {atomic_cleanup(a);return FS_LIMIT;}
+    if(fstatat(a->parent,a->temporary,&a->identity,AT_SYMLINK_NOFOLLOW)) {
+        atomic_cleanup(a);return FS_IO;
+    }
+    a->stage=openat(a->parent,a->temporary,directory_flags);
+    struct stat actual;
+    if(a->stage<0 || fstat(a->stage,&actual) || !S_ISDIR(actual.st_mode) ||
+       actual.st_dev!=a->identity.st_dev || actual.st_ino!=a->identity.st_ino ||
+       (actual.st_mode&077) || actual.st_uid!=geteuid()) {
+        if(a->stage>=0) close(a->stage);
+        a->stage=-1;
+        struct stat n;
+        if(!fstatat(a->parent,a->temporary,&n,AT_SYMLINK_NOFOLLOW) &&
+            n.st_dev==a->identity.st_dev && n.st_ino==a->identity.st_ino)
+            unlinkat(a->parent,a->temporary,AT_REMOVEDIR);
+        atomic_cleanup(a);return FS_CHANGED;
+    }
+    a->fd=openat(a->stage,"data",O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+    if(a->fd<0) {int e=errno;atomic_cleanup(a);return fs_error(e);}
+    if(fchmod(a->fd,0600)) {int e=errno;atomic_cleanup(a);return fs_error(e);}
+    ++a->generation;return a->generation*ATOMIC_SLOTS+k;
+}
+int32_t moraine_fs_atomic_begin(int32_t token,int32_t index) {
+    return atomic_begin_impl(token,index,0);
+}
+int32_t moraine_fs_atomic_update_begin(int32_t token,int32_t index,int32_t expected) {
+    if(expected<=0) return FS_INVALID;
+    return atomic_begin_impl(token,index,expected);
+}
+int32_t moraine_fs_atomic_write(int32_t token,uint64_t byte) {
+    struct atomic_slot *a=atomic_lookup(token);
+    if(!a || a->failed) return FS_INVALID;
+    if(byte>255 || a->count==ATOMIC_MAX) {a->failed=1;return FS_LIMIT;}
+    unsigned char b=(unsigned char)byte;
+    ssize_t n;
+    do {n=write(a->fd,&b,1);} while(n<0 && errno==EINTR);
+    if(n!=1) {a->failed=1;return FS_IO;}
+    ++a->count;return 0;
+}
+int32_t moraine_fs_atomic_abort(int32_t token) {
+    struct atomic_slot *a=atomic_lookup(token);
+    return a ? atomic_cleanup(a) : FS_INVALID;
+}
+int32_t moraine_fs_atomic_commit(int32_t token) {
+    struct atomic_slot *a=atomic_lookup(token);
+    if(!a) return FS_INVALID;
+    if(a->failed || fsync(a->fd)) {atomic_cleanup(a);return FS_IO;}
+    struct stat opened,named;
+    if(fstat(a->fd,&opened) || fstatat(a->stage,"data",&named,AT_SYMLINK_NOFOLLOW) ||
+       !S_ISREG(named.st_mode) || named.st_ino!=opened.st_ino || named.st_dev!=opened.st_dev ||
+       named.st_nlink!=1) {atomic_cleanup(a);return FS_CHANGED;}
+    if(close(a->fd)) {a->fd=-1;atomic_cleanup(a);return FS_IO;}
+    a->fd=-1;
+    if(a->updating) {
+        if(named.st_gid!=a->old.st_gid || !update_matches(a,0)) {atomic_cleanup(a);return FS_CHANGED;}
+        if(renameat(a->stage,"data",a->parent,a->target)) {
+            int e=errno;atomic_cleanup(a);return fs_error(e);
+        }
+        return atomic_cleanup(a)==0 ? 0 : 1;
+    }
+    if(linkat(a->stage,"data",a->parent,a->target,0)) {
+        int e=errno;atomic_cleanup(a);return e==EEXIST ? FS_CHANGED : fs_error(e);
+    }
+    return atomic_cleanup(a)==0 ? 0 : 1;
 }
 
 /* Hosted TCP is intentionally limited to IPv4 loopback, including client peers. */
@@ -461,6 +719,9 @@ int main(int argc, char **argv) {
             if (fclose(slots[k].file) && !result) result = 4;
             slots[k].file = NULL;
         }
+    }
+    for (int k=0;k<ATOMIC_SLOTS;++k) {
+        if(atomics[k].active && atomic_cleanup(&atomics[k]) && !result) result=4;
     }
     for (int k = 0; k < DIR_SLOTS; ++k) {
         if (dirs[k].dir && closedir(dirs[k].dir) && !result) result = 4;

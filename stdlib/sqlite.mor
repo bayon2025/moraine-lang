@@ -1,0 +1,152 @@
+// Existing system SQLite engine. Single-threaded native hosted bridge only.
+// Handles are generation checked, never raw C addresses.
+import utf8 "std:utf8";
+extern "C" fn moraine_db_stage_reset() -> i32;
+extern "C" fn moraine_db_stage_byte(byte: u64) -> i32;
+extern "C" fn moraine_db_open() -> i32;
+extern "C" fn moraine_db_close(db: i32) -> i32;
+extern "C" fn moraine_db_prepare(db: i32) -> i32;
+extern "C" fn moraine_db_bind_int(stmt: i32, index: i32, value: i32) -> i32;
+extern "C" fn moraine_db_bind_null(stmt: i32, index: i32) -> i32;
+extern "C" fn moraine_db_bind_text(stmt: i32, index: i32) -> i32;
+extern "C" fn moraine_db_step(stmt: i32) -> i32;
+extern "C" fn moraine_db_finalize(stmt: i32) -> i32;
+extern "C" fn moraine_db_kind(stmt: i32, index: i32) -> i32;
+extern "C" fn moraine_db_integer(stmt: i32, index: i32) -> i64;
+extern "C" fn moraine_db_text_size(stmt: i32, index: i32) -> u64;
+extern "C" fn moraine_db_text_byte(stmt: i32, index: i32, offset: u64) -> u64;
+fn stage(bytes: borrow [u8]) -> i32 {
+    if len(bytes) > 4096u32 {
+        return -4;
+    }
+    match utf8.count(borrow bytes, len(bytes)) {
+        ok(n) {
+        }
+        err(e) {
+            return -1;
+        }
+    }
+    unsafe {
+        if moraine_db_stage_reset() != 0 {
+            return -1;
+        }
+        var i: u32 = 0u32;
+        while i < len(bytes) {
+            if moraine_db_stage_byte(widen_u64(widen_u32(bytes[i]))) != 0 {
+                return -4;
+            }
+            i = i + 1u32;
+        }
+    }
+    return 0;
+}
+// Positive DB token or negative error. A simple basename in private cwd, no URI/path.
+pub fn open(name: borrow [u8]) -> i32 {
+    let status: i32 = stage(borrow name);
+    if status != 0 {
+        return status;
+    }
+    unsafe {
+        return moraine_db_open();
+    }
+}
+// Close only after all statements finalized; any open transaction is rolled back by SQLite.
+pub fn close(db: i32) -> i32 {
+    unsafe {
+        return moraine_db_close(db);
+    }
+}
+// Exactly one allowed SQL statement, anonymous ? parameters, maximum 16.
+pub fn prepare(db: i32, sql: borrow [u8]) -> i32 {
+    let status: i32 = stage(borrow sql);
+    if status != 0 {
+        return status;
+    }
+    unsafe {
+        return moraine_db_prepare(db);
+    }
+}
+
+pub fn bind_i32(stmt: i32, index: i32, value: i32) -> i32 {
+    unsafe {
+        return moraine_db_bind_int(stmt, index, value);
+    }
+}
+
+pub fn bind_null(stmt: i32, index: i32) -> i32 {
+    unsafe {
+        return moraine_db_bind_null(stmt, index);
+    }
+}
+// Explicit byte length, UTF-8 including embedded NUL. No interpolation.
+pub fn bind_text(stmt: i32, index: i32, value: borrow [u8]) -> i32 {
+    let status: i32 = stage(borrow value);
+    if status != 0 {
+        return status;
+    }
+    unsafe {
+        return moraine_db_bind_text(stmt, index);
+    }
+}
+// 1 row, 0 done, negative error. One execution only; reprepare for next execution.
+pub fn step(stmt: i32) -> i32 {
+    unsafe {
+        return moraine_db_step(stmt);
+    }
+}
+// Always consumes a valid statement, even when returning its last execution error.
+pub fn finalize(stmt: i32) -> i32 {
+    unsafe {
+        return moraine_db_finalize(stmt);
+    }
+}
+// Exact SQLite dynamic column kind (1 INTEGER,2 REAL,3 TEXT,4 BLOB,5 NULL), negative invalid.
+pub fn kind(stmt: i32, index: i32) -> i32 {
+    unsafe {
+        return moraine_db_kind(stmt, index);
+    }
+}
+
+pub fn read_i32(stmt: i32, index: i32) -> outcome<i32, u8> {
+    unsafe {
+        let n: i64 = moraine_db_integer(stmt, index);
+        if n < -2147483648i64 {
+            return err::<i32, u8>(1u8);
+        }
+        if n > 2147483647i64 {
+            return err::<i32, u8>(1u8);
+        }
+        return ok::<i32, u8>(to_i32(to_f64(n)));
+    }
+}
+// Exact bytes read; no implicit truncation or conversion. Invalid/NULL/type/range=1,
+// insufficient destination=2, invalid UTF-8=3; discard output on error.
+pub fn read_text(stmt: i32, index: i32, out: borrow mut [u8]) -> outcome<u32, u8> {
+    unsafe {
+        let size: u64 = moraine_db_text_size(stmt, index);
+        if size > 4096u64 {
+            return err::<u32, u8>(1u8);
+        }
+        if size > widen_u64(len(out)) {
+            return err::<u32, u8>(2u8);
+        }
+        let n: u32 = narrow_u32(size);
+        var i: u32 = 0u32;
+        while i < n {
+            let byte: u64 = moraine_db_text_byte(stmt, index, widen_u64(i));
+            if byte > 255u64 {
+                return err::<u32, u8>(1u8);
+            }
+            out[i] = narrow_u8(narrow_u32(byte));
+            i = i + 1u32;
+        }
+        match utf8.count(borrow out, n) {
+            ok(scalars) {
+                return ok::<u32, u8>(n);
+            }
+            err(e) {
+                return err::<u32, u8>(3u8);
+            }
+        }
+    }
+}

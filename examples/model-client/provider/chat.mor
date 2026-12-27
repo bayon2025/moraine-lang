@@ -1,0 +1,435 @@
+import client "std:httpclient";
+import json "std:json";
+import writer "std:jsonwrite";
+pub enum Fault {
+    Invalid,
+    Unauthorized(i32),
+    RateLimited,
+    Remote(i32),
+    Schema,
+    Transport(u8),
+    Resource
+}
+
+pub owned struct Completion {
+    content: string_utf8,
+    prompt_tokens: i32,
+    completion_tokens: i32,
+    total_tokens: i32,
+    truncated: bool
+}
+
+fn valid_model(model: borrow [u8]) -> bool {
+    if len(model) == 0u32 {
+        return false;
+    }
+    if len(model) > 64u32 {
+        return false;
+    }
+    var i: u32 = 0u32;
+    while i < len(model) {
+        let c: u8 = model[i];
+        var valid: bool = false;
+        if c >= 48u8 {
+            if c <= 57u8 {
+                valid = true;
+            }
+        }
+        if c >= 65u8 {
+            if c <= 90u8 {
+                valid = true;
+            }
+        }
+        if c >= 97u8 {
+            if c <= 122u8 {
+                valid = true;
+            }
+        }
+        if c == 45u8 {
+            valid = true;
+        }
+        if c == 46u8 {
+            valid = true;
+        }
+        if c == 95u8 {
+            valid = true;
+        }
+        if !valid {
+            return false;
+        }
+        i = i + 1u32;
+    }
+    return true;
+}
+
+fn request_json(model: borrow [u8], system: borrow [u8], user: borrow [u8], previous_user: borrow [u8], previous_assistant: borrow [u8], history: bool) -> outcome<string_utf8, u8> {
+    if !valid_model(borrow model) {
+        return err::<string_utf8, u8>(1u8);
+    }
+    if len(system) > 256u32 {
+        return err::<string_utf8, u8>(1u8);
+    }
+    if len(user) == 0u32 {
+        return err::<string_utf8, u8>(1u8);
+    }
+    if len(user) > 1024u32 {
+        return err::<string_utf8, u8>(1u8);
+    }
+    if history {
+        if len(previous_user) == 0u32 {
+            return err::<string_utf8, u8>(1u8);
+        }
+        if len(previous_user) > 256u32 {
+            return err::<string_utf8, u8>(1u8);
+        }
+        if len(previous_assistant) > 1024u32 {
+            return err::<string_utf8, u8>(1u8);
+        }
+    }
+    using m = try writer.quote(borrow model);
+    using s = try writer.quote(borrow system);
+    using u = try writer.quote(borrow user);
+    using out = string_utf8();
+    if !str_append(out, "{\"model\":") {
+        return err::<string_utf8, u8>(2u8);
+    }
+    if !str_append(out, borrow m, len(m)) {
+        return err::<string_utf8, u8>(2u8);
+    }
+    if !str_append(out, ",\"messages\":[{\"role\":\"system\",\"content\":") {
+        return err::<string_utf8, u8>(2u8);
+    }
+    if !str_append(out, borrow s, len(s)) {
+        return err::<string_utf8, u8>(2u8);
+    }
+    if history {
+        using before = try writer.quote(borrow previous_user);
+        using answer = try writer.quote(borrow previous_assistant);
+        if !str_append(out, "},{\"role\":\"user\",\"content\":") {
+            return err::<string_utf8, u8>(2u8);
+        }
+        if !str_append(out, borrow before, len(before)) {
+            return err::<string_utf8, u8>(2u8);
+        }
+        if !str_append(out, "},{\"role\":\"assistant\",\"content\":") {
+            return err::<string_utf8, u8>(2u8);
+        }
+        if !str_append(out, borrow answer, len(answer)) {
+            return err::<string_utf8, u8>(2u8);
+        }
+    }
+    if !str_append(out, "},{\"role\":\"user\",\"content\":") {
+        return err::<string_utf8, u8>(2u8);
+    }
+    if !str_append(out, borrow u, len(u)) {
+        return err::<string_utf8, u8>(2u8);
+    }
+    if !str_append(out, "}],\"stream\":false}") {
+        return err::<string_utf8, u8>(2u8);
+    }
+    if len(out) > 8192u32 {
+        return err::<string_utf8, u8>(1u8);
+    }
+    return ok::<string_utf8, u8>(move out);
+}
+
+fn equal_string(bytes: borrow [u8], at: u32, end: u32, expected: borrow [u8]) -> outcome<bool, Fault> {
+    if at >= end {
+        return ok::<bool, Fault>(false);
+    }
+    using raw = alloc_u8(64u32);
+    if !buffer_ok(raw) {
+        return err::<bool, Fault>(Fault::Resource);
+    }
+    let n: u32 = json.decode_string(borrow bytes, at, end, borrow mut raw);
+    if n != len(expected) {
+        return ok::<bool, Fault>(false);
+    }
+    var i: u32 = 0u32;
+    while i < n {
+        if raw[i] != expected[i] {
+            return ok::<bool, Fault>(false);
+        }
+        i = i + 1u32;
+    }
+    return ok::<bool, Fault>(true);
+}
+
+fn count(bytes: borrow [u8], at: u32, end: u32, key: [u8]) -> outcome<i32, Fault> {
+    let pos: u32 = json.member(borrow bytes, at, end, key);
+    if pos >= end {
+        return err::<i32, Fault>(Fault::Schema);
+    }
+    match json.integer(borrow bytes, pos, end) {
+        ok(n) {
+            if n < 0 {
+                return err::<i32, Fault>(Fault::Schema);
+            }
+            return ok::<i32, Fault>(n);
+        }
+        err(e) {
+            return err::<i32, Fault>(Fault::Schema);
+        }
+    }
+}
+
+fn parse(bytes: borrow [u8], model: borrow [u8]) -> outcome<Completion, Fault> {
+    let end: u32 = len(bytes);
+    if !json.validate(borrow bytes, end) {
+        return err::<Completion, Fault>(Fault::Schema);
+    }
+    let model_key: [u8; 5] = [109u8, 111u8, 100u8, 101u8, 108u8];
+    let choices: [u8; 7] = [99u8, 104u8, 111u8, 105u8, 99u8, 101u8, 115u8];
+    let index: [u8; 5] = [105u8, 110u8, 100u8, 101u8, 120u8];
+    let message: [u8; 7] = [109u8, 101u8, 115u8, 115u8, 97u8, 103u8, 101u8];
+    let role: [u8; 4] = [114u8, 111u8, 108u8, 101u8];
+    let content: [u8; 7] = [99u8, 111u8, 110u8, 116u8, 101u8, 110u8, 116u8];
+    let finish: [u8; 13] = [102u8, 105u8, 110u8, 105u8, 115u8, 104u8, 95u8, 114u8, 101u8, 97u8, 115u8, 111u8, 110u8];
+    let usage: [u8; 5] = [117u8, 115u8, 97u8, 103u8, 101u8];
+    let prompt: [u8; 13] = [112u8, 114u8, 111u8, 109u8, 112u8, 116u8, 95u8, 116u8, 111u8, 107u8, 101u8, 110u8, 115u8];
+    let completion: [u8; 17] = [99u8, 111u8, 109u8, 112u8, 108u8, 101u8, 116u8, 105u8, 111u8, 110u8, 95u8, 116u8, 111u8, 107u8, 101u8, 110u8, 115u8];
+    let total: [u8; 12] = [116u8, 111u8, 116u8, 97u8, 108u8, 95u8, 116u8, 111u8, 107u8, 101u8, 110u8, 115u8];
+    let model_at: u32 = json.member(borrow bytes, 0u32, end, slice(model_key, 0u32, 5u32));
+    let model_ok: bool = try equal_string(borrow bytes, model_at, end, borrow model);
+    if !model_ok {
+        return err::<Completion, Fault>(Fault::Schema);
+    }
+    let choices_at: u32 = json.member(borrow bytes, 0u32, end, slice(choices, 0u32, 7u32));
+    if choices_at >= end {
+        return err::<Completion, Fault>(Fault::Schema);
+    }
+    if json.array_count(borrow bytes, choices_at, end) != 1u32 {
+        return err::<Completion, Fault>(Fault::Schema);
+    }
+    let choice: u32 = json.array_at(borrow bytes, choices_at, end, 0u32);
+    if choice >= end {
+        return err::<Completion, Fault>(Fault::Schema);
+    }
+    let idx: i32 = try count(borrow bytes, choice, end, slice(index, 0u32, 5u32));
+    if idx != 0 {
+        return err::<Completion, Fault>(Fault::Schema);
+    }
+    let msg: u32 = json.member(borrow bytes, choice, end, slice(message, 0u32, 7u32));
+    if msg >= end {
+        return err::<Completion, Fault>(Fault::Schema);
+    }
+    let role_at: u32 = json.member(borrow bytes, msg, end, slice(role, 0u32, 4u32));
+    using expect = string_utf8();
+    if !str_append(expect, "assistant") {
+        return err::<Completion, Fault>(Fault::Resource);
+    }
+    let role_ok: bool = try equal_string(borrow bytes, role_at, end, borrow expect);
+    if !role_ok {
+        return err::<Completion, Fault>(Fault::Schema);
+    }
+    let finish_at: u32 = json.member(borrow bytes, choice, end, slice(finish, 0u32, 13u32));
+    str_clear(expect);
+    if !str_append(expect, "stop") {
+        return err::<Completion, Fault>(Fault::Resource);
+    }
+    var truncated: bool = false;
+    let stop_ok: bool = try equal_string(borrow bytes, finish_at, end, borrow expect);
+    if !stop_ok {
+        str_clear(expect);
+        if !str_append(expect, "length") {
+            return err::<Completion, Fault>(Fault::Resource);
+        }
+        let length_ok: bool = try equal_string(borrow bytes, finish_at, end, borrow expect);
+        if !length_ok {
+            return err::<Completion, Fault>(Fault::Schema);
+        }
+        truncated = true;
+    }
+    let text_at: u32 = json.member(borrow bytes, msg, end, slice(content, 0u32, 7u32));
+    if text_at >= end {
+        return err::<Completion, Fault>(Fault::Schema);
+    }
+    using raw = alloc_u8(4096u32);
+    if !buffer_ok(raw) {
+        return err::<Completion, Fault>(Fault::Resource);
+    }
+    let n: u32 = json.decode_string(borrow bytes, text_at, end, borrow mut raw);
+    if n > 4096u32 {
+        return err::<Completion, Fault>(Fault::Schema);
+    }
+    using answer = string_utf8();
+    if !str_append(answer, borrow raw, n) {
+        return err::<Completion, Fault>(Fault::Resource);
+    }
+    let usage_at: u32 = json.member(borrow bytes, 0u32, end, slice(usage, 0u32, 5u32));
+    if usage_at >= end {
+        return err::<Completion, Fault>(Fault::Schema);
+    }
+    let a: i32 = try count(borrow bytes, usage_at, end, slice(prompt, 0u32, 13u32));
+    let b: i32 = try count(borrow bytes, usage_at, end, slice(completion, 0u32, 17u32));
+    let c: i32 = try count(borrow bytes, usage_at, end, slice(total, 0u32, 12u32));
+    if a > 2147483647 - b {
+        return err::<Completion, Fault>(Fault::Schema);
+    }
+    if a + b != c {
+        return err::<Completion, Fault>(Fault::Schema);
+    }
+    using done = Completion(move answer, a, b, c, truncated);
+    return ok::<Completion, Fault>(move done);
+}
+// Intentional compatible subset, one system + one user message, one assistant choice,
+// non-streaming. Only 200 with validated shape becomes a Completion.
+fn protocol_fault(reason: u8) -> Fault {
+    if reason == 6u8 {
+        return Fault::Schema;
+    }
+    if reason == 7u8 {
+        return Fault::Resource;
+    }
+    return Fault::Transport(reason);
+}
+
+fn interpret(reply: borrow client.Reply, model: borrow [u8]) -> outcome<Completion, Fault> {
+    if reply.status == 401 {
+        return err::<Completion, Fault>(Fault::Unauthorized(reply.status));
+    }
+    if reply.status == 403 {
+        return err::<Completion, Fault>(Fault::Unauthorized(reply.status));
+    }
+    if reply.status == 429 {
+        return err::<Completion, Fault>(Fault::RateLimited);
+    }
+    if reply.status != 200 {
+        return err::<Completion, Fault>(Fault::Remote(reply.status));
+    }
+    using parsed = parse(borrow reply.body, borrow model);
+    return move parsed;
+}
+
+pub fn complete(port: i32, ca: borrow [u8], token: borrow [u8], model: borrow [u8], system: borrow [u8], user: borrow [u8]) -> outcome<Completion, Fault> {
+    if !client.bearer_valid(borrow token) {
+        return err::<Completion, Fault>(Fault::Invalid);
+    }
+    using path = string_utf8();
+    if !str_append(path, "/v1/chat/completions") {
+        return err::<Completion, Fault>(Fault::Resource);
+    }
+    using input = request_json(borrow model, borrow system, borrow user, borrow user, borrow user, false);
+    match move input {
+        ok(body) {
+            using response = client.request_bearer(port, borrow path, borrow body, borrow ca, borrow token);
+            match move response {
+                ok(reply) {
+                    using parsed = interpret(borrow reply, borrow model);
+                    return move parsed;
+                }
+                err(reason) {
+                    return err::<Completion, Fault>(protocol_fault(reason));
+                }
+            }
+        }
+        err(reason) {
+            if reason == 1u8 {
+                return err::<Completion, Fault>(Fault::Invalid);
+            }
+            return err::<Completion, Fault>(Fault::Resource);
+        }
+    }
+}
+
+pub fn text(reply: borrow Completion) -> outcome<string_utf8, Fault> {
+    using out = string_utf8();
+    if !str_append(out, borrow reply.content, len(reply.content)) {
+        return err::<string_utf8, Fault>(Fault::Resource);
+    }
+    return ok::<string_utf8, Fault>(move out);
+}
+
+pub fn tokens(reply: borrow Completion) -> i32 {
+    return reply.total_tokens;
+}
+
+pub fn failure_code(fault: Fault) -> i32 {
+    match fault {
+        Fault::Invalid {
+            return 20;
+        }
+        Fault::Unauthorized(status) {
+            return 21;
+        }
+        Fault::RateLimited {
+            return 22;
+        }
+        Fault::Remote(status) {
+            return 23;
+        }
+        Fault::Schema {
+            return 24;
+        }
+        Fault::Transport(reason) {
+            return 25;
+        }
+        Fault::Resource {
+            return 26;
+        }
+    }
+}
+// Independent protocol adapter over generic nonblocking HTTP tasks. The caller
+// retains the public model name used for response validation; request bytes
+// and bearer are copied by std:httpclient before this call returns.
+fn start_impl(port: i32, ca: borrow [u8], token: borrow [u8], model: borrow [u8], system: borrow [u8], user: borrow [u8], previous_user: borrow [u8], previous_assistant: borrow [u8], history: bool) -> outcome<i32, Fault> {
+    if !client.bearer_valid(borrow token) {
+        return err::<i32, Fault>(Fault::Invalid);
+    }
+    using path = string_utf8();
+    if !str_append(path, "/v1/chat/completions") {
+        return err::<i32, Fault>(Fault::Resource);
+    }
+    using input = request_json(borrow model, borrow system, borrow user, borrow previous_user, borrow previous_assistant, history);
+    match move input {
+        ok(body) {
+            match client.start_bearer(port, borrow path, borrow body, borrow ca, borrow token) {
+                ok(handle) {
+                    return ok::<i32, Fault>(handle);
+                }
+                err(reason) {
+                    return err::<i32, Fault>(protocol_fault(reason));
+                }
+            }
+        }
+        err(reason) {
+            if reason == 1u8 {
+                return err::<i32, Fault>(Fault::Invalid);
+            }
+            return err::<i32, Fault>(Fault::Resource);
+        }
+    }
+}
+
+pub fn poll(handle: i32, wait_ms: i32) -> i32 {
+    return client.poll(handle, wait_ms);
+}
+
+pub fn cancel(handle: i32) -> i32 {
+    return client.cancel(handle);
+}
+
+pub fn close(handle: i32) -> i32 {
+    return client.close(handle);
+}
+
+pub fn take(handle: i32, model: borrow [u8]) -> outcome<Completion, Fault> {
+    using response = client.take(handle);
+    match move response {
+        ok(reply) {
+            using parsed = interpret(borrow reply, borrow model);
+            return move parsed;
+        }
+        err(reason) {
+            return err::<Completion, Fault>(protocol_fault(reason));
+        }
+    }
+}
+
+pub fn start(port: i32, ca: borrow [u8], token: borrow [u8], model: borrow [u8], system: borrow [u8], user: borrow [u8]) -> outcome<i32, Fault> {
+    return start_impl(port, borrow ca, borrow token, borrow model, borrow system, borrow user, borrow user, borrow user, false);
+}
+
+pub fn start_turn(port: i32, ca: borrow [u8], token: borrow [u8], model: borrow [u8], system: borrow [u8], user: borrow [u8], previous_user: borrow [u8], previous_assistant: borrow [u8]) -> outcome<i32, Fault> {
+    return start_impl(port, borrow ca, borrow token, borrow model, borrow system, borrow user, borrow previous_user, borrow previous_assistant, true);
+}

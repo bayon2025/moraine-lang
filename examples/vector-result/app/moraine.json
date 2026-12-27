@@ -1,0 +1,1 @@
+{"version":1,"name":"morseries","entry":"main.mor","capabilities":["heap","stdout","stderr"],"dependencies":{"series":{"path":"vendor/series","version":"1.0.0"}},"tests":[{"name":"series","args":[],"exit":0,"stdout":"bytes=3\nsigned=-2147483648,2147483647\nunsigned=0,4294967295\nerror=1\n"}]}

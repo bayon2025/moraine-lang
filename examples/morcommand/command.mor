@@ -1,0 +1,66 @@
+import text "std:text";
+pub enum Command {
+    Add(i32),
+    Set(i32),
+    Enable(bool),
+    Reset,
+    Invalid(u8)
+}
+
+fn first_four(bytes: borrow [u8], size: u32) -> u32 {
+    if size < 4u32 {
+        return 0u32;
+    }
+    return widen_u32(bytes[0u32]) * 16777216u32 + widen_u32(bytes[1u32]) * 65536u32 + widen_u32(bytes[2u32]) * 256u32 + widen_u32(bytes[3u32]);
+}
+
+pub fn parse(bytes: borrow [u8], size: u32) -> Command {
+    if size > len(bytes) {
+        return Command::Invalid(1u8);
+    }
+    if size == 2u32 {
+        if bytes[0u32] == 111u8 {
+            if bytes[1u32] == 110u8 {
+                return Command::Enable(true);
+            }
+        }
+    }
+    if size == 3u32 {
+        if bytes[0u32] == 111u8 {
+            if bytes[1u32] == 102u8 {
+                if bytes[2u32] == 102u8 {
+                    return Command::Enable(false);
+                }
+            }
+        }
+    }
+    let prefix: u32 = first_four(borrow bytes, size);
+    if size == 5u32 {
+        if prefix == 1919251301u32 {
+            if bytes[4u32] == 116u8 {
+                return Command::Reset;
+            }
+        }
+    }
+    if prefix == 1633969210u32 {
+        match text.parse_i32(borrow bytes, 4u32, size) {
+            ok(value) {
+                return Command::Add(value);
+            }
+            err(reason) {
+                return Command::Invalid(2u8);
+            }
+        }
+    }
+    if prefix == 1936028730u32 {
+        match text.parse_i32(borrow bytes, 4u32, size) {
+            ok(value) {
+                return Command::Set(value);
+            }
+            err(reason) {
+                return Command::Invalid(2u8);
+            }
+        }
+    }
+    return Command::Invalid(1u8);
+}

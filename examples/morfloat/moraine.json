@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "name": "morfloat",
+  "package_version": "0.1.0",
+  "entry": "main.mor",
+  "capabilities": [
+    "args",
+    "heap",
+    "stdout",
+    "stderr"
+  ],
+  "tests": [
+    {
+      "name": "room",
+      "args": [
+        "235"
+      ],
+      "exit": 0,
+      "stdout": "fahrenheit=74\n"
+    },
+    {
+      "name": "freezing",
+      "args": [
+        "0"
+      ],
+      "exit": 0,
+      "stdout": "fahrenheit=32\n"
+    },
+    {
+      "name": "below-zero",
+      "args": [
+        "-400"
+      ],
+      "exit": 0,
+      "stdout": "fahrenheit=-40\n"
+    },
+    {
+      "name": "invalid",
+      "args": [
+        "nope"
+      ],
+      "exit": 2,
+      "stdout": ""
+    },
+    {
+      "name": "range",
+      "args": [
+        "-2732"
+      ],
+      "exit": 3,
+      "stdout": ""
+    }
+  ]
+}

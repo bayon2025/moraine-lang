@@ -20,22 +20,28 @@ TRUSTED = ("/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/lib", "/usr/lib64",
            "/Applications/Xcode.app/Contents/Developer")
 
 
-def trusted(path):
-    """Never execute a tool from a project or mutable shell PATH directory."""
+def trust_issue(path):
+    """Explain strict system provenance checks; never execute an untrusted path."""
     try:
         resolved = Path(path).resolve(strict=True)
         info = resolved.stat()
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
-            return False
         if not any(resolved.is_relative_to(Path(root)) for root in TRUSTED):
-            return False
+            return "resolved path is outside trusted system directories"
+        if not stat.S_ISREG(info.st_mode):
+            return "resolved path is not a regular file"
+        if info.st_uid != 0 or info.st_mode & 0o022:
+            return "file is not root-owned and protected against group/other writes"
         for parent in resolved.parents:
             info = parent.stat()
             if info.st_uid != 0 or info.st_mode & 0o022:
-                return False
-        return True
+                return "an ancestor directory is not root-owned and protected against group/other writes"
+        return None
     except (OSError, RuntimeError):
-        return False
+        return "resolved system path could not be inspected"
+
+
+def trusted(path):
+    return trust_issue(path) is None
 
 
 def run(args, *, cwd, input=b""):
@@ -65,8 +71,9 @@ def tool(name, cwd, args=("--version",), developer_ready=True):
     if not path:
         return item("missing", "Not found on PATH", path=None, version=None)
     absolute = str(Path(path).absolute())
-    if not trusted(absolute):
-        return item("present_unverified", "PATH executable is outside trusted system directories; not executed",
+    issue = trust_issue(absolute)
+    if issue:
+        return item("present_unverified", "PATH executable not executed: "+issue,
                     path=absolute, version=None)
     if not developer_ready and Path(absolute).parent == Path("/usr/bin") and name in ("clang","cc","as","ld","lldb","dsymutil"):
         return item("present_unverified","Apple developer tools not configured; stub not invoked to avoid an installation prompt",
@@ -127,8 +134,10 @@ def llvm_probe(cwd, triples):
     if not library.is_absolute() or not library.is_file():
         return item("error", "Configured libLLVM must be an existing absolute regular file",
                     configured=True, path=str(library), candidates=candidates[:32], targets={})
-    if not trusted(library) or not re.match(r"libLLVM[^/]*\.(?:so(?:\.\d+)*|dylib)$", library.resolve().name):
-        return item("present_unverified", "Configured library outside trusted system paths or not recognized; not loaded",
+    issue = trust_issue(library)
+    if issue or not re.match(r"libLLVM[^/]*\.(?:so(?:\.\d+)*|dylib)$", library.resolve().name):
+        return item("present_unverified", "Configured LLVM not loaded by doctor: "+(issue or "unrecognized library basename")+
+                    "; not a compiler failure. After independently verifying your installed toolchain, run the trusted SDK starter to test it.",
                     configured=True, path=str(library), candidates=candidates[:32], targets={})
     # Isolate native LLVM library loading and emission in a bounded child.
     probe = """import sys
@@ -298,7 +307,7 @@ def main(argv=None):
         print(f"Moraine doctor: {host['system']} {host['architecture']} · Python {host['python']}")
         print("Backend: "+report["selected_backend"])
         for name,info in report["tools"].items():
-            print(f"{name}: {info['status']}"+(f" · {info['version']}" if info['version'] else ""))
+            print(f"{name}: {info['status']} · "+(info['version'] or info['detail']))
         for name,info in report["capabilities"].items():
             if "status" in info:
                 print(f"{name}: {info['status']} · {info['detail']}")

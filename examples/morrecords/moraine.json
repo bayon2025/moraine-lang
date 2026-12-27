@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "name": "morrecords",
+  "package_version": "0.1.0",
+  "entry": "main.mor",
+  "capabilities": [
+    "args",
+    "file.read",
+    "heap",
+    "stdout",
+    "stderr"
+  ],
+  "tests": [
+    {
+      "name": "records",
+      "args": [
+        "fixtures/sample.txt"
+      ],
+      "exit": 0,
+      "stdout": "bytes=18 records=4 empty=1 longest=7\n"
+    },
+    {
+      "name": "empty",
+      "args": [
+        "fixtures/empty.txt"
+      ],
+      "exit": 0,
+      "stdout": "bytes=0 records=0 empty=0 longest=0\n"
+    },
+    {
+      "name": "missing",
+      "args": [
+        "fixtures/missing.txt"
+      ],
+      "exit": 3,
+      "stdout": ""
+    }
+  ]
+}

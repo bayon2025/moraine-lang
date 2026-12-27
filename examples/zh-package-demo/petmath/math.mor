@@ -1,0 +1,6 @@
+// Synthetic pet energy model, not a UI or external service.
+pub fn score(energy:i32)->i32 {
+    if energy<0 {return 0;}
+    if energy>100 {return 100;}
+    return energy*2+5;
+}

@@ -1,0 +1,8 @@
+import math "math.mor";
+export fn main() -> i32 {
+    let result: i32 = math.calculate(40);
+    if result != 43 {
+        return 1;
+    }
+    return 0;
+}

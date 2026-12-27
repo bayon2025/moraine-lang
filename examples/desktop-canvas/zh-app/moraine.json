@@ -1,0 +1,1 @@
+{"version":1,"name":"zhcanvas","entry":"main.mor","dependencies":{"canvas":{"path":"vendor/desktopcanvas","version":"1.0.0"}},"capabilities":["heap","stdout","stderr","ui.desktop"]}

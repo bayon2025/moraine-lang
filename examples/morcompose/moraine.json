@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "name": "morcompose",
+  "package_version": "0.1.0",
+  "entry": "main.mor",
+  "capabilities": [
+    "args",
+    "stdout",
+    "stderr"
+  ],
+  "tests": [
+    {
+      "name": "normal",
+      "args": [
+        "normal"
+      ],
+      "exit": 0,
+      "stdout": "scaled tenths=37 count=2\n"
+    },
+    {
+      "name": "zero",
+      "args": [
+        "zero"
+      ],
+      "exit": 3,
+      "stdout": "division by zero\n"
+    },
+    {
+      "name": "invalid",
+      "args": [
+        "bad"
+      ],
+      "exit": 2,
+      "stdout": ""
+    }
+  ]
+}

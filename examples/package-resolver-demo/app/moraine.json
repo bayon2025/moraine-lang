@@ -1,0 +1,1 @@
+{"version":1,"name":"morresolve","entry":"main.mor","capabilities":["stdout","stderr"],"dependencies":{"number":{"path":"vendor/number","version":"^1.0.0"}}}

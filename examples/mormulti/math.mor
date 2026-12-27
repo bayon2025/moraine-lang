@@ -1,0 +1,9 @@
+// Each type has its own independent domain.
+// The two result payloads preserve their actual type.
+pub fn select<Value: float, Code: integer>(success:bool, value:Value, reason:Code)->outcome<Value,Code> {
+    if success {return ok::<Value,Code>(value);}
+    return err::<Value,Code>(reason);
+}
+pub fn relay<Value: float, Code: integer>(success:bool,value:Value,reason:Code)->outcome<Value,Code> {
+    return select::<Value,Code>(success,value,reason);
+}

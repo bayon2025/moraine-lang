@@ -1,0 +1,8 @@
+import io "std:io";
+import math "pkg:math";
+
+export fn moraine_main(argc: i32) -> i32 {
+    if io.print("answer=") != 0 { return 1; }
+    if io.write_i32(1, math.answer(40)) != 0 { return 1; }
+    return io.println("");
+}

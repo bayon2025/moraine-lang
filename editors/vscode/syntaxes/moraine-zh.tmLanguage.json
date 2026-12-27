@@ -1,0 +1,45 @@
+{
+  "name": "Moraine Chinese",
+  "scopeName": "source.moraine.zh",
+  "patterns": [
+    {
+      "name": "comment.line.moraine.zh",
+      "match": "(?://|#)[^\\n]*"
+    },
+    {
+      "name": "string.quoted.double.moraine.zh",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        {
+          "name": "constant.character.escape.moraine.zh",
+          "match": "\\\\(?:[\\\\/\"bfnrt]|u[0-9A-Fa-f]{4})"
+        }
+      ]
+    },
+    {
+      "name": "keyword.control.moraine.zh",
+      "match": "(?<![A-Za-z_0-9㐀-䶿一-鿿])(?:函数|导入|设|常量|令|若|否则|当|返回|输出|匹配|尝试|情形|成功|失败)(?![A-Za-z_0-9㐀-䶿一-鿿])"
+    },
+    {
+      "name": "storage.type.moraine.zh",
+      "match": "(?<![A-Za-z_0-9㐀-䶿一-鿿])(?:向量|字节向量|整数向量|无符号整数向量|有符号字节|无符号短整数|短整数|无符号长整数|字节|整数|长整数|无符号整数|布尔|单精度|双精度|文本|借用|移动|结果)(?![A-Za-z_0-9㐀-䶿一-鿿])"
+    },
+    {
+      "name": "support.function.moraine.zh",
+      "match": "(?<![A-Za-z_0-9㐀-䶿一-鿿])(?:参数数量|参数匹配|参数文本有效|追加参数文本|元素数|追加元素|取末元素|转入文本|取出文本|字节数)(?![A-Za-z_0-9㐀-䶿一-鿿])"
+    },
+    {
+      "name": "constant.language.moraine.zh",
+      "match": "(?<![A-Za-z_0-9㐀-䶿一-鿿])(?:真|假)(?![A-Za-z_0-9㐀-䶿一-鿿])"
+    },
+    {
+      "name": "constant.numeric.moraine.zh",
+      "match": "(?<![A-Za-z_0-9㐀-䶿一-鿿])(?:[0-9]+\\.[0-9]+(?:[eE][+-]?[0-9]+)?(?:f32|f64)?|[0-9]+(?:[iu](?:8|16|32|64))?)(?![A-Za-z_0-9㐀-䶿一-鿿])"
+    },
+    {
+      "name": "keyword.operator.moraine.zh",
+      "match": "(?:==|!=|<=|>=|[+=!<>*/%－＋－＝＜＞！＊／％-])"
+    }
+  ]
+}

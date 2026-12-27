@@ -12,6 +12,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = [sys.executable, str(ROOT / "moraine.py")]
+SMOKE_ENV = None
 
 
 def require(condition, message):
@@ -21,14 +22,14 @@ def require(condition, message):
 
 def cli(cwd, *args, expected=0):
     result = subprocess.run([*CLI, *map(str, args)], cwd=cwd, text=True,
-                            capture_output=True, timeout=30)
+                            capture_output=True, timeout=30, env=SMOKE_ENV)
     require(result.returncode == expected, f"{args[0]} failed ({result.returncode}): {result.stderr}")
     return result.stdout
 
 
 def smoke_lsp(work, version):
     with subprocess.Popen([*CLI, "lsp"], cwd=work, stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0) as child:
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0, env=SMOKE_ENV) as child:
         deadline = time.monotonic() + 12
         queue = bytearray()
         selector = selectors.DefaultSelector()
@@ -86,10 +87,21 @@ def smoke_lsp(work, version):
 
 
 def main():
+    global SMOKE_ENV
     with tempfile.TemporaryDirectory(prefix="moraine-sdk-smoke-") as temporary:
         work = Path(temporary).resolve()
+        home=work/'home'
+        home.mkdir()
+        # Preserve only host tool discovery (including explicitly configured
+        # LLVM); no user-level SDK/package cache or provider configuration.
+        SMOKE_ENV={k:v for k,v in os.environ.items() if k in (
+            'PATH','SYSTEMROOT','LANG','LC_ALL','LC_CTYPE','CC','MORAINE_LLVM_LIBRARY',
+            'SDKROOT','DEVELOPER_DIR','MACOSX_DEPLOYMENT_TARGET','TMPDIR')}
+        SMOKE_ENV.update(HOME=str(home),XDG_CONFIG_HOME=str(home/'config'),
+                         XDG_CACHE_HOME=str(home/'cache'),XDG_DATA_HOME=str(home/'data'),
+                         PYTHONDONTWRITEBYTECODE='1')
         version = cli(work, "--version").strip().removeprefix("Moraine ")
-        require(bool(re.fullmatch(r"[0-9]+\.[0-9]+", version)), "invalid SDK version")
+        require(bool(re.fullmatch(r"[0-9]{1,4}\.[0-9]{1,4}(?:\.[0-9]{1,4})?", version)), "invalid SDK version")
         project = work / "starter"
         cli(work, "project", "init", "--template", "starter", "--project", project)
         cli(work, "project", "init", "--template", "starter", "--project", project, expected=1)
@@ -105,8 +117,26 @@ def main():
                 "Moraine SDK ready\n", "unexpected starter stdout")
         require("PASS starter-output" in cli(work, "project", "test", "--locked", "--project", project),
                 "starter manifest test did not run")
+        # Real user edit, stale lock rejection, typed diagnostic, and recovery.
+        old_lock=(project/'moraine.lock').read_bytes()
+        source.write_bytes(before.replace(b'Moraine SDK ready',b'Moraine SDK edited'))
+        require(source.read_bytes()!=before,"starter edit did not apply")
+        cli(work,"project","check","--locked","--project",project,expected=1)
+        require((project/'moraine.lock').read_bytes()==old_lock,"stale check changed lock")
+        edited=source.read_bytes()
+        source.write_text('export fn main() -> i32 { return true; }\n',encoding='utf-8')
+        cli(work,"project","check","--project",project,expected=1)
+        require((project/'moraine.lock').read_bytes()==old_lock,"diagnostic changed lock")
+        source.write_bytes(edited)
+        cli(work,"project","lock","--project",project)
+        require(cli(work,"project","run","--locked","--project",project)=="Moraine SDK edited\n",
+                "edited starter did not run")
+        chinese=work/'hello.zh'
+        chinese.write_text('函数 主() 返回 整数\n    输出 "你好😀é👩‍💻"\n    返回 0\n',encoding='utf-8')
+        cli(work,"zh","check",chinese)
+        require(cli(work,"zh","run",chinese)=="你好😀é👩‍💻\n","Chinese UTF-8 output mismatch")
         smoke_lsp(work, version)
-    print(f"Moraine SDK {version}: starter, lock, fmt, native build/run/test and stdio LSP passed")
+    print(f"Moraine SDK {version}: starter, lock, fmt, native build/run/test and stdio LSP passed; isolated HOME, edit/error/recovery and Chinese UTF-8 passed")
     return 0
 
 

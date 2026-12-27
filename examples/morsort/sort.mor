@@ -1,0 +1,21 @@
+fn insert(values: borrow mut [i32], index: u32) -> unit {
+    let value: i32 = values[index];
+    var j: u32 = index;
+    while j > 0u32 {
+        if values[j - 1u32] <= value {
+            values[j] = value;
+            return;
+        }
+        values[j] = values[j - 1u32];
+        j = j - 1u32;
+    }
+    values[j] = value;
+}
+
+pub fn ascending(values: borrow mut [i32]) -> unit {
+    var i: u32 = 1u32;
+    while i < len(values) {
+        insert(borrow mut values, i);
+        i = i + 1u32;
+    }
+}

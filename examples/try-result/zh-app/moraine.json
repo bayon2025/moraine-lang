@@ -1,0 +1,1 @@
+{"version": 1, "name": "zhcheckeddata", "entry": "main.mor", "capabilities": ["heap", "stdout", "stderr"], "dependencies": {"data": {"path": "vendor/checkeddata", "version": "1.1.0"}}}

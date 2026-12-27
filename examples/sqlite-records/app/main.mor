@@ -1,0 +1,41 @@
+import records "pkg:records";
+import io "std:io";
+export fn moraine_main(argc: i32) -> i32 {
+    if argc != 2 {
+        return 2;
+    }
+    using label = string_utf8();
+    if !str_append(label, "你好😀é👩‍💻' ; DROP TABLE records;--") {
+        return 3;
+    }
+    if io.arg_is(1, "add") {
+        if records.add(-17, borrow label, true) != 0 {
+            return 4;
+        }
+        return io.println("stored");
+    }
+    if io.arg_is(1, "rollback") {
+        str_clear(label);
+        if !str_append(label, "discard") {
+            return 3;
+        }
+        if records.add(42, borrow label, false) != 0 {
+            return 4;
+        }
+        return io.println("rolled back");
+    }
+    if io.arg_is(1, "get") {
+        match records.lookup(borrow label) {
+            ok(value) {
+                if io.write_i32(1, value) != 0 {
+                    return 5;
+                }
+                return io.println("");
+            }
+            err(e) {
+                return 6;
+            }
+        }
+    }
+    return 2;
+}

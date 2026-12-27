@@ -1,0 +1,2 @@
+# Preserve the mixed LF/CRLF streaming-record test fixture byte-for-byte.
+examples/morrecords/fixtures/sample.txt -text

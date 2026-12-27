@@ -1,0 +1,1 @@
+{"version":1,"name":"math","package_version":"1.0.0","entry":"math.mor","dependencies":{"offset":{"path":"vendor/offset","version":"2.0.0"}}}

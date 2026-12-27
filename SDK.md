@@ -14,7 +14,7 @@
 ## 在 Mac 或 Linux 运行
 
 ```sh
-cd ~/work/moraine-lang
+# Run from your extracted SDK or source root.
 out="$(mktemp -d)"
 ./moraine sdk check examples/sdk.json
 ./moraine sdk build examples/sdk.json --profile hosted -o "$out/stat"

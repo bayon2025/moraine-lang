@@ -1,0 +1,1 @@
+{"version": 1, "entry": "main.mor", "dependencies": {"model": {"path": "vendor/modelclient", "version": "1.2.0"}}, "name": "zhchat", "capabilities": ["heap", "stdout", "stderr", "net.loopback.client"]}

@@ -1,0 +1,19 @@
+import stats "metrics.mor";
+pub owned struct Batch { metrics:stats.Metrics, raw:vec_u8, sequence:u32 }
+pub fn load(mode:bool)->outcome<Batch,u8>{
+    using metrics=try stats.create();
+    if !mode { return err::<Batch,u8>(3u8); }
+    using raw=vec_u8();
+    if !vec_push(raw,255u8) { return err::<Batch,u8>(4u8); }
+    using batch=Batch(move metrics,move raw,11u32);
+    return ok::<Batch,u8>(move batch);
+}
+pub fn relay(batch:Batch)->Batch { return move batch; }
+pub fn summarize(result:outcome<Batch,u8>)->outcome<u32,u8>{
+    using batch=try move result;
+    if !batch.metrics.active { return err::<u32,u8>(5u8); }
+    if batch.metrics.bias != -2 {return err::<u32,u8>(6u8);}
+    batch.sequence=batch.sequence+1u32;
+    let sum:u32=batch.metrics.values[0u32]+batch.metrics.values[1u32]+len(batch.raw)+batch.sequence;
+    return ok::<u32,u8>(sum);
+}

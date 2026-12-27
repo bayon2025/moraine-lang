@@ -1,0 +1,1 @@
+{"version":1,"name":"zhnested","entry":"main.mor","capabilities":["heap","stdout","stderr"],"dependencies":{"data":{"path":"vendor/nesteddata","version":"1.0.0"}}}

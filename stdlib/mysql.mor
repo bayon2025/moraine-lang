@@ -1,0 +1,212 @@
+// Optional hosted Oracle MySQL 8.x client; only explicitly selected private Unix socket.
+import utf8 "std:utf8";
+extern "C" fn moraine_mysql_reset() -> i32;
+extern "C" fn moraine_mysql_byte(kind: i32, byte: u64) -> i32;
+extern "C" fn moraine_mysql_open() -> i32;
+extern "C" fn moraine_mysql_close(conn: i32) -> i32;
+extern "C" fn moraine_mysql_begin(conn: i32) -> i32;
+extern "C" fn moraine_mysql_commit(conn: i32) -> i32;
+extern "C" fn moraine_mysql_rollback(conn: i32) -> i32;
+extern "C" fn moraine_mysql_prepare(conn: i32) -> i32;
+extern "C" fn moraine_mysql_bind_int(stmt: i32, index: i32, value: i32) -> i32;
+extern "C" fn moraine_mysql_bind_null(stmt: i32, index: i32) -> i32;
+extern "C" fn moraine_mysql_bind_text(stmt: i32, index: i32) -> i32;
+extern "C" fn moraine_mysql_step(stmt: i32) -> i32;
+extern "C" fn moraine_mysql_finalize(stmt: i32) -> i32;
+extern "C" fn moraine_mysql_affected(stmt: i32) -> i64;
+extern "C" fn moraine_mysql_kind(stmt: i32, index: i32) -> i32;
+extern "C" fn moraine_mysql_integer(stmt: i32, index: i32) -> i64;
+extern "C" fn moraine_mysql_text_size(stmt: i32, index: i32) -> u64;
+extern "C" fn moraine_mysql_text_byte(stmt: i32, index: i32, offset: u64) -> u64;
+fn clear() -> unit {
+    unsafe {
+        let status: i32 = moraine_mysql_reset();
+    }
+}
+
+fn stage(kind: i32, bytes: borrow [u8]) -> i32 {
+    if len(bytes) > 4096u32 {
+        return -4;
+    }
+    match utf8.count(borrow bytes, len(bytes)) {
+        ok(n) {
+        }
+        err(e) {
+            return -1;
+        }
+    }
+    unsafe {
+        var i: u32 = 0u32;
+        while i < len(bytes) {
+            if moraine_mysql_byte(kind, widen_u64(widen_u32(bytes[i]))) != 0 {
+                return -4;
+            }
+            i = i + 1u32;
+        }
+    }
+    return 0;
+}
+
+fn connect(socket: borrow [u8], user: borrow [u8], password: borrow [u8], schema: borrow [u8]) -> i32 {
+    if stage(1, borrow socket) != 0 {
+        return -2;
+    }
+    if stage(2, borrow user) != 0 {
+        return -1;
+    }
+    if stage(3, borrow password) != 0 {
+        return -1;
+    }
+    if stage(4, borrow schema) != 0 {
+        return -1;
+    }
+    unsafe {
+        return moraine_mysql_open();
+    }
+}
+// Explicit canonical absolute socket in caller-owned private parent directory;
+// username/password/schema mandatory, no defaults, TCP, discovery or ambient auth.
+pub fn open(socket: borrow [u8], user: borrow [u8], password: borrow [u8], schema: borrow [u8]) -> i32 {
+    clear();
+    let status: i32 = connect(borrow socket, borrow user, borrow password, borrow schema);
+    clear();
+    return status;
+}
+
+pub fn close(conn: i32) -> i32 {
+    unsafe {
+        return moraine_mysql_close(conn);
+    }
+}
+
+pub fn begin(conn: i32) -> i32 {
+    unsafe {
+        return moraine_mysql_begin(conn);
+    }
+}
+
+pub fn commit(conn: i32) -> i32 {
+    unsafe {
+        return moraine_mysql_commit(conn);
+    }
+}
+
+pub fn rollback(conn: i32) -> i32 {
+    unsafe {
+        return moraine_mysql_rollback(conn);
+    }
+}
+// Only simple parameterized CRUD grammar; no DDL/SQL functions/comments/strings/multiple SQL.
+pub fn prepare(conn: i32, sql: borrow [u8]) -> i32 {
+    clear();
+    let staged: i32 = stage(5, borrow sql);
+    if staged != 0 {
+        clear();
+        return staged;
+    }
+    unsafe {
+        let status: i32 = moraine_mysql_prepare(conn);
+        clear();
+        return status;
+    }
+}
+
+pub fn bind_i32(stmt: i32, index: i32, value: i32) -> i32 {
+    unsafe {
+        return moraine_mysql_bind_int(stmt, index, value);
+    }
+}
+
+pub fn bind_null(stmt: i32, index: i32) -> i32 {
+    unsafe {
+        return moraine_mysql_bind_null(stmt, index);
+    }
+}
+
+pub fn bind_text(stmt: i32, index: i32, bytes: borrow [u8]) -> i32 {
+    clear();
+    let staged: i32 = stage(5, borrow bytes);
+    if staged != 0 {
+        clear();
+        return staged;
+    }
+    unsafe {
+        let status: i32 = moraine_mysql_bind_text(stmt, index);
+        clear();
+        return status;
+    }
+}
+// 1 row, 0 done, negative error. Single execution, all params explicitly bound.
+pub fn step(stmt: i32) -> i32 {
+    unsafe {
+        return moraine_mysql_step(stmt);
+    }
+}
+
+pub fn finalize(stmt: i32) -> i32 {
+    unsafe {
+        return moraine_mysql_finalize(stmt);
+    }
+}
+
+pub fn affected(stmt: i32) -> outcome<i32, u8> {
+    unsafe {
+        let n: i64 = moraine_mysql_affected(stmt);
+        if n < 0i64 {
+            return err::<i32, u8>(1u8);
+        }
+        if n > 2147483647i64 {
+            return err::<i32, u8>(1u8);
+        }
+        return ok::<i32, u8>(to_i32(to_f64(n)));
+    }
+}
+// Exact dynamic column kind 1 integer, 3 UTF8 text, 5 NULL; negative invalid.
+pub fn kind(stmt: i32, index: i32) -> i32 {
+    unsafe {
+        return moraine_mysql_kind(stmt, index);
+    }
+}
+
+pub fn read_i32(stmt: i32, index: i32) -> outcome<i32, u8> {
+    unsafe {
+        let n: i64 = moraine_mysql_integer(stmt, index);
+        if n < -2147483648i64 {
+            return err::<i32, u8>(1u8);
+        }
+        if n > 2147483647i64 {
+            return err::<i32, u8>(1u8);
+        }
+        return ok::<i32, u8>(to_i32(to_f64(n)));
+    }
+}
+// 1 invalid/type/NULL/range, 2 destination insufficient, 3 invalid UTF8.
+pub fn read_text(stmt: i32, index: i32, out: borrow mut [u8]) -> outcome<u32, u8> {
+    unsafe {
+        let size: u64 = moraine_mysql_text_size(stmt, index);
+        if size > 4096u64 {
+            return err::<u32, u8>(1u8);
+        }
+        if size > widen_u64(len(out)) {
+            return err::<u32, u8>(2u8);
+        }
+        let n: u32 = narrow_u32(size);
+        var i: u32 = 0u32;
+        while i < n {
+            let byte: u64 = moraine_mysql_text_byte(stmt, index, widen_u64(i));
+            if byte > 255u64 {
+                return err::<u32, u8>(1u8);
+            }
+            out[i] = narrow_u8(narrow_u32(byte));
+            i = i + 1u32;
+        }
+        match utf8.count(borrow out, n) {
+            ok(scalars) {
+                return ok::<u32, u8>(n);
+            }
+            err(e) {
+                return err::<u32, u8>(3u8);
+            }
+        }
+    }
+}

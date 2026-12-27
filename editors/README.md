@@ -35,3 +35,5 @@ vim.api.nvim_create_autocmd("FileType", {
 `editors/vscode/` 是无需依赖的 TextMate 语言包，包含高亮、注释、括号和自动闭合。已启用 VS Code 的 `code` 命令时，可自行通过 `--extensionDevelopmentPath=$SDK/editors/vscode` 在开发窗口加载。静态语言包**只负责高亮，不会连接 LSP**；语义能力需由支持 stdio 的客户端启动前面的命令。本次没有安装扩展、弹出 GUI 或运行 VS Code 的分词引擎。
 
 补全/定义范围是当前文件声明、词法变量和导入模块的公开函数。未实现结构体类型驱动的字段补全、重命名、引用查询、格式化。每个编译入口只报首个错；多个入口按文件合并。服务器同步处理请求，可取消尚未执行的请求，不抢占正在进行的检查。
+
+0.71: optional .zh TextMate grammar/language configuration now covers the actual borrow/result/append syntax. Native .mor LSP and formatter remain the actual supported protocol; Chinese uses zh check/diagnose/map. No extension is installed by the SDK.

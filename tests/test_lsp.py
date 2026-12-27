@@ -106,6 +106,73 @@ class LanguageServerTests(unittest.TestCase):
                 if not f.closed:f.close()
         self.addCleanup(clean)
 
+    def test_two_generic_parameters_and_domain_diagnostic(self):
+        c=self.client;c.init(self.root)
+        path=self.root/'main.mor'; module=self.root/'math.mor'
+        module.write_text('pub fn relay<Value: float, Code: integer>(x:Value,e:Code)->outcome<Value,Code> { return ok::<Value,Code>(x); }')
+        source='import math "math.mor"; export fn main()->i32 {match math.relay::<f32,u8>(1.0f32,1u8) {ok(n) {return to_i32(n);} err(e) {return 1;}}}'
+        c.open(path,source);self.assertEqual(c.diag(path,1),[])
+        first=c.ask('completion',path,p(source,'<f32,u8>',1))['result']
+        self.assertEqual([item['label'] for item in first],['f32','f64'])
+        second=c.ask('completion',path,p(source,'<f32,u8>',5))['result']
+        self.assertIn('u8',[item['label'] for item in second]);self.assertNotIn('f32',[item['label'] for item in second])
+        hover=c.ask('hover',path,p(source,'relay',2))['result']
+        self.assertIn('Value: float, Code: integer',hover['contents']['value'])
+        definition=c.ask('definition',path,p(source,'relay',2))['result']
+        self.assertEqual(definition['uri'],module.as_uri())
+        c.change(path,2,{'text':source.replace('relay::<f32,u8>','relay::<u32,u8>')})
+        self.assertTrue(any('argument 1: u32 is not in float' in d['message'] for d in c.diag(path,2)))
+        self.assertFalse(c.marker.exists())
+
+    def test_numeric_domain_and_value_record_lsp(self):
+        c=self.client;c.init(self.root)
+        path=self.root/'main.mor'
+        text='fn add<T: float>(a:T,b:T)->T {return a+b;} struct Inner {x:f64} struct Report {inner:Inner, value:outcome<f64,u8>} export fn main()->i32 {let report:Report=Report(Inner(1.0),ok::<f64,u8>(2.0)); let n:f64=add::<f64>(report.inner.x,1.0); return to_i32(n);}'
+        c.open(path,text);self.assertEqual(c.diag(path,1),[])
+        suggest=c.ask('completion',path,p(text,'float',1))['result']
+        self.assertIn('float',[item['label'] for item in suggest])
+        hover=c.ask('hover',path,p(text,'add::<f64>',1))['result']
+        self.assertIn('T: float',hover['contents']['value'])
+        fields=c.ask('completion',path,p(text,'report.inner',len('report.')))['result']
+        self.assertIn('inner',[item['label'] for item in fields])
+        self.assertIn('value',[item['label'] for item in fields])
+        field=c.ask('hover',path,p(text,'report.inner',len('report.i')))['result']
+        self.assertIn('value field inner: Inner',field['contents']['value'])
+        changed=text.replace('add::<f64>(report.inner.x,1.0)','add::<f32>(report.inner.x,1.0f32)')
+        c.change(path,2,{'text':changed})
+        self.assertTrue(any('expected f32, found f64' in d['message'] for d in c.diag(path,2)))
+        self.assertFalse(c.marker.exists())
+
+    def test_float_completion_hover_and_diagnostic(self):
+        c=self.client;c.init(self.root)
+        path=self.root/'floating.mor'
+        source='fn speed(x:f64)->f64 { return x*1.25; } export fn main()->i32 { let n:f64=speed(2.0); return to_i32(n); }'
+        c.open(path,source);self.assertEqual(c.diag(path,1),[])
+        completion=c.ask('completion',path,p(source,'to_i32',2))['result']
+        self.assertIn('to_f32',[item['label'] for item in completion])
+        hover=c.ask('hover',path,p(source,'to_i32',2))['result']
+        self.assertIn('Checked float to i32',hover['contents']['value'])
+        c.change(path,2,{'text':source.replace('speed(2.0)','speed(2.0f32)')})
+        self.assertTrue(any('expected f64, found f32' in d['message'] for d in c.diag(path,2)))
+        self.assertFalse(c.marker.exists())
+
+    def test_sha256_stdlib_symbols_and_type_diagnostic(self):
+        c=self.client;c.init(self.root)
+        path=self.root/'digest.mor'
+        source='import h "std:hash";\nexport fn main()->i32 { using state=alloc_u8(h.sha256_state_size()); match h.sha256_init(borrow mut state) { ok(n) { return 0; } err(e) { return 1; } } }'
+        c.open(path,source);self.assertEqual(c.diag(path,1),[])
+        completions=c.ask('completion',path,p(source,'sha256_init',3))['result']
+        self.assertIn('sha256_finish',[entry['label'] for entry in completions])
+        hover=c.ask('hover',path,p(source,'sha256_init',3))['result']
+        self.assertIn('state:borrow mut [u8]',hover['contents']['value'])
+        definition=c.ask('definition',path,p(source,'sha256_init',3))['result']
+        self.assertTrue(definition['uri'].endswith('/stdlib/hash.mor'))
+        broken=source.replace('borrow mut state','borrow state')
+        c.change(path,2,{'text':broken})
+        diag=c.diag(path,2)
+        self.assertTrue(any('mode must match' in d['message'] for d in diag),diag)
+        self.assertFalse(c.marker.exists())
+
     def test_hosted_literal_helpers_complete_and_hover(self):
         c=self.client;c.init(self.root)
         path=self.root/'main.mor'
@@ -129,6 +196,191 @@ class LanguageServerTests(unittest.TestCase):
         hover=c.ask('hover',path,p(source,'write_text',4))['result']
         self.assertIn('deadline: u64',hover['contents']['value'])
         self.assertFalse(c.marker.exists())
+
+    def test_generic_module_lsp(self):
+        c=self.client;c.init(self.root)
+        main=self.root/'main.mor'; lib=self.root/'math.mor'
+        lib.write_text('pub fn twice<T>(value:T)->T { return value+value; }')
+        source='import math "math.mor";\nexport fn main()->i32 { return math.twice::<i32>(1); }'
+        c.open(main,source)
+        self.assertEqual(c.diag(main,1),[])
+        self.assertIn('twice',[x['label'] for x in c.ask('completion',main,p(source,'twice',2))['result']])
+        self.assertIn('twice<T>',c.ask('hover',main,p(source,'twice',2))['result']['contents']['value'])
+        self.assertEqual(c.ask('definition',main,p(source,'twice',2))['result']['uri'],lib.as_uri())
+        c.change(main,2,{'text':source.replace('::<i32>','::<u32>')})
+        self.assertIn('expected u32',c.diag(main,2)[0]['message'])
+
+    def test_typed_vector_lsp(self):
+        c=self.client;c.init(self.root);path=self.root/'vector.mor'
+        source='export fn main()->i32 { using v=vec_i32(); let added:bool=vec_push(v,42); return 0; }'
+        c.open(path,source);self.assertEqual(c.diag(path,1),[])
+        self.assertIn('vec_i32',[x['label'] for x in c.ask('completion',path,p(source,'vec_i32',4))['result']])
+        self.assertIn('signed i32',c.ask('hover',path,p(source,'vec_i32',2))['result']['contents']['value'])
+        c.change(path,2,{'text':source.replace('42','42u32')})
+        self.assertIn('expected i32',c.diag(path,2)[0]['message'])
+        self.assertFalse(c.marker.exists())
+
+    def test_owned_utf8_string_lsp(self):
+        c=self.client;c.init(self.root);path=self.root/'string.mor'
+        source='export fn main()->i32 { using s=string_utf8(); let added:bool=str_append(s,"中😀"); return 0; }'
+        c.open(path,source);self.assertEqual(c.diag(path,1),[])
+        self.assertIn('string_utf8',[x['label'] for x in c.ask('completion',path,p(source,'string_utf8',4))['result']])
+        self.assertIn('UTF-8',c.ask('hover',path,p(source,'str_append',3))['result']['contents']['value'])
+        c.change(path,2,{'text':source.replace('return 0;','s[0u32]=1u8; return 0;')})
+        self.assertIn('cannot be modified by byte indexing',c.diag(path,2)[0]['message'])
+        self.assertFalse(c.marker.exists())
+
+    def test_owned_map_lsp(self):
+        c=self.client;c.init(self.root);path=self.root/'map.mor'
+        source='export fn main()->i32 { using m=map_u32_u32(); let added:bool=map_put(m,1u32,0u32); return 0; }'
+        c.open(path,source);self.assertEqual(c.diag(path,1),[])
+        self.assertIn('map_u32_u32',[x['label'] for x in c.ask('completion',path,p(source,'map_u32_u32',4))['result']])
+        self.assertIn('Insert or replace',c.ask('hover',path,p(source,'map_put',3))['result']['contents']['value'])
+        c.change(path,2,{'text':source.replace('map_put(m,1u32','map_put(m,1')})
+        self.assertIn('expected u32',c.diag(path,2)[0]['message'])
+        self.assertFalse(c.marker.exists())
+
+    def test_text_map_lsp(self):
+        c=self.client;c.init(self.root);path=self.root/'tags.mor'
+        source='export fn main()->i32 { using tags=map_utf8_u32(); let added:bool=map_put(tags,"中😀",0u32); return 0; }'
+        c.open(path,source);self.assertEqual(c.diag(path,1),[])
+        self.assertIn('map_utf8_u32',[x['label'] for x in c.ask('completion',path,p(source,'map_utf8_u32',4))['result']])
+        self.assertIn('keys are copied',c.ask('hover',path,p(source,'map_utf8_u32',3))['result']['contents']['value'])
+        c.change(path,2,{'text':source.replace('0u32','0')})
+        self.assertIn('expected u32',c.diag(path,2)[0]['message'])
+        self.assertFalse(c.marker.exists())
+
+    def test_enum_cross_module_completion_hover_definition(self):
+        c=self.client;c.init(self.root);main=self.root/'main.mor';lib=self.root/'machine.mor'
+        library='pub enum State { Idle, Ready } enum Private { Hidden }'
+        lib.write_text(library)
+        source='import machine "machine.mor";\nexport fn main()->i32 { let s:machine.State=machine.State::Idle; match s { machine.State::Idle { return 0; } machine.State::Ready { return 1; } } }'
+        c.open(main,source);self.assertEqual(c.diag(main,1),[])
+        self.assertIn('State',[i['label'] for i in c.ask('completion',main,p(source,'State',2))['result']])
+        self.assertNotIn('Private',[i['label'] for i in c.ask('completion',main,p(source,'State'))['result']])
+        variant=p(source,'Idle',2)
+        self.assertIn('Idle',[i['label'] for i in c.ask('completion',main,variant)['result']])
+        self.assertIn('enum State::Idle',c.ask('hover',main,variant)['result']['contents']['value'])
+        found=c.ask('definition',main,variant)['result'];self.assertEqual(found['uri'],lib.as_uri());self.assertEqual(found['range']['start'],p(library,'Idle'))
+        found=c.ask('definition',main,p(source,'State',2))['result'];self.assertEqual(found['range']['start'],p(library,'State'))
+        broken=source.replace('machine.State::Ready { return 1; }','')
+        c.change(main,2,{'text':broken});self.assertIn('non-exhaustive enum match',c.diag(main,2)[0]['message'])
+        self.assertFalse(c.marker.exists())
+
+    def test_scalar_enum_payload_lsp_binding(self):
+        c=self.client;c.init(self.root);main=self.root/'main.mor';lib=self.root/'command.mor'
+        library='pub enum Command { Add(i32), Reset, Enable(bool) }';lib.write_text(library)
+        source='import cmd "command.mor";\nexport fn main()->i32 { let command:cmd.Command=cmd.Command::Add(7); match command { cmd.Command::Add(amount) { return amount; } cmd.Command::Reset { return 0; } cmd.Command::Enable(flag) { if flag {return 1;} return 2; } } }'
+        c.open(main,source);self.assertEqual(c.diag(main,1),[])
+        variants=c.ask('completion',main,p(source,'Add(7)'))['result'];self.assertEqual({x['label'] for x in variants},{'Add','Enable','Reset'})
+        self.assertIn('Command::Add(i32)',c.ask('hover',main,p(source,'Add(7)',1))['result']['contents']['value'])
+        found=c.ask('definition',main,p(source,'Add(7)',1))['result'];self.assertEqual(found['uri'],lib.as_uri());self.assertEqual(found['range']['start'],p(library,'Add'))
+        binder=p(source,'return amount',9);found=c.ask('definition',main,binder)['result'];self.assertEqual(found['range']['start'],p(source,'amount)'))
+        self.assertIn('enum payload',c.ask('hover',main,binder)['result']['contents']['value'])
+        c.change(main,2,{'text':source.replace('Add(7)','Add(7u32)')});self.assertIn('expected i32',c.diag(main,2)[0]['message'])
+        c.change(main,3,{'text':source.replace('Add(amount)','Add')});self.assertIn('requires one payload binding',c.diag(main,3)[0]['message'])
+        self.assertFalse(c.marker.exists())
+
+    def test_owned_record_field_lsp(self):
+        c=self.client;c.init(self.root);path=self.root/'record.mor'
+        source='owned struct Pair { input:alloc_u8, output:vec_u8 }\nexport fn main()->i32 { using a=alloc_u8(2u32); using b=vec_u8(); using pair=Pair(move a,move b); using moved=move pair; let n:u32=len(moved.input); return 0; }'
+        c.open(path,source);self.assertEqual(c.diag(path,1),[])
+        where=p(source,'moved.input',len('moved.'))
+        self.assertEqual({item['label'] for item in c.ask('completion',path,where)['result']},{'input','output'})
+        point=p(source,'moved.input',len('moved.in'))
+        self.assertIn('owned field input: alloc_u8',c.ask('hover',path,point)['result']['contents']['value'])
+        self.assertEqual(c.ask('definition',path,point)['result']['range']['start'],p(source,'input:'))
+        c.change(path,2,{'text':source.replace('len(moved.input)','len(pair.input)')})
+        self.assertIn('was moved',c.diag(path,2)[0]['message'])
+        self.assertFalse(c.marker.exists())
+
+    def test_transferred_record_lsp(self):
+        c=self.client;c.init(self.root);path=self.root/'main.mor';lib=self.root/'resource.mor'
+        library='pub owned struct Pair { input:alloc_u8, output:vec_u8 }\npub fn make()->Pair {using a=alloc_u8(2u32);using b=vec_u8();using pair=Pair(move a,move b);return move pair;}\npub fn transfer(pair:Pair)->Pair {return move pair;}'
+        lib.write_text(library)
+        source='import res "resource.mor";\nexport fn main()->i32 { using first=res.make();using moved=res.transfer(move first);let n:u32=len(moved.input);return 0;}'
+        c.open(path,source);self.assertEqual(c.diag(path,1),[])
+        where=p(source,'moved.input',len('moved.'))
+        self.assertEqual({x['label'] for x in c.ask('completion',path,where)['result']},{'input','output'})
+        point=p(source,'moved.input',len('moved.in'))
+        self.assertIn('owned field input: alloc_u8',c.ask('hover',path,point)['result']['contents']['value'])
+        found=c.ask('definition',path,point)['result'];self.assertEqual(found['uri'],lib.as_uri());self.assertEqual(found['range']['start'],p(library,'input:'))
+        c.change(path,2,{'text':source.replace('len(moved.input)','len(first.input)')})
+        self.assertIn('was moved',c.diag(path,2)[0]['message'])
+
+    def test_offline_package_lsp(self):
+        import shutil
+        c=self.client;demo=self.root/'archive-demo'
+        shutil.copytree(ROOT/'examples/package-archive-demo',demo)
+        app=demo/'app';offset=self.root/'offset.morpkg';math=self.root/'math.morpkg'
+        def command(*args):
+            result=subprocess.run([sys.executable,str(ROOT/'moraine.py'),*map(str,args)],capture_output=True,timeout=5)
+            self.assertEqual(result.returncode,0,result.stderr)
+        command('package','pack','--project',demo/'offset','-o',offset)
+        command('package','install','--project',demo/'math','--alias','offset',offset)
+        command('package','pack','--project',demo/'math','-o',math)
+        command('package','install','--project',app,'--alias','math',math,offset)
+        c.init(app);path=app/'main.mor';source=path.read_text()
+        c.open(path,source);self.assertEqual(c.diag(path,1),[])
+        point=p(source,'math.answer',len('math.ans'))
+        completion=c.ask('completion',path,p(source,'math.answer',len('math.')))['result']
+        self.assertIn('answer',{x['label'] for x in completion})
+        self.assertIn('pub fn answer',c.ask('hover',path,point)['result']['contents']['value'])
+        definition=c.ask('definition',path,point)['result']
+        self.assertEqual(definition['uri'],(app/'vendor/math/math.mor').as_uri())
+        c.change(path,2,{'text':source.replace('answer(40)','answer(true)')})
+        self.assertIn('expected i32',c.diag(path,2)[0]['message'])
+
+    def test_cached_range_lsp(self):
+        import shutil
+        c=self.client;demo=self.root/'range-demo'
+        shutil.copytree(ROOT/'examples/package-resolver-demo',demo)
+        app=demo/'app';one=self.root/'number1.morpkg';two=self.root/'number2.morpkg';cache=self.root/'cache'
+        def command(*args):
+            result=subprocess.run([sys.executable,str(ROOT/'moraine.py'),*map(str,args)],capture_output=True,timeout=8)
+            self.assertEqual(result.returncode,0,result.stderr)
+        command('package','pack','--project',demo/'number-1','-o',one)
+        command('package','pack','--project',demo/'number-2','-o',two)
+        command('package','cache-add','--cache',cache,one,two)
+        command('package','resolve','--project',app,'--cache',cache)
+        c.init(app);path=app/'main.mor';source=path.read_text()
+        c.open(path,source);self.assertEqual(c.diag(path,1),[])
+        point=p(source,'number.value',len('number.val'))
+        self.assertIn('value',{x['label'] for x in c.ask('completion',path,p(source,'number.value',len('number.')))['result']})
+        self.assertIn('pub fn value',c.ask('hover',path,point)['result']['contents']['value'])
+        self.assertEqual(c.ask('definition',path,point)['result']['uri'],(app/'vendor/number/number.mor').as_uri())
+        c.change(path,2,{'text':source.replace('number.value()','number.value(true)')})
+        self.assertIn('expected 0 arguments',c.diag(path,2)[0]['message'])
+
+    def test_std_cli_lsp(self):
+        c=self.client;c.init(self.root);path=self.root/'cli.mor'
+        source='import cli "std:cli"; export fn moraine_main(argc:i32)->i32{return cli.classify(argc,1);}'
+        c.open(path,source);self.assertEqual(c.diag(path,1),[])
+        labels={x['label'] for x in c.ask('completion',path,p(source,'cli.classify',len('cli.')))['result']}
+        self.assertTrue({'classify','value_index','read_label'}<=labels)
+        self.assertIn('pub fn classify',c.ask('hover',path,p(source,'cli.classify',len('cli.clas')))['result']['contents']['value'])
+        c.change(path,2,{'text':source.replace('argc,1','argc,true')})
+        self.assertIn('expected i32',c.diag(path,2)[0]['message'])
+
+    def test_std_http_api_lsp(self):
+        c=self.client;c.init(self.root);path=self.root/'http-api.mor'
+        source='import http "std:http"; export fn moraine_main(argc:i32)->i32 {using b=alloc_u8(64u32);let n:u32=http.received_size(borrow b);return 0;}'
+        c.open(path,source);self.assertEqual(c.diag(path,1),[])
+        labels={x['label'] for x in c.ask('completion',path,p(source,'http.received_size',len('http.')))['result']}
+        self.assertTrue({'received_size','route_is','query_u32','respond_u32'}<=labels)
+        self.assertIn('pub fn received_size',c.ask('hover',path,p(source,'http.received_size',len('http.receiv')))['result']['contents']['value'])
+        c.change(path,2,{'text':source.replace('borrow b','true')})
+        self.assertIn('explicit borrow',c.diag(path,2)[0]['message'])
+
+    def test_cabi_scalar_export_lsp(self):
+        c=self.client;c.init(self.root);path=self.root/'lib.mor'
+        source='export fn morcalc_square(n:u32)->i64 {return 42i64;} fn call()->i64{return morcalc_square(1u32);}'
+        c.open(path,source);self.assertEqual(c.diag(path,1),[])
+        point=p(source,'morcalc_square(1u32)',len('morcalc_sq'))
+        self.assertIn('morcalc_square',c.ask('hover',path,point)['result']['contents']['value'])
+        self.assertEqual(c.ask('definition',path,point)['result']['range']['start'],p(source,'morcalc_square(n'))
+        c.change(path,2,{'text':source.replace('morcalc_square(1u32)','morcalc_square(true)')})
+        self.assertIn('expected u32',c.diag(path,2)[0]['message'])
 
     def test_protocol_and_position_encoding(self):
         c=self.client;caps=c.init(self.root)

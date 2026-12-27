@@ -1,0 +1,26 @@
+pub fn copy_bytes(input: borrow [u8], size: u32) -> outcome<vec_u8, u8> {
+    using data = vec_u8();
+    if size > len(input) { return err::<vec_u8, u8>(1u8); }
+    if !vec_reserve(data, size) { return err::<vec_u8, u8>(2u8); }
+    var i: u32 = 0u32;
+    while i < size {
+        if !vec_push(data, input[i]) { return err::<vec_u8, u8>(2u8); }
+        i = i + 1u32;
+    }
+    return ok::<vec_u8, u8>(move data);
+}
+pub fn signed_pair(a: i32, b: i32) -> outcome<vec_i32, u8> {
+    using data = vec_i32();
+    if !vec_push(data, a) { return err::<vec_i32, u8>(2u8); }
+    if !vec_push(data, b) { return err::<vec_i32, u8>(2u8); }
+    return ok::<vec_i32, u8>(move data);
+}
+pub fn unsigned_pair(a: u32, b: u32) -> outcome<vec_u32, u8> {
+    using data = vec_u32();
+    if !vec_push(data, a) { return err::<vec_u32, u8>(2u8); }
+    if !vec_push(data, b) { return err::<vec_u32, u8>(2u8); }
+    return ok::<vec_u32, u8>(move data);
+}
+pub fn relay(value: outcome<vec_u8, u8>) -> outcome<vec_u8, u8> {
+    return move value;
+}

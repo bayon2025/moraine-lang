@@ -1,0 +1,1 @@
+{"version":1,"name":"morrecordresult","entry":"main.mor","capabilities":["heap","stdout","stderr"],"dependencies":{"bundle":{"path":"vendor/bundle","version":"1.0.0"}},"tests":[{"name":"record-result","args":[],"exit":0,"stdout":"中文😀\nvalues=2\ntag=1\nerror=2\n"}]}

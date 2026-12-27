@@ -1,0 +1,34 @@
+import pet "pkg:pet";
+import io "std:io";
+export fn moraine_main(argc: i32) -> i32 {
+    if argc != 5 {
+        return 2;
+    }
+    using title = string_utf8();
+    using system = string_utf8();
+    using initial = string_utf8();
+    if !str_append(title, "Moraine 角色预览") {
+        return 2;
+    }
+    if !str_append(system, "合成角色，仅本机协议测试") {
+        return 2;
+    }
+    if io.arg_is(4, "hidden-capture") {
+        if !str_append(initial, "你好😀é👩‍💻") {
+            return 2;
+        }
+        return pet.capture(argc, borrow title, borrow system, borrow initial);
+    }
+    var hidden: bool = false;
+    if io.arg_is(4, "hidden-demo") {
+        hidden = true;
+        if !str_append(initial, "你好😀é👩‍💻") {
+            return 2;
+        }
+    } else {
+        if !io.arg_is(4, "show") {
+            return 2;
+        }
+    }
+    return pet.run(argc, borrow title, borrow system, borrow initial, hidden);
+}

@@ -1,0 +1,299 @@
+import db "std:sqlite";
+import writer "std:jsonwrite";
+fn execute(conn: i32, sql: borrow [u8]) -> i32 {
+    let stmt: i32 = db.prepare(conn, borrow sql);
+    if stmt < 0 {
+        return -1;
+    }
+    let status: i32 = db.step(stmt);
+    let closed: i32 = db.finalize(stmt);
+    if status != 0 {
+        return -1;
+    }
+    return closed;
+}
+
+fn setup(conn: i32) -> i32 {
+    using sql = string_utf8();
+    if !str_append(sql, "CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY,value INTEGER NOT NULL,label TEXT NOT NULL)") {
+        return -1;
+    }
+    return execute(conn, borrow sql);
+}
+
+pub fn open() -> i32 {
+    using name = string_utf8();
+    if !str_append(name, "items.db") {
+        return -1;
+    }
+    let conn: i32 = db.open(borrow name);
+    if conn < 0 {
+        return conn;
+    }
+    if setup(conn) != 0 {
+        let closed: i32 = db.close(conn);
+        return -1;
+    }
+    return conn;
+}
+
+pub fn close(conn: i32) -> i32 {
+    return db.close(conn);
+}
+
+fn exists(conn: i32, id: i32) -> i32 {
+    using sql = string_utf8();
+    if !str_append(sql, "SELECT id FROM items WHERE id=?") {
+        return -1;
+    }
+    let stmt: i32 = db.prepare(conn, borrow sql);
+    if stmt < 0 {
+        return -1;
+    }
+    var status: i32 = db.bind_i32(stmt, 1, id);
+    if status == 0 {
+        status = db.step(stmt);
+    }
+    if db.finalize(stmt) != 0 {
+        return -1;
+    }
+    return status;
+}
+
+fn change(conn: i32, mode: i32, id: i32, value: i32, label: borrow [u8]) -> i32 {
+    let present: i32 = exists(conn, id);
+    if present < 0 {
+        return 503;
+    }
+    if mode == 1 {
+        if present != 0 {
+            return 409;
+        }
+    } else {
+        if present == 0 {
+            return 404;
+        }
+    }
+    using sql = string_utf8();
+    if mode == 1 {
+        if !str_append(sql, "INSERT INTO items(value,label,id) VALUES(?,?,?)") {
+            return 503;
+        }
+    } else {
+        if mode == 2 {
+            if !str_append(sql, "UPDATE items SET value=?,label=? WHERE id=?") {
+                return 503;
+            }
+        } else {
+            if !str_append(sql, "DELETE FROM items WHERE id=?") {
+                return 503;
+            }
+        }
+    }
+    let stmt: i32 = db.prepare(conn, borrow sql);
+    if stmt < 0 {
+        return 503;
+    }
+    var status: i32 = 0;
+    if mode == 3 {
+        status = db.bind_i32(stmt, 1, id);
+    } else {
+        status = db.bind_i32(stmt, 1, value);
+        if status == 0 {
+            status = db.bind_text(stmt, 2, borrow label);
+        }
+        if status == 0 {
+            status = db.bind_i32(stmt, 3, id);
+        }
+    }
+    if status == 0 {
+        status = db.step(stmt);
+    }
+    let finalized: i32 = db.finalize(stmt);
+    if status != 0 {
+        return 503;
+    }
+    if finalized != 0 {
+        return 503;
+    }
+    if mode == 1 {
+        return 201;
+    }
+    return 200;
+}
+
+fn rollback(conn: i32) -> i32 {
+    using sql = string_utf8();
+    if !str_append(sql, "ROLLBACK") {
+        return -1;
+    }
+    return execute(conn, borrow sql);
+}
+// HTTP-oriented status; one atomic transaction encompassing existence check and change.
+pub fn mutate(conn: i32, mode: i32, id: i32, value: i32, label: borrow [u8]) -> i32 {
+    if mode < 1 {
+        return 400;
+    }
+    if mode > 3 {
+        return 400;
+    }
+    if id < 1 {
+        return 400;
+    }
+    if id > 1000000 {
+        return 400;
+    }
+    if len(label) > 256u32 {
+        return 400;
+    }
+    using sql = string_utf8();
+    if !str_append(sql, "BEGIN IMMEDIATE") {
+        return 503;
+    }
+    if execute(conn, borrow sql) != 0 {
+        return 503;
+    }
+    let status: i32 = change(conn, mode, id, value, borrow label);
+    if status == 200 {
+        str_clear(sql);
+        if str_append(sql, "COMMIT") {
+            if execute(conn, borrow sql) == 0 {
+                return status;
+            }
+        }
+    }
+    if status == 201 {
+        str_clear(sql);
+        if str_append(sql, "COMMIT") {
+            if execute(conn, borrow sql) == 0 {
+                return status;
+            }
+        }
+    }
+    if rollback(conn) != 0 {
+        return 500;
+    } // fatal: caller must close connection before further requests
+    if status == 200 {
+        return 503;
+    }
+    if status == 201 {
+        return 503;
+    }
+    return status;
+}
+
+fn render_row(stmt: i32) -> outcome<string_utf8, u8> {
+    let id: i32 = try db.read_i32(stmt, 0);
+    let value: i32 = try db.read_i32(stmt, 1);
+    using label = alloc_u8(256u32);
+    if !buffer_ok(label) {
+        return err::<string_utf8, u8>(1u8);
+    }
+    let bytes: u32 = try db.read_text(stmt, 2, borrow mut label);
+    using text = string_utf8();
+    if !str_append(text, borrow label, bytes) {
+        return err::<string_utf8, u8>(1u8);
+    }
+    using quoted = try writer.quote(borrow text);
+    using sid = try writer.integer(id);
+    using sval = try writer.integer(value);
+    using out = string_utf8();
+    if !str_append(out, "{\"id\":") {
+        return err::<string_utf8, u8>(1u8);
+    }
+    if !str_append(out, borrow sid, len(sid)) {
+        return err::<string_utf8, u8>(1u8);
+    }
+    if !str_append(out, ",\"value\":") {
+        return err::<string_utf8, u8>(1u8);
+    }
+    if !str_append(out, borrow sval, len(sval)) {
+        return err::<string_utf8, u8>(1u8);
+    }
+    if !str_append(out, ",\"label\":") {
+        return err::<string_utf8, u8>(1u8);
+    }
+    if !str_append(out, borrow quoted, len(quoted)) {
+        return err::<string_utf8, u8>(1u8);
+    }
+    if !str_append(out, "}") {
+        return err::<string_utf8, u8>(1u8);
+    }
+    return ok::<string_utf8, u8>(move out);
+}
+
+fn rows(stmt: i32, list: bool) -> outcome<string_utf8, u8> {
+    using out = string_utf8();
+    if list {
+        if !str_append(out, "[") {
+            return err::<string_utf8, u8>(1u8);
+        }
+    }
+    var count: u32 = 0u32;
+    var status: i32 = db.step(stmt);
+    while status == 1 {
+        if count >= 4u32 {
+            return err::<string_utf8, u8>(1u8);
+        }
+        if count > 0u32 {
+            if !list {
+                return err::<string_utf8, u8>(1u8);
+            }
+            if !str_append(out, ",") {
+                return err::<string_utf8, u8>(1u8);
+            }
+        }
+        using result = render_row(stmt);
+        match move result {
+            ok(row) {
+                if !str_append(out, borrow row, len(row)) {
+                    return err::<string_utf8, u8>(1u8);
+                }
+            }
+            err(e) {
+                return err::<string_utf8, u8>(1u8);
+            }
+        }
+        count = count + 1u32;
+        status = db.step(stmt);
+    }
+    if status != 0 {
+        return err::<string_utf8, u8>(1u8);
+    }
+    if list {
+        if !str_append(out, "]") {
+            return err::<string_utf8, u8>(1u8);
+        }
+    } else {
+        if count == 0u32 {
+            return err::<string_utf8, u8>(2u8);
+        }
+    }
+    return ok::<string_utf8, u8>(move out);
+}
+// Error 2 is missing one record; 1 is read/serialization failure. Bounded 4-row page.
+pub fn query(conn: i32, id: i32, list: bool) -> outcome<string_utf8, u8> {
+    using sql = string_utf8();
+    if list {
+        if !str_append(sql, "SELECT id,value,label FROM items WHERE id>? ORDER BY id LIMIT 4") {
+            return err::<string_utf8, u8>(1u8);
+        }
+    } else {
+        if !str_append(sql, "SELECT id,value,label FROM items WHERE id=?") {
+            return err::<string_utf8, u8>(1u8);
+        }
+    }
+    let stmt: i32 = db.prepare(conn, borrow sql);
+    if stmt < 0 {
+        return err::<string_utf8, u8>(1u8);
+    }
+    if db.bind_i32(stmt, 1, id) != 0 {
+        let closed: i32 = db.finalize(stmt);
+        return err::<string_utf8, u8>(1u8);
+    }
+    using result = rows(stmt, list);
+    if db.finalize(stmt) != 0 {
+        return err::<string_utf8, u8>(1u8);
+    }
+    return move result;
+}

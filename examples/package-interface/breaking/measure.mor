@@ -1,0 +1,11 @@
+import io "std:io";
+pub enum Decision { Accept, Reject, Unknown }
+pub fn measure(value:borrow [u8])->outcome<i32,u8> {
+    return ok::<i32,u8>(0);
+}
+pub fn identity<T:float>(value:T)->T {return value;}
+pub fn decision(flag:bool)->Decision {
+    if flag {return Decision::Accept;}
+    return Decision::Reject;
+}
+pub fn log()->i32 {return io.println("synthetic");}

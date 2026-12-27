@@ -1,0 +1,29 @@
+import io "std:io";
+import text "std:text";
+// Celsius in tenths of a degree, Fahrenheit in whole degrees toward zero.
+fn fahrenheit(celsius:f64)->f64 {
+    return celsius * 1.8 + 32.0;
+}
+export fn moraine_main(argc:i32)->i32 {
+    if argc!=2 { return 2; }
+    using arg=alloc_u8(16u32);
+    if !buffer_ok(arg) { return 5; }
+    let n:u32=io.read_arg(argc,1,borrow mut arg);
+    if n==0u32 { return 2; }
+    if n>len(arg) { return 2; }
+    match text.parse_i32(borrow arg,0u32,n) {
+        ok(value) {
+            // Keep the conversion/result bounded; not an arbitrary precision calculator.
+            if value < -2731 { return 3; }
+            if value > 100000 { return 3; }
+            let degrees:f64=to_f64(value)/10.0;
+            let result:i32=to_i32(fahrenheit(degrees));
+            if io.print("fahrenheit=")!=0 { return 6; }
+            if io.write_i32(1,result)!=0 { return 6; }
+            if io.println("")!=0 { return 6; }
+            if io.flush(1)!=0 { return 6; }
+            return 0;
+        }
+        err(reason) { return 2; }
+    }
+}

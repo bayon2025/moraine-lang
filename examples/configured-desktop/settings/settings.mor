@@ -1,0 +1,231 @@
+import io "std:io";
+import json "std:json";
+import client "std:httpclient";
+pub owned struct Settings {
+    port: i32,
+    model: string_utf8,
+    ca: string_utf8
+}
+
+fn wipe(bytes: borrow mut [u8]) -> unit {
+    var i: u32 = 0u32;
+    while i < len(bytes) {
+        bytes[i] = 0u8;
+        i = i + 1u32;
+    }
+}
+// Errors 1 invalid/input, 2 private path/IO, 3 allocation/UTF8.
+fn read_private(index: i32, cap: u32) -> outcome<string_utf8, u8> {
+    if cap == 0u32 {
+        return err::<string_utf8, u8>(1u8);
+    }
+    if cap > 16384u32 {
+        return err::<string_utf8, u8>(1u8);
+    }
+    using raw = alloc_u8(cap);
+    if !buffer_ok(raw) {
+        return err::<string_utf8, u8>(3u8);
+    }
+    let fd: i32 = io.open_private_arg(index, cap);
+    if fd < 0 {
+        return err::<string_utf8, u8>(2u8);
+    }
+    let n: u32 = io.read_all(fd, borrow mut raw);
+    let closed: i32 = io.close(fd);
+    if closed != 0 {
+        wipe(borrow mut raw);
+        return err::<string_utf8, u8>(2u8);
+    }
+    if n > cap {
+        wipe(borrow mut raw);
+        return err::<string_utf8, u8>(2u8);
+    }
+    using out = string_utf8();
+    let ok_text: bool = str_append(out, borrow raw, n);
+    wipe(borrow mut raw);
+    if !ok_text {
+        return err::<string_utf8, u8>(3u8);
+    }
+    return ok::<string_utf8, u8>(move out);
+}
+
+fn exact_three(bytes: borrow [u8]) -> bool {
+    let n: u32 = len(bytes);
+    if !json.validate(borrow bytes, n) {
+        return false;
+    }
+    let start: u32 = json.skip(borrow bytes, 0u32, n);
+    if start >= n {
+        return false;
+    }
+    if bytes[start] != 123u8 {
+        return false;
+    }
+    var at: u32 = json.skip(borrow bytes, start + 1u32, n);
+    var count: u32 = 0u32;
+    while at < n {
+        if bytes[at] == 125u8 {
+            return count == 3u32;
+        }
+        if bytes[at] != 34u8 {
+            return false;
+        }
+        let stop: u32 = json.value_end(borrow bytes, at, n);
+        if stop >= n {
+            return false;
+        }
+        let colon: u32 = json.skip(borrow bytes, stop, n);
+        if colon >= n {
+            return false;
+        }
+        if bytes[colon] != 58u8 {
+            return false;
+        }
+        let value: u32 = json.value_end(borrow bytes, colon + 1u32, n);
+        if value >= n {
+            return false;
+        }
+        at = json.skip(borrow bytes, value, n);
+        count = count + 1u32;
+        if count > 3u32 {
+            return false;
+        }
+        if at >= n {
+            return false;
+        }
+        if bytes[at] == 125u8 {
+            return count == 3u32;
+        }
+        if bytes[at] != 44u8 {
+            return false;
+        }
+        at = json.skip(borrow bytes, at + 1u32, n);
+    }
+    return false;
+}
+
+fn decode(bytes: borrow [u8], at: u32, cap: u32) -> outcome<string_utf8, u8> {
+    if at >= len(bytes) {
+        return err::<string_utf8, u8>(1u8);
+    }
+    using raw = alloc_u8(cap);
+    if !buffer_ok(raw) {
+        return err::<string_utf8, u8>(3u8);
+    }
+    let n: u32 = json.decode_string(borrow bytes, at, len(bytes), borrow mut raw);
+    if n == 0u32 {
+        return err::<string_utf8, u8>(1u8);
+    }
+    if n > cap {
+        return err::<string_utf8, u8>(1u8);
+    }
+    using text = string_utf8();
+    if !str_append(text, borrow raw, n) {
+        return err::<string_utf8, u8>(3u8);
+    }
+    return ok::<string_utf8, u8>(move text);
+}
+
+fn valid_model(name: borrow [u8]) -> bool {
+    var i: u32 = 0u32;
+    while i < len(name) {
+        let c: u8 = name[i];
+        var good: bool = false;
+        if c >= 48u8 {
+            if c <= 57u8 {
+                good = true;
+            }
+        }
+        if c >= 65u8 {
+            if c <= 90u8 {
+                good = true;
+            }
+        }
+        if c >= 97u8 {
+            if c <= 122u8 {
+                good = true;
+            }
+        }
+        if c == 45u8 {
+            good = true;
+        }
+        if c == 46u8 {
+            good = true;
+        }
+        if c == 95u8 {
+            good = true;
+        }
+        if !good {
+            return false;
+        }
+        i = i + 1u32;
+    }
+    return true;
+}
+// Public configuration contains precisely model, port, ca_path. The config
+// cannot select a CA file on its own: the caller explicitly supplies that path
+// as a distinct argument, checked byte-for-byte before opening.
+pub fn load(argc: i32, config_index: i32, ca_index: i32) -> outcome<Settings, u8> {
+    using config = try read_private(config_index, 2048u32);
+    if !exact_three(borrow config) {
+        return err::<Settings, u8>(1u8);
+    }
+    let port_key: [u8; 4] = [112u8, 111u8, 114u8, 116u8];
+    let model_key: [u8; 5] = [109u8, 111u8, 100u8, 101u8, 108u8];
+    let ca_key: [u8; 7] = [99u8, 97u8, 95u8, 112u8, 97u8, 116u8, 104u8];
+    let n: u32 = len(config);
+    let at: u32 = json.member(borrow config, 0u32, n, slice(port_key, 0u32, 4u32));
+    if at >= n {
+        return err::<Settings, u8>(1u8);
+    }
+    var port: i32 = 0;
+    match json.integer(borrow config, at, n) {
+        ok(value) {
+            port = value;
+        }
+        err(e) {
+            return err::<Settings, u8>(1u8);
+        }
+    }
+    if port < 1 {
+        return err::<Settings, u8>(1u8);
+    }
+    if port > 65535 {
+        return err::<Settings, u8>(1u8);
+    }
+    using model = try decode(borrow config, json.member(borrow config, 0u32, n, slice(model_key, 0u32, 5u32)), 64u32);
+    if !valid_model(borrow model) {
+        return err::<Settings, u8>(1u8);
+    }
+    using path = try decode(borrow config, json.member(borrow config, 0u32, n, slice(ca_key, 0u32, 7u32)), 256u32);
+    using actual = alloc_u8(256u32);
+    if !buffer_ok(actual) {
+        return err::<Settings, u8>(3u8);
+    }
+    let count: u32 = io.read_arg(argc, ca_index, borrow mut actual);
+    if count != len(path) {
+        return err::<Settings, u8>(1u8);
+    }
+    var i: u32 = 0u32;
+    while i < count {
+        if actual[i] != path[i] {
+            return err::<Settings, u8>(1u8);
+        }
+        i = i + 1u32;
+    }
+    using ca = try read_private(ca_index, 16384u32);
+    if len(ca) == 0u32 {
+        return err::<Settings, u8>(1u8);
+    }
+    using settings = Settings(port, move model, move ca);
+    return ok::<Settings, u8>(move settings);
+}
+// Never store token in the public Settings record or load from environment.
+// Explicit separate owner only; token must be exact ASCII b64token, no newline.
+pub fn token(index: i32) -> outcome<string_utf8, u8> {
+    using value = try read_private(index, 512u32);
+    if !client.bearer_valid(borrow value) {
+        return err::<string_utf8, u8>(1u8);
+    }
+    return ok::<string_utf8, u8>(move value);
+}

@@ -1,0 +1,50 @@
+import io "std:io";
+import utf8 "std:utf8";
+export fn moraine_main(argc: i32) -> i32 {
+    if argc != 2 {
+        return 2;
+    }
+    let file: i32 = io.open_file_arg(1);
+    if file < 0 {
+        return 3;
+    }
+    using bytes = vec_u8();
+    var byte: u64 = io.read_byte(file);
+    while byte <= 255u64 {
+        if !vec_push(bytes, narrow_u8(narrow_u32(byte))) {
+            let closed: i32 = io.close(file);
+            return 5;
+        }
+        byte = io.read_byte(file);
+    }
+    let closed: i32 = io.close(file);
+    if closed != 0 {
+        return 3;
+    }
+    if !io.is_eof(byte) {
+        return 3;
+    }
+    match utf8.count(borrow bytes, len(bytes)) {
+        ok(total) {
+            if io.print("bytes=") != 0 {
+                return 6;
+            }
+            if io.write_u64(1, widen_u64(len(bytes))) != 0 {
+                return 6;
+            }
+            if io.print(" scalars=") != 0 {
+                return 6;
+            }
+            if io.write_i32(1, total) != 0 {
+                return 6;
+            }
+            if io.println("") != 0 {
+                return 6;
+            }
+            return 0;
+        }
+        err(reason) {
+            return 4;
+        }
+    }
+}

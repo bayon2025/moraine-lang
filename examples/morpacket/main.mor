@@ -1,0 +1,42 @@
+import io "std:io";
+import bin "std:bytes";
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc!=2 { return 2; }
+    using encoded=alloc_u8(8208u32);
+    using data=alloc_u8(4104u32);
+    using canonical=alloc_u8(8208u32);
+    if !buffer_ok(encoded) { return 5; }
+    if !buffer_ok(data) { return 5; }
+    if !buffer_ok(canonical) { return 5; }
+    let n:u32=io.read_arg(argc,1,borrow mut encoded);
+    if n>len(encoded) { return 2; }
+    var size:u32=0u32;
+    match bin.hex_decode(borrow encoded,n,borrow mut data) {
+        ok(count) { size=count; }
+        err(e) { return 3; }
+    }
+    if size<8u32 { return 4; }
+    if data[0u32]!=1u8 { return 4; }
+    if data[1u32]>3u8 { return 4; }
+    var sequence:u64=0u64;
+    var payload:u64=0u64;
+    match bin.read_le(borrow data,2u32,4u32) { ok(v) { sequence=v; } err(e) { return 4; } }
+    match bin.read_be(borrow data,6u32,2u32) { ok(v) { payload=v; } err(e) { return 4; } }
+    if payload!=widen_u64(size-8u32) { return 4; }
+    var length:u32=0u32;
+    match bin.hex_encode(borrow data,size,borrow mut canonical) { ok(v) { length=v; } err(e) { return 4; } }
+    if io.print("sequence=")!=0 { return 6; }
+    if io.write_u64(1,sequence)!=0 { return 6; }
+    if io.print(" flags=")!=0 { return 6; }
+    if io.write_u64(1,widen_u64(widen_u32(data[1u32])))!=0 { return 6; }
+    if io.print(" payload=")!=0 { return 6; }
+    if io.write_u64(1,payload)!=0 { return 6; }
+    if io.println("")!=0 { return 6; }
+    var i:u32=0u32;
+    while i<length {
+        if io.write_byte(1,widen_u64(widen_u32(canonical[i])))!=0 { return 6; }
+        i=i+1u32;
+    }
+    return io.println("");
+}

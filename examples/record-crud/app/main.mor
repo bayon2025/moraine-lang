@@ -1,0 +1,14 @@
+import records "pkg:records";
+import io "std:io";
+export fn moraine_main(argc: i32) -> i32 {
+    if argc != 2 {
+        return 2;
+    }
+    if io.arg_is(1, "write") {
+        return records.serve(0, 20, true);
+    }
+    if io.arg_is(1, "query") {
+        return records.serve(0, 4, false);
+    }
+    return 2;
+}

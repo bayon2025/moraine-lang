@@ -1,0 +1,1 @@
+{"version": 1, "name": "morborrow", "entry": "main.mor", "capabilities": ["heap", "stdout", "stderr"], "dependencies": {"data": {"path": "vendor/borrowdata", "version": "1.0.0"}}, "tests": [{"name": "nested data", "args": [], "exit": 0, "stdout": "\u4e2d\u6587\ud83d\ude00\n31\n3\n"}]}

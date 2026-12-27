@@ -302,7 +302,10 @@ def build_app(source,output,package_graph=None):
     require(output.resolve()!=source,'output cannot overwrite source')
     triple,asm_mode,emulation=I386
     graph=Modules(source,profile="user",package_graph=package_graph)
-    compiler=Compiler(graph.parse(source),triple)
+    parsed=graph.parse(source)
+    compiler=Compiler(parsed,triple)
+    from moraine_capabilities import enforce
+    enforce(graph,parsed,package_graph)
     ir=compiler.compile()
     require(not graph.hosted and not compiler.heap,'ring3 app may not link hosted runtime or heap')
     exports={n:([t for _,t in p],r) for n,(_,p,r,_,m) in compiler.funcs.items() if m=='export'}

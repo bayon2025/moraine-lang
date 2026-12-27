@@ -1,3 +1,43 @@
+# Validation ledger / 验证记录
+
+## Active preview validation scope (0.97)
+
+| Target | Last verified combination | Actual scope |
+|---|---|---|
+| Intel macOS x86_64 | Python 3.11.9, Apple Clang 14.0.3 | 376 passed + 8 platform skips (384); Mach-O, hosted tools, LSP, hidden Cocoa canvas/real local TLS, installed Oracle MySQL 8.0.41 on isolated Unix socket |
+| Linux x86_64 (Debian cloud) | Python 3.12.16, LLVM C API 19.1, GCC 14.2, GNU binutils; QEMU i386 10.0.13 | 379 passed + 5 platform skips (384); native ELF, hosted tools/LSP, real i386 kernel/user QEMU, SDL dummy actual pixels/events; Oracle native unavailable |
+
+The 0.97 original preview SDK was rebuilt byte-identically on both hosts, and fresh extracted SDK/isolated HOME verified starter, CLI, Chinese, LSP and actual application cases (17 checks: 15 pass, 2 missing Oracle ABI skips). This source commit also contains narrow developer-onboarding and release-candidate checks. The published repository CI has not yet run on that commit; historical Linux CI failed at 0.24, exact failure steps unavailable. Local validation is not a remote CI badge or public beta declaration.
+
+Python 3.11/3.12 are preview targets, not every host combination. Python 3.9/3.10, newer untested versions, Apple Silicon, Windows, non-x86 hardware, physical kernel boot, pristine operating-system installation, and production external model/database traffic remain unverified. Source archive hashes are integrity checks, not signed distribution.
+
+Reproduce from trusted source:
+
+```sh
+# source Git checkout only
+python3 tools/release_preflight.py --tracked
+# SDK or source
+python3 moraine.py doctor
+python3 tools/sdk_smoke.py
+python3 -m unittest discover -s tests -v
+work="$(mktemp -d)"
+python3 moraine.py release build -o "$work/first.tar.gz"
+python3 moraine.py release build -o "$work/second.tar.gz"
+cmp "$work/first.tar.gz" "$work/second.tar.gz"
+python3 moraine.py release verify "$work/first.tar.gz"
+```
+
+`--eligible` is the developer check (includes ordinary untracked paths). A
+simulated clean source snapshot from eligible working files is not a clean
+checkout of the existing remote revision. Existing remote CI at v0.24 is
+not green on Linux. The latest source has not been pushed or tested by GitHub
+Actions. Before public distribution: review source rights/third-party notice
+obligations, confirm private security reporting, run actual clean remote CI,
+validate trusted signed distribution/updates and the competitive core
+language/package contracts in ROADMAP.md. No public release date promised.
+
+## Historical results (0.9 onwards; do not infer current limitations or versions)
+
 # Moraine 0.9 双平台验收
 
 | 平台 | 工具链 | 实际验证 |

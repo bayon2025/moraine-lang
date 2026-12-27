@@ -1,0 +1,1 @@
+{"version":1,"name":"zhtextinput","entry":"main.mor","capabilities":["args","heap","stdout","stderr"],"dependencies":{"textcheck":{"path":"vendor/textcheck","version":"1.0.0"},"textmeasure":{"path":"vendor/textmeasure","version":"1.0.0"}}}

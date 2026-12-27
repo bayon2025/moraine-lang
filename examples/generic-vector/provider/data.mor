@@ -1,0 +1,22 @@
+pub fn make<T:integer>(a:T,b:T)->outcome<vec<T>,u8>{
+    using rows:vec<T> = vec::<T>();
+    if !vec_push(rows,a){return err::<vec<T>,u8>(1u8);}
+    if !vec_push(rows,b){return err::<vec<T>,u8>(1u8);}
+    return ok::<vec<T>,u8>(move rows);
+}
+pub fn maximum<T:integer>(data:borrow [T],seed:T)->T{
+    var answer:T=seed;
+    var i:u32=0u32;
+    while i<len(data){
+        if data[i]>answer{answer=data[i];}
+        i=i+1u32;
+    }
+    return answer;
+}
+pub fn replace_first<T:integer>(data:borrow mut[T],value:T)->unit{
+    if len(data)>0u32{data[0u32]=value;}
+}
+pub fn summarize<T:integer>(a:T,b:T)->outcome<T,u8>{
+    using rows=try make::<T>(a,b);
+    return ok::<T,u8>(maximum::<T>(borrow rows,a));
+}

@@ -1,0 +1,5 @@
+{"version":1,"name":"morjson","package_version":"0.1.0","entry":"main.mor","capabilities":["args","file.read","heap","stdout","stderr"],"tests":[
+{"name":"nested","args":["fixtures/sample.json"],"exit":0,"stdout":"name=\"Moraine 中😀\"\nport=8080\nenabled=true\nfeatures=3\n"},
+{"name":"valid","args":["--validate","fixtures/sample.json"],"exit":0,"stdout":"valid JSON\n"},
+{"name":"invalid","args":["fixtures/invalid.json"],"exit":4,"stdout":""}
+]}

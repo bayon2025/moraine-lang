@@ -1,0 +1,160 @@
+import io "std:io";
+import net "std:net";
+import http "std:http";
+import json "std:json";
+import utf8 "std:utf8";
+fn earlier(a: u64, b: u64) -> u64 {
+    if a < b {
+        return a;
+    }
+    return b;
+}
+
+fn summary(socket: i32, body: borrow [u8], size: u32, factor: u32, before: u64) -> i32 {
+    let value_key: [u8; 5] = [118u8, 97u8, 108u8, 117u8, 101u8];
+    let label_key: [u8; 5] = [108u8, 97u8, 98u8, 101u8, 108u8];
+    let result_key: [u8; 6] = [114u8, 101u8, 115u8, 117u8, 108u8, 116u8];
+    let value_at: u32 = json.member(borrow body, 0u32, size, slice(value_key, 0u32, 5u32));
+    let label_at: u32 = json.member(borrow body, 0u32, size, slice(label_key, 0u32, 5u32));
+    if value_at >= size {
+        return http.respond_json_error(socket, 400, before);
+    }
+    if label_at >= size {
+        return http.respond_json_error(socket, 400, before);
+    }
+    using label = alloc_u8(256u32);
+    if !buffer_ok(label) {
+        return http.respond_json_error(socket, 503, before);
+    }
+    let bytes: u32 = json.decode_string(borrow body, label_at, size, borrow mut label);
+    if bytes > 256u32 {
+        return http.respond_json_error(socket, 400, before);
+    }
+    match json.integer(borrow body, value_at, size) {
+        ok(value) {
+            if value < 0 {
+                return http.respond_json_error(socket, 400, before);
+            }
+            if value > 1000000 {
+                return http.respond_json_error(socket, 400, before);
+            }
+            match utf8.count(borrow label, bytes) {
+                ok(scalars) {
+                    let result: u32 = to_u32(to_f64(value)) * factor + to_u32(to_f64(scalars));
+                    return http.respond_u32(socket, slice(result_key, 0u32, 6u32), result, before);
+                }
+                err(reason) {
+                    return http.respond_json_error(socket, 400, before);
+                }
+            }
+        }
+        err(reason) {
+            return http.respond_json_error(socket, 400, before);
+        }
+    }
+}
+
+fn respond(socket: i32, header: borrow [u8], body: borrow [u8], status: i32, factor: u32, before: u64) -> i32 {
+    let health: [u8; 7] = [47u8, 104u8, 101u8, 97u8, 108u8, 116u8, 104u8];
+    let echo: [u8; 9] = [47u8, 97u8, 112u8, 105u8, 47u8, 101u8, 99u8, 104u8, 111u8];
+    let path: [u8; 12] = [47u8, 97u8, 112u8, 105u8, 47u8, 115u8, 117u8, 109u8, 109u8, 97u8, 114u8, 121u8];
+    let ok_key: [u8; 2] = [111u8, 107u8];
+    if status < 0 {
+        return http.respond_json_error(socket, -status, before);
+    }
+    if status == 0 {
+        if http.path_is(borrow header, slice(health, 0u32, 7u32)) {
+            return http.respond_u32(socket, slice(ok_key, 0u32, 2u32), 1u32, before);
+        }
+        return http.respond_json_error(socket, 404, before);
+    }
+    let n: u32 = to_u32(to_f64(status));
+    if http.path_is(borrow header, slice(echo, 0u32, 9u32)) {
+        return http.respond_json(socket, borrow body, n, before);
+    }
+    if http.path_is(borrow header, slice(path, 0u32, 12u32)) {
+        return summary(socket, borrow body, n, factor, before);
+    }
+    return http.respond_json_error(socket, 404, before);
+}
+
+fn announce(listener: i32) -> i32 {
+    let port: i32 = net.local_port(listener);
+    if port <= 0 {
+        return 3;
+    }
+    if io.print("port=") != 0 {
+        return 5;
+    }
+    if io.write_i32(1, port) != 0 {
+        return 5;
+    }
+    if io.println("") != 0 {
+        return 5;
+    }
+    return io.flush(1);
+}
+// Stateless synthetic record service, no file or database authority.
+pub fn serve(port: i32, limit: i32, factor: u32) -> i32 {
+    if port < 0 {
+        return 2;
+    }
+    if port > 65535 {
+        return 2;
+    }
+    if limit < 1 {
+        return 2;
+    }
+    if limit > 64 {
+        return 2;
+    }
+    if factor > 1000u32 {
+        return 2;
+    }
+    using header = alloc_u8(2048u32);
+    using body = alloc_u8(8192u32);
+    if !buffer_ok(header) {
+        return 6;
+    }
+    if !buffer_ok(body) {
+        return 6;
+    }
+    let listener: i32 = net.listen(port);
+    if listener < 0 {
+        return 3;
+    }
+    if announce(listener) != 0 {
+        let closed: i32 = net.close(listener);
+        return 5;
+    }
+    let deadline: u64 = net.deadline(20000);
+    var handled: i32 = 0;
+    while handled < limit {
+        let stream: i32 = net.accept(listener, deadline);
+        if stream < 0 {
+            let closed: i32 = net.close(listener);
+            if closed != 0 {
+                return 5;
+            }
+            if net.timed_out(stream) {
+                return 0;
+            }
+            return 4;
+        }
+        let status: i32 = http.request_json(stream, borrow mut header, borrow mut body, earlier(deadline, net.deadline(1000)));
+        let sent: i32 = respond(stream, borrow header, borrow body, status, factor, earlier(deadline, net.deadline(1000)));
+        let closed: i32 = net.close(stream);
+        if sent != 0 {
+            let report: i32 = io.eprintln("response incomplete");
+        }
+        if closed != 0 {
+            let done: i32 = net.close(listener);
+            return 5;
+        }
+        handled = handled + 1;
+    }
+    if net.close(listener) != 0 {
+        return 5;
+    }
+    return 0;
+}

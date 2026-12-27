@@ -27,7 +27,7 @@ fn summarize(bytes: [u8]) -> Summary {
 ### 跑给自己看
 
 ```sh
-cd ~/work/moraine-lang
+# Run from your extracted SDK or source root.
 out="$(mktemp -d)"
 python3 moraine.py obj examples/save-packet.mor -o "$out/packet.o"
 clang examples/save-packet-host.c "$out/packet.o" -o "$out/packet"
@@ -139,7 +139,7 @@ pub fn process(packet: borrow mut [u8]) -> outcome {
 ## v0.7：用已经写好的原生命令统计文件
 
 ```sh
-cd ~/work/moraine-lang
+# Run from your extracted SDK or source root.
 sample="$(mktemp)"
 printf 'A\nB\n' > "$sample"
 ./moraine project run --project examples/morstat -- "$sample"

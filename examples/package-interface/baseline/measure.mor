@@ -1,0 +1,9 @@
+pub enum Decision { Accept, Reject }
+pub fn measure(value:borrow [u8])->outcome<u32,u8> {
+    return ok::<u32,u8>(len(value));
+}
+pub fn identity<T:integer>(value:T)->T {return value;}
+pub fn decision(flag:bool)->Decision {
+    if flag {return Decision::Accept;}
+    return Decision::Reject;
+}

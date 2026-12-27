@@ -1,0 +1,50 @@
+// Optional native system font shaping and own-canvas RGBA rasterization.
+// No arbitrary font path or screen capture. System fonts differ by platform.
+import desktop "std:desktop";
+extern "C" fn moraine_desktoptext_reset() -> i32;
+extern "C" fn moraine_desktoptext_byte(byte: u64) -> i32;
+extern "C" fn moraine_desktoptext_layout(window: i32, x: i32, y: i32, w: i32, h: i32, font: i32, rgba: u32, draw: i32) -> i32;
+extern "C" fn moraine_desktoptext_metric(index: i32) -> i32;
+// Caller result must hold at least 5 i32 values: full logical width/height,
+// line count, backend missing-glyph count, clip flag (0/1). Invalid or failed
+// calls leave result unchanged; GPU/backend draw failure may require redraw.
+fn layout(window: i32, x: i32, y: i32, w: i32, h: i32, font: i32, rgba: u32, text: borrow [u8], result: borrow mut [i32], draw: i32) -> i32 {
+    if len(result) < 5u32 {
+        return -1;
+    }
+    if len(text) > 4096u32 {
+        return -1;
+    }
+    unsafe {
+        let cleared: i32 = moraine_desktoptext_reset();
+        var i: u32 = 0u32;
+        while i < len(text) {
+            if moraine_desktoptext_byte(widen_u64(widen_u32(text[i]))) != 0 {
+                let wiped: i32 = moraine_desktoptext_reset();
+                return -1;
+            }
+            i = i + 1u32;
+        }
+        let status: i32 = moraine_desktoptext_layout(window, x, y, w, h, font, rgba, draw);
+        if status != 0 {
+            let wiped: i32 = moraine_desktoptext_reset();
+            return status;
+        }
+        i = 0u32;
+        while i < 5u32 {
+            result[i] = moraine_desktoptext_metric(to_i32(to_f64(i)));
+            i = i + 1u32;
+        }
+        let wiped: i32 = moraine_desktoptext_reset();
+        return 0;
+    }
+}
+// Layout without touching pixels. Same bounded rectangle and font as draw.
+pub fn measure(window: i32, w: i32, h: i32, font: i32, text: borrow [u8], result: borrow mut [i32]) -> i32 {
+    return layout(window, 0, 0, w, h, font, 0u32, borrow text, borrow mut result, 0);
+}
+// Draw native shaped, wrapped native text into own rectangle (RGBA).
+// Accepts LF/TAB, valid UTF8, 8..48px, <=1024x768; -1 invalid/-2 backend/-3 memory.
+pub fn draw(window: i32, x: i32, y: i32, w: i32, h: i32, font: i32, rgba: u32, text: borrow [u8], result: borrow mut [i32]) -> i32 {
+    return layout(window, x, y, w, h, font, rgba, borrow text, borrow mut result, 1);
+}

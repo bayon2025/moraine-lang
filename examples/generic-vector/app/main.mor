@@ -1,0 +1,19 @@
+import data "pkg:data";
+import io "std:io";
+fn process()->outcome<u64,u8>{
+    using signed:vec<i64> = try data.make::<i64>(-9223372036854775808i64,9223372036854775807i64);
+    if data.maximum::<i64>(borrow signed,0i64)!=9223372036854775807i64{return err::<u64,u8>(2u8);}
+    let last:i64=try vec_take(signed);
+    if last!=9223372036854775807i64{return err::<u64,u8>(2u8);}
+    using unsigned=try data.make::<u64>(1u64,18446744073709551615u64);
+    data.replace_first::<u64>(borrow mut unsigned,42u64);
+    if unsigned[0u32]!=42u64{return err::<u64,u8>(3u8);}
+    let small:u16=try data.summarize::<u16>(65535u16,1u16);
+    if small!=65535u16{return err::<u64,u8>(4u8);}
+    return ok::<u64,u8>(data.maximum::<u64>(borrow unsigned,0u64));
+}
+export fn moraine_main(argc:i32)->i32{
+    let result:outcome<u64,u8> = process();
+    match result{ok(n){if io.write_u64(1,n)!=0{return 6;}if io.println("")!=0{return 6;}}err(e){return 7;}}
+    return io.flush(1);
+}

@@ -1,0 +1,57 @@
+import machine "machine.mor";
+import io "std:io";
+fn show(state: machine.State) -> i32 {
+    match state {
+        machine.State::Idle {
+            return io.println("idle");
+        }
+        machine.State::Running {
+            return io.println("running");
+        }
+        machine.State::Paused {
+            return io.println("paused");
+        }
+        machine.State::Done {
+            return io.println("done");
+        }
+    }
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc < 2 {
+        let status: i32 = io.eprintln("usage: morstate start|pause|resume|finish|reset ...");
+        return 2;
+    }
+    var state: machine.State = machine.State::Idle;
+    var i: i32 = 1;
+    while i < argc {
+        var event: machine.Event = machine.Event::Start;
+        if io.arg_is(i, "start") {
+            event = machine.Event::Start;
+        } else {
+            if io.arg_is(i, "pause") {
+                event = machine.Event::Pause;
+            } else {
+                if io.arg_is(i, "resume") {
+                    event = machine.Event::Resume;
+                } else {
+                    if io.arg_is(i, "finish") {
+                        event = machine.Event::Finish;
+                    } else {
+                        if io.arg_is(i, "reset") {
+                            event = machine.Event::Reset;
+                        } else {
+                            return 3;
+                        }
+                    }
+                }
+            }
+        }
+        state = machine.transition(state, event);
+        if show(state) != 0 {
+            return 4;
+        }
+        i = i + 1;
+    }
+    return 0;
+}

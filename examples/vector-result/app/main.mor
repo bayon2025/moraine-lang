@@ -1,0 +1,51 @@
+import series "pkg:series";
+import io "std:io";
+export fn moraine_main(argc: i32) -> i32 {
+    using source = vec_u8();
+    if !vec_push(source, 0u8) { return 1; }
+    if !vec_push(source, 127u8) { return 1; }
+    if !vec_push(source, 255u8) { return 1; }
+    using first = series.copy_bytes(borrow source, len(source));
+    using bytes: outcome<vec_u8, u8> = series.relay(move first);
+    match move bytes {
+        ok(data) {
+            if data[2u32] != 255u8 { return 2; }
+            if io.print("bytes=") != 0 { return 6; }
+            if io.write_u64(1, widen_u64(len(data))) != 0 { return 6; }
+            if io.println("") != 0 { return 6; }
+        }
+        err(code) { return 3; }
+    }
+    using signed = series.signed_pair(-2147483648i32, 2147483647i32);
+    match move signed {
+        ok(data) {
+            if io.print("signed=") != 0 { return 6; }
+            if io.write_i32(1, data[0u32]) != 0 { return 6; }
+            if io.print(",") != 0 { return 6; }
+            if io.write_i32(1, data[1u32]) != 0 { return 6; }
+            if io.println("") != 0 { return 6; }
+        }
+        err(code) { return 4; }
+    }
+    using unsigned = series.unsigned_pair(0u32, 4294967295u32);
+    match move unsigned {
+        ok(data) {
+            if io.print("unsigned=") != 0 { return 6; }
+            if io.write_u64(1, widen_u64(data[0u32])) != 0 { return 6; }
+            if io.print(",") != 0 { return 6; }
+            if io.write_u64(1, widen_u64(data[1u32])) != 0 { return 6; }
+            if io.println("") != 0 { return 6; }
+        }
+        err(code) { return 5; }
+    }
+    using missing = series.copy_bytes(borrow source, len(source) + 1u32);
+    match move missing {
+        ok(unexpected) { return 7; }
+        err(code) {
+            if io.print("error=") != 0 { return 6; }
+            if io.write_u64(1, widen_u64(widen_u32(code))) != 0 { return 6; }
+            if io.println("") != 0 { return 6; }
+        }
+    }
+    return io.flush(1);
+}

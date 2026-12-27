@@ -1,0 +1,4 @@
+import utf8 "std:utf8";
+pub fn validate(value:borrow [u8])->outcome<u32,u8> {
+    return utf8.validate_single_line(borrow value,len(value));
+}

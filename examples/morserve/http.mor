@@ -1,226 +1,16 @@
 import net "std:net";
-import text "std:text";
-fn lower(byte: u8) -> u8 {
-    if byte >= 65u8 {
-        if byte <= 90u8 {
-            return byte + 32u8;
-        }
-    }
-    return byte;
-}
-
-fn equals(bytes: borrow [u8], from: u32, end: u32, expected: [u8], fold: bool) -> bool {
-    if end < from {
-        return false;
-    }
-    if end - from != len(expected) {
-        return false;
-    }
-    var at: u32 = 0u32;
-    while at < len(expected) {
-        var value: u8 = bytes[from + at];
-        if fold {
-            value = lower(value);
-        }
-        if value != expected[at] {
-            return false;
-        }
-        at = at + 1u32;
-    }
-    return true;
-}
-
-fn line_end(bytes: borrow [u8], at: u32, end: u32) -> u32 {
-    let cr: u32 = text.find_byte(borrow bytes, at, end, 13u8);
-    if cr + 1u32 >= end {
-        return end;
-    }
-    if bytes[cr + 1u32] != 10u8 {
-        return end;
-    }
-    return cr;
-}
-
-fn field_name(byte: u8) -> bool {
-    if byte == 45u8 {
-        return true;
-    }
-    if byte >= 48u8 {
-        if byte <= 57u8 {
-            return true;
-        }
-    }
-    let folded: u8 = lower(byte);
-    if folded < 97u8 {
-        return false;
-    }
-    return folded <= 122u8;
-}
-
-fn headers(bytes: borrow [u8], start: u32, size: u32, http11: bool) -> bool {
-    let host: [u8; 4] = [104u8, 111u8, 115u8, 116u8];
-    let content_length: [u8; 14] = [99u8, 111u8, 110u8, 116u8, 101u8, 110u8, 116u8, 45u8, 108u8, 101u8, 110u8, 103u8, 116u8, 104u8];
-    let transfer: [u8; 17] = [116u8, 114u8, 97u8, 110u8, 115u8, 102u8, 101u8, 114u8, 45u8, 101u8, 110u8, 99u8, 111u8, 100u8, 105u8, 110u8, 103u8];
-    var at: u32 = start;
-    var seen_host: bool = false;
-    while at < size {
-        let end: u32 = line_end(borrow bytes, at, size);
-        if end == size {
-            return false;
-        }
-        if end == at {
-            if end + 2u32 != size {
-                return false;
-            }
-            if http11 {
-                return seen_host;
-            }
-            return true;
-        }
-        let separator: u32 = text.find_byte(borrow bytes, at, end, 58u8);
-        if separator == at {
-            return false;
-        }
-        if separator == end {
-            return false;
-        }
-        var index: u32 = at;
-        while index < separator {
-            if !field_name(bytes[index]) {
-                return false;
-            }
-            index = index + 1u32;
-        }
-        index = separator + 1u32;
-        while index < end {
-            if bytes[index] < 32u8 {
-                if bytes[index] != 9u8 {
-                    return false;
-                }
-            }
-            if bytes[index] > 126u8 {
-                return false;
-            }
-            index = index + 1u32;
-        }
-        if equals(borrow bytes, at, separator, slice(host, 0u32, 4u32), true) {
-            if seen_host {
-                return false;
-            }
-            if text.skip_space(borrow bytes, separator + 1u32, end) == end {
-                return false;
-            }
-            seen_host = true;
-        }
-        if equals(borrow bytes, at, separator, slice(content_length, 0u32, 14u32), true) {
-            return false;
-        }
-        if equals(borrow bytes, at, separator, slice(transfer, 0u32, 17u32), true) {
-            return false;
-        }
-        at = end + 2u32;
-    }
-    return false;
-}
-
-fn route(bytes: borrow [u8], size: u32) -> i32 {
-    let end: u32 = line_end(borrow bytes, 0u32, size);
-    if end == size {
-        return 400;
-    }
-    let method_end: u32 = text.find_byte(borrow bytes, 0u32, end, 32u8);
-    if method_end == 0u32 {
-        return 400;
-    }
-    if method_end == end {
-        return 400;
-    }
-    let start: u32 = method_end + 1u32;
-    let target_end: u32 = text.find_byte(borrow bytes, start, end, 32u8);
-    if target_end == start {
-        return 400;
-    }
-    if target_end == end {
-        return 400;
-    }
-    if bytes[start] != 47u8 {
-        return 400;
-    }
-    var index: u32 = 0u32;
-    while index < method_end {
-        if !field_name(bytes[index]) {
-            return 400;
-        }
-        index = index + 1u32;
-    }
-    index = start;
-    while index < target_end {
-        if bytes[index] < 33u8 {
-            return 400;
-        }
-        if bytes[index] > 126u8 {
-            return 400;
-        }
-        index = index + 1u32;
-    }
-    let version: [u8; 7] = [72u8, 84u8, 84u8, 80u8, 47u8, 49u8, 46u8];
-    if end - target_end != 9u32 {
-        return 400;
-    }
-    if !equals(borrow bytes, target_end + 1u32, end - 1u32, slice(version, 0u32, 7u32), false) {
-        return 400;
-    }
-    let minor: u8 = bytes[end - 1u32];
-    if minor != 48u8 {
-        if minor != 49u8 {
-            return 400;
-        }
-    }
-    if !headers(borrow bytes, end + 2u32, size, minor == 49u8) {
-        return 400;
-    }
-    let get: [u8; 3] = [71u8, 69u8, 84u8];
-    if !equals(borrow bytes, 0u32, method_end, slice(get, 0u32, 3u32), false) {
-        return 405;
-    }
-    if target_end - start == 1u32 {
-        return 200;
-    }
-    let health: [u8; 7] = [47u8, 104u8, 101u8, 97u8, 108u8, 116u8, 104u8];
-    if equals(borrow bytes, start, target_end, slice(health, 0u32, 7u32), false) {
-        return 201;
-    }
-    return 404;
-}
-
-pub fn request(socket: i32, buffer: borrow mut [u8], before: u64) -> i32 {
-    var count: u32 = 0u32;
-    while count < len(buffer) {
-        let byte: u64 = net.read_byte(socket, before);
-        if net.read_timed_out(byte) {
-            return 408;
-        }
-        if byte > 255u64 {
-            return 400;
-        }
-        buffer[count] = narrow_u8(narrow_u32(byte));
-        count = count + 1u32;
-        if count >= 4u32 {
-            if buffer[count - 4u32] == 13u8 {
-                if buffer[count - 3u32] == 10u8 {
-                    if buffer[count - 2u32] == 13u8 {
-                        if buffer[count - 1u32] == 10u8 {
-                            return route(borrow buffer, count);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    return 431;
-}
-
+import http "std:http";
 pub fn respond(socket: i32, route: i32, before: u64) -> i32 {
+    if route == 202 {
+        let title: [u8; 14] = [77u8, 111u8, 114u8, 97u8, 105u8, 110u8, 101u8, 32u8, 34u8, 72u8, 84u8, 84u8, 80u8, 34u8];
+        if net.write_text(socket, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"service\":", before) != 0 {
+            return -1;
+        }
+        if http.write_json_string(socket, slice(title, 0u32, 14u32), before) != 0 {
+            return -1;
+        }
+        return net.write_text(socket, "}\n", before);
+    }
     if route == 201 {
         return net.write_text(socket, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"status\":\"ok\"}\n", before);
     }
@@ -240,4 +30,20 @@ pub fn respond(socket: i32, route: i32, before: u64) -> i32 {
         return net.write_text(socket, "HTTP/1.1 431 Request Header Fields Too Large\r\nConnection: close\r\nContent-Length: 0\r\n\r\n", before);
     }
     return net.write_text(socket, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n", before);
+}
+
+pub fn select_route(bytes: borrow [u8]) -> i32 {
+    let home: [u8; 1] = [47u8];
+    let health: [u8; 7] = [47u8, 104u8, 101u8, 97u8, 108u8, 116u8, 104u8];
+    let status: [u8; 11] = [47u8, 97u8, 112u8, 105u8, 47u8, 115u8, 116u8, 97u8, 116u8, 117u8, 115u8];
+    if http.path_is(borrow bytes, slice(home, 0u32, 1u32)) {
+        return 200;
+    }
+    if http.path_is(borrow bytes, slice(health, 0u32, 7u32)) {
+        return 201;
+    }
+    if http.path_is(borrow bytes, slice(status, 0u32, 11u32)) {
+        return 202;
+    }
+    return 404;
 }

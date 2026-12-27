@@ -1,0 +1,571 @@
+import utf8 "std:utf8";
+import text "std:text";
+pub fn invalid() -> u32 {
+    return 4294967295u32;
+}
+
+pub fn absent() -> u32 {
+    return 4294967294u32;
+}
+
+pub fn duplicate() -> u32 {
+    return 4294967293u32;
+}
+
+fn ws(b: u8) -> bool {
+    if b == 32u8 {
+        return true;
+    }
+    if b == 9u8 {
+        return true;
+    }
+    if b == 10u8 {
+        return true;
+    }
+    return b == 13u8;
+}
+
+pub fn skip(b: borrow [u8], at: u32, end: u32) -> u32 {
+    if end > len(b) {
+        return invalid();
+    }
+    if at > end {
+        return invalid();
+    }
+    var i: u32 = at;
+    while i < end {
+        if !ws(b[i]) {
+            return i;
+        }
+        i = i + 1u32;
+    }
+    return i;
+}
+
+fn digit(b: u8) -> bool {
+    if b < 48u8 {
+        return false;
+    }
+    return b <= 57u8;
+}
+
+fn hex(b: u8) -> u32 {
+    let n: u32 = widen_u32(b);
+    if digit(b) {
+        return n - 48u32;
+    }
+    if b >= 65u8 {
+        if b <= 70u8 {
+            return n - 55u32;
+        }
+    }
+    if b >= 97u8 {
+        if b <= 102u8 {
+            return n - 87u32;
+        }
+    }
+    return invalid();
+}
+
+fn hex4(b: borrow [u8], at: u32, end: u32) -> u32 {
+    if at > end {
+        return invalid();
+    }
+    if end - at < 4u32 {
+        return invalid();
+    }
+    var value: u32 = 0u32;
+    var i: u32 = 0u32;
+    while i < 4u32 {
+        let part: u32 = hex(b[at + i]);
+        if part == invalid() {
+            return invalid();
+        }
+        value = value * 16u32 + part;
+        i = i + 1u32;
+    }
+    return value;
+}
+
+fn escape(b: borrow [u8], at: u32, end: u32) -> u32 {
+    if at >= end {
+        return invalid();
+    }
+    if end - at < 2u32 {
+        return invalid();
+    }
+    let code: u8 = b[at + 1u32];
+    if code == 34u8 {
+        return 34u32;
+    }
+    if code == 92u8 {
+        return 92u32;
+    }
+    if code == 47u8 {
+        return 47u32;
+    }
+    if code == 98u8 {
+        return 8u32;
+    }
+    if code == 102u8 {
+        return 12u32;
+    }
+    if code == 110u8 {
+        return 10u32;
+    }
+    if code == 114u8 {
+        return 13u32;
+    }
+    if code == 116u8 {
+        return 9u32;
+    }
+    if code != 117u8 {
+        return invalid();
+    }
+    let first: u32 = hex4(borrow b, at + 2u32, end);
+    if first == invalid() {
+        return invalid();
+    }
+    if first >= 56320u32 {
+        if first <= 57343u32 {
+            return invalid();
+        }
+    }
+    if first >= 55296u32 {
+        if first <= 56319u32 {
+            if end - at < 12u32 {
+                return invalid();
+            }
+            if b[at + 6u32] != 92u8 {
+                return invalid();
+            }
+            if b[at + 7u32] != 117u8 {
+                return invalid();
+            }
+            let low: u32 = hex4(borrow b, at + 8u32, end);
+            if low < 56320u32 {
+                return invalid();
+            }
+            if low > 57343u32 {
+                return invalid();
+            }
+            return 65536u32 + (first - 55296u32) * 1024u32 + low - 56320u32;
+        }
+    }
+    return first;
+}
+
+fn escape_size(b: borrow [u8], at: u32, value: u32) -> u32 {
+    if b[at + 1u32] != 117u8 {
+        return 2u32;
+    }
+    if value >= 65536u32 {
+        return 12u32;
+    }
+    return 6u32;
+}
+
+fn string_end(b: borrow [u8], at: u32, end: u32) -> u32 {
+    if at >= end {
+        return invalid();
+    }
+    if b[at] != 34u8 {
+        return invalid();
+    }
+    var i: u32 = at + 1u32;
+    while i < end {
+        let c: u8 = b[i];
+        if c == 34u8 {
+            return i + 1u32;
+        }
+        if c < 32u8 {
+            return invalid();
+        }
+        if c == 92u8 {
+            let v: u32 = escape(borrow b, i, end);
+            if v == invalid() {
+                return invalid();
+            }
+            i = i + escape_size(borrow b, i, v);
+        } else {
+            let n: u32 = utf8.width(borrow b, i, end);
+            if n == 0u32 {
+                return invalid();
+            }
+            i = i + n;
+        }
+    }
+    return invalid();
+}
+
+fn number_end(b: borrow [u8], start: u32, end: u32) -> u32 {
+    var i: u32 = start;
+    if b[i] == 45u8 {
+        i = i + 1u32;
+    }
+    if i >= end {
+        return invalid();
+    }
+    if !digit(b[i]) {
+        return invalid();
+    }
+    if b[i] == 48u8 {
+        i = i + 1u32;
+    } else {
+        while i < end {
+            if !digit(b[i]) {
+                return number_tail(borrow b, i, end);
+            }
+            i = i + 1u32;
+        }
+    }
+    return number_tail(borrow b, i, end);
+}
+
+fn number_tail(b: borrow [u8], start: u32, end: u32) -> u32 {
+    var i: u32 = start;
+    if i < end {
+        if b[i] == 46u8 {
+            i = i + 1u32;
+            if i >= end {
+                return invalid();
+            }
+            if !digit(b[i]) {
+                return invalid();
+            }
+            while i < end {
+                if !digit(b[i]) {
+                    return exponent(borrow b, i, end);
+                }
+                i = i + 1u32;
+            }
+        }
+    }
+    return exponent(borrow b, i, end);
+}
+
+fn exponent(b: borrow [u8], start: u32, end: u32) -> u32 {
+    if start >= end {
+        return start;
+    }
+    let first: u8 = b[start];
+    if first != 101u8 {
+        if first != 69u8 {
+            return start;
+        }
+    }
+    var i: u32 = start + 1u32;
+    if i >= end {
+        return invalid();
+    }
+    if b[i] == 43u8 {
+        i = i + 1u32;
+    } else {
+        if b[i] == 45u8 {
+            i = i + 1u32;
+        }
+    }
+    if i >= end {
+        return invalid();
+    }
+    if !digit(b[i]) {
+        return invalid();
+    }
+    while i < end {
+        if !digit(b[i]) {
+            return i;
+        }
+        i = i + 1u32;
+    }
+    return i;
+}
+
+fn literal(b: borrow [u8], at: u32, end: u32, expected: [u8]) -> u32 {
+    if at > end {
+        return invalid();
+    }
+    if len(expected) > end - at {
+        return invalid();
+    }
+    var i: u32 = 0u32;
+    while i < len(expected) {
+        if b[at + i] != expected[i] {
+            return invalid();
+        }
+        i = i + 1u32;
+    }
+    return at + i;
+}
+
+fn value(b: borrow [u8], at: u32, end: u32, depth: u32) -> u32 {
+    if depth > 32u32 {
+        return invalid();
+    }
+    let i: u32 = skip(borrow b, at, end);
+    if i >= end {
+        return invalid();
+    }
+    let c: u8 = b[i];
+    if c == 34u8 {
+        return string_end(borrow b, i, end);
+    }
+    if c == 123u8 {
+        return sequence(borrow b, i, end, depth, true);
+    }
+    if c == 91u8 {
+        return sequence(borrow b, i, end, depth, false);
+    }
+    if c == 116u8 {
+        let word: [u8; 4] = [116u8, 114u8, 117u8, 101u8];
+        return literal(borrow b, i, end, slice(word, 0u32, 4u32));
+    }
+    if c == 102u8 {
+        let word: [u8; 5] = [102u8, 97u8, 108u8, 115u8, 101u8];
+        return literal(borrow b, i, end, slice(word, 0u32, 5u32));
+    }
+    if c == 110u8 {
+        let word: [u8; 4] = [110u8, 117u8, 108u8, 108u8];
+        return literal(borrow b, i, end, slice(word, 0u32, 4u32));
+    }
+    if c == 45u8 {
+        return number_end(borrow b, i, end);
+    }
+    if digit(c) {
+        return number_end(borrow b, i, end);
+    }
+    return invalid();
+}
+
+fn sequence(b: borrow [u8], at: u32, end: u32, depth: u32, object: bool) -> u32 {
+    var closing: u8 = 93u8;
+    if object {
+        closing = 125u8;
+    }
+    var i: u32 = skip(borrow b, at + 1u32, end);
+    if i >= end {
+        return invalid();
+    }
+    if b[i] == closing {
+        return i + 1u32;
+    }
+    while i < end {
+        if object {
+            i = string_end(borrow b, i, end);
+            if i == invalid() {
+                return i;
+            }
+            i = skip(borrow b, i, end);
+            if i >= end {
+                return invalid();
+            }
+            if b[i] != 58u8 {
+                return invalid();
+            }
+            i = i + 1u32;
+        }
+        i = value(borrow b, i, end, depth + 1u32);
+        if i == invalid() {
+            return i;
+        }
+        i = skip(borrow b, i, end);
+        if i >= end {
+            return invalid();
+        }
+        if b[i] == closing {
+            return i + 1u32;
+        }
+        if b[i] != 44u8 {
+            return invalid();
+        }
+        i = skip(borrow b, i + 1u32, end);
+    }
+    return invalid();
+}
+
+pub fn validate(b: borrow [u8], end: u32) -> bool {
+    if end > 65536u32 {
+        return false;
+    }
+    if end > len(b) {
+        return false;
+    }
+    let stop: u32 = value(borrow b, 0u32, end, 0u32);
+    if stop == invalid() {
+        return false;
+    }
+    return skip(borrow b, stop, end) == end;
+}
+
+pub fn value_end(b: borrow [u8], at: u32, end: u32) -> u32 {
+    if end > 65536u32 {
+        return invalid();
+    }
+    return value(borrow b, at, end, 0u32);
+}
+
+fn key_equal(b: borrow [u8], at: u32, end: u32, key: [u8]) -> bool {
+    var i: u32 = at + 1u32;
+    var j: u32 = 0u32;
+    while i < end - 1u32 {
+        if j >= len(key) {
+            return false;
+        }
+        if key[j] > 127u8 {
+            return false;
+        }
+        var v: u32 = widen_u32(b[i]);
+        if v == 92u32 {
+            v = escape(borrow b, i, end);
+            if v == invalid() {
+                return false;
+            }
+            i = i + escape_size(borrow b, i, v);
+        } else {
+            i = i + 1u32;
+        }
+        if v != widen_u32(key[j]) {
+            return false;
+        }
+        j = j + 1u32;
+    }
+    return j == len(key);
+}
+
+pub fn member(b: borrow [u8], at: u32, end: u32, key: [u8]) -> u32 {
+    if value_end(borrow b, at, end) == invalid() {
+        return invalid();
+    }
+    let first: u32 = skip(borrow b, at, end);
+    if first >= end {
+        return invalid();
+    }
+    if b[first] != 123u8 {
+        return invalid();
+    }
+    var i: u32 = skip(borrow b, first + 1u32, end);
+    var found: u32 = absent();
+    while i < end {
+        if b[i] == 125u8 {
+            return found;
+        }
+        let key_stop: u32 = string_end(borrow b, i, end);
+        let colon: u32 = skip(borrow b, key_stop, end);
+        let start: u32 = skip(borrow b, colon + 1u32, end);
+        if key_equal(borrow b, i, key_stop, key) {
+            if found != absent() {
+                return duplicate();
+            }
+            found = start;
+        }
+        let stop: u32 = value_end(borrow b, start, end);
+        i = skip(borrow b, stop, end);
+        if b[i] == 125u8 {
+            return found;
+        }
+        i = skip(borrow b, i + 1u32, end);
+    }
+    return invalid();
+}
+
+pub fn integer(b: borrow [u8], at: u32, end: u32) -> outcome {
+    let stop: u32 = value_end(borrow b, at, end);
+    if stop == invalid() {
+        return err(1);
+    }
+    return text.parse_i32(borrow b, at, stop);
+}
+
+pub fn boolean(b: borrow [u8], at: u32, end: u32) -> outcome {
+    let stop: u32 = value_end(borrow b, at, end);
+    if stop == invalid() {
+        return err(1);
+    }
+    let i: u32 = skip(borrow b, at, end);
+    if b[i] == 116u8 {
+        return ok(1);
+    }
+    if b[i] == 102u8 {
+        return ok(0);
+    }
+    return err(1);
+}
+
+pub fn array_count(b: borrow [u8], at: u32, end: u32) -> u32 {
+    if value_end(borrow b, at, end) == invalid() {
+        return invalid();
+    }
+    let first: u32 = skip(borrow b, at, end);
+    if b[first] != 91u8 {
+        return invalid();
+    }
+    var i: u32 = skip(borrow b, first + 1u32, end);
+    var n: u32 = 0u32;
+    while i < end {
+        if b[i] == 93u8 {
+            return n;
+        }
+        i = skip(borrow b, value_end(borrow b, i, end), end);
+        n = n + 1u32;
+        if b[i] == 93u8 {
+            return n;
+        }
+        i = skip(borrow b, i + 1u32, end);
+    }
+    return invalid();
+}
+
+// Zero-based byte offset to one array element. Full array is validated first;
+// absent for an out-of-range index, invalid for malformed/non-array/bad bounds.
+pub fn array_at(b:borrow [u8],at:u32,end:u32,index:u32)->u32 {
+    let stop:u32=value_end(borrow b,at,end);
+    if stop==invalid() {return invalid();}
+    let first:u32=skip(borrow b,at,stop);
+    if first>=stop {return invalid();}
+    if b[first]!=91u8 {return invalid();}
+    var i:u32=skip(borrow b,first+1u32,stop);
+    var n:u32=0u32;
+    while i<stop {
+        if b[i]==93u8 {return absent();}
+        if n==index {return i;}
+        i=skip(borrow b,value_end(borrow b,i,stop),stop);
+        n=n+1u32;
+        if b[i]==93u8 {return absent();}
+        i=skip(borrow b,i+1u32,stop);
+    }
+    return invalid();
+}
+
+pub fn decode_string(b: borrow [u8], at: u32, end: u32, out: borrow mut [u8]) -> u32 {
+    if end > len(b) {
+        return invalid();
+    }
+    let start: u32 = skip(borrow b, at, end);
+    if start >= end {
+        return invalid();
+    }
+    let stop: u32 = string_end(borrow b, start, end);
+    if stop == invalid() {
+        return stop;
+    }
+    var i: u32 = start + 1u32;
+    var written: u32 = 0u32;
+    while i < stop - 1u32 {
+        if b[i] == 92u8 {
+            let v: u32 = escape(borrow b, i, stop);
+            let n: u32 = utf8.encode(v, borrow mut out, written);
+            if n == 0u32 {
+                return invalid();
+            }
+            written = written + n;
+            i = i + escape_size(borrow b, i, v);
+        } else {
+            if written == len(out) {
+                return invalid();
+            }
+            out[written] = b[i];
+            written = written + 1u32;
+            i = i + 1u32;
+        }
+    }
+    return written;
+}

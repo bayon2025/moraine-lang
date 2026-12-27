@@ -1,0 +1,381 @@
+// Hosted synchronous and bounded nonblocking loopback JSON HTTP(S). No remote URL or arbitrary header.
+import json "std:json";
+extern "C" fn moraine_client_reset() -> i32;
+extern "C" fn moraine_client_byte(kind: i32, byte: u64) -> i32;
+extern "C" fn moraine_client_request(tls: i32, post: i32, port: i32) -> i32;
+extern "C" fn moraine_client_size() -> u64;
+extern "C" fn moraine_client_read(index: u64) -> u64;
+extern "C" fn moraine_client_async_start(tls: i32, post: i32, port: i32) -> i32;
+extern "C" fn moraine_client_async_poll(handle: i32, wait_ms: i32) -> i32;
+extern "C" fn moraine_client_async_cancel(handle: i32) -> i32;
+extern "C" fn moraine_client_async_close(handle: i32) -> i32;
+extern "C" fn moraine_client_async_result(handle: i32) -> i32;
+extern "C" fn moraine_client_async_size(handle: i32) -> u64;
+extern "C" fn moraine_client_async_read(handle: i32, index: u64) -> u64;
+pub owned struct Reply {
+    status: i32,
+    body: string_utf8
+}
+
+fn stage(kind: i32, value: borrow [u8]) -> bool {
+    var i: u32 = 0u32;
+    while i < len(value) {
+        unsafe {
+            if moraine_client_byte(kind, widen_u64(widen_u32(value[i]))) != 0 {
+                return false;
+            }
+        }
+        i = i + 1u32;
+    }
+    return true;
+}
+
+fn receive(code: i32, handle: i32) -> outcome<Reply, u8> {
+    if code < 0 {
+        if code == -2 {
+            return err::<Reply, u8>(2u8);
+        }
+        if code == -3 {
+            return err::<Reply, u8>(3u8);
+        }
+        if code == -4 {
+            return err::<Reply, u8>(4u8);
+        }
+        if code == -5 {
+            return err::<Reply, u8>(5u8);
+        }
+        if code == -8 {
+            return err::<Reply, u8>(8u8);
+        }
+        if code == -10 {
+            return err::<Reply, u8>(10u8);
+        }
+        if code == -11 {
+            return err::<Reply, u8>(11u8);
+        }
+        return err::<Reply, u8>(1u8);
+    }
+    using bytes = alloc_u8(8192u32);
+    if !buffer_ok(bytes) {
+        return err::<Reply, u8>(7u8);
+    }
+    unsafe {
+        var n: u64 = 0u64;
+        if handle > 0 {
+            n = moraine_client_async_size(handle);
+        } else {
+            n = moraine_client_size();
+        }
+        if n > 8192u64 {
+            return err::<Reply, u8>(5u8);
+        }
+        let count: u32 = narrow_u32(n);
+        var i: u32 = 0u32;
+        while i < count {
+            var b: u64 = 0u64;
+            if handle > 0 {
+                b = moraine_client_async_read(handle, widen_u64(i));
+            } else {
+                b = moraine_client_read(widen_u64(i));
+            }
+            if b > 255u64 {
+                return err::<Reply, u8>(1u8);
+            }
+            bytes[i] = narrow_u8(narrow_u32(b));
+            i = i + 1u32;
+        }
+        if !json.validate(borrow bytes, count) {
+            return err::<Reply, u8>(6u8);
+        }
+        using text = string_utf8();
+        if !str_append(text, borrow bytes, count) {
+            return err::<Reply, u8>(7u8);
+        }
+        using reply = Reply(code, move text);
+        return ok::<Reply, u8>(move reply);
+    }
+}
+
+fn perform(tls: bool, post: bool, port: i32, path: borrow [u8], body: borrow [u8], ca: borrow [u8], token: borrow [u8]) -> outcome<Reply, u8> {
+    if !stage(1, borrow path) {
+        return err::<Reply, u8>(1u8);
+    }
+    if !stage(2, borrow body) {
+        return err::<Reply, u8>(5u8);
+    }
+    if !stage(3, borrow ca) {
+        return err::<Reply, u8>(2u8);
+    }
+    if !stage(4, borrow token) {
+        return err::<Reply, u8>(1u8);
+    }
+    var use_tls: i32 = 0;
+    var use_post: i32 = 0;
+    if tls {
+        use_tls = 1;
+    }
+    if post {
+        use_post = 1;
+    }
+    unsafe {
+        let code: i32 = moraine_client_request(use_tls, use_post, port);
+        using result = receive(code, 0);
+        return move result;
+    }
+}
+// Errors: 1 invalid/framing/redirect; 2 TLS trust; 3 timeout; 4 transport;
+// 5 size bound; 6 JSON response invalid; 7 allocation.
+// On success HTTP status is explicit, even 4xx/5xx. Body is validated complete JSON.
+// Explicit public CA PEM bytes required for TLS; no verification-off option.
+fn check_inputs(tls: bool, post: bool, port: i32, path: borrow [u8], body: borrow [u8], ca: borrow [u8], token: borrow [u8]) -> u8 {
+    if port < 1 {
+        return 1u8;
+    }
+    if port > 65535 {
+        return 1u8;
+    }
+    if len(path) > 256u32 {
+        return 5u8;
+    }
+    if len(body) > 8192u32 {
+        return 5u8;
+    }
+    if len(ca) > 16384u32 {
+        return 5u8;
+    }
+    if len(token) > 512u32 {
+        return 5u8;
+    }
+    if len(token) > 0u32 {
+        if !tls {
+            return 1u8;
+        }
+        if !post {
+            return 1u8;
+        }
+    }
+    if tls {
+        if len(ca) == 0u32 {
+            return 2u8;
+        }
+    } else {
+        if len(ca) != 0u32 {
+            return 1u8;
+        }
+    }
+    if post {
+        if !json.validate(borrow body, len(body)) {
+            return 1u8;
+        }
+    } else {
+        if len(body) != 0u32 {
+            return 1u8;
+        }
+    }
+    return 0u8;
+}
+
+fn checked_request(tls: bool, post: bool, port: i32, path: borrow [u8], body: borrow [u8], ca: borrow [u8], token: borrow [u8]) -> outcome<Reply, u8> {
+    let error: u8 = check_inputs(tls, post, port, borrow path, borrow body, borrow ca, borrow token);
+    if error != 0u8 {
+        return err::<Reply, u8>(error);
+    }
+    unsafe {
+        let cleared: i32 = moraine_client_reset();
+    }
+    using result = perform(tls, post, port, borrow path, borrow body, borrow ca, borrow token);
+    unsafe {
+        let cleared: i32 = moraine_client_reset();
+    }
+    return move result;
+}
+// The existing unauthenticated request retains its exact signature and semantics.
+pub fn request(tls: bool, post: bool, port: i32, path: borrow [u8], body: borrow [u8], ca: borrow [u8]) -> outcome<Reply, u8> {
+    using empty = string_utf8();
+    using result = checked_request(tls, post, port, borrow path, borrow body, borrow ca, borrow empty);
+    return move result;
+}
+// Bounded ASCII b64token grammar; no whitespace/control/injection.
+pub fn bearer_valid(token: borrow [u8]) -> bool {
+    if len(token) == 0u32 {
+        return false;
+    }
+    if len(token) > 512u32 {
+        return false;
+    }
+    var pad: bool = false;
+    var i: u32 = 0u32;
+    while i < len(token) {
+        let c: u8 = token[i];
+        if c == 61u8 {
+            if i == 0u32 {
+                return false;
+            }
+            pad = true;
+        } else {
+            if pad {
+                return false;
+            }
+            var valid: bool = false;
+            if c >= 48u8 {
+                if c <= 57u8 {
+                    valid = true;
+                }
+            }
+            if c >= 65u8 {
+                if c <= 90u8 {
+                    valid = true;
+                }
+            }
+            if c >= 97u8 {
+                if c <= 122u8 {
+                    valid = true;
+                }
+            }
+            if c == 45u8 {
+                valid = true;
+            }
+            if c == 46u8 {
+                valid = true;
+            }
+            if c == 95u8 {
+                valid = true;
+            }
+            if c == 126u8 {
+                valid = true;
+            }
+            if c == 43u8 {
+                valid = true;
+            }
+            if c == 47u8 {
+                valid = true;
+            }
+            if !valid {
+                return false;
+            }
+        }
+        i = i + 1u32;
+    }
+    return true;
+}
+// Explicit HTTPS POST only, bounded RFC6750-style Bearer token borrowed synchronously.
+// No URI, redirect, proxy, logging, arbitrary headers or ambient credentials.
+pub fn request_bearer(port: i32, path: borrow [u8], body: borrow [u8], ca: borrow [u8], token: borrow [u8]) -> outcome<Reply, u8> {
+    if !bearer_valid(borrow token) {
+        return err::<Reply, u8>(1u8);
+    }
+    using result = checked_request(true, true, port, borrow path, borrow body, borrow ca, borrow token);
+    return move result;
+}
+// Two explicit slots. Borrowed bytes are copied before returning a positive
+// generation handle; no borrowed owner/pointer escapes. No implicit queue.
+// Errors 1–7 as synchronous; 8 cancelled,9 not ready,10 stale/invalid handle,
+// 11 both slots occupied (terminal tasks also retain a slot until take/close).
+fn checked_start(tls: bool, post: bool, port: i32, path: borrow [u8], body: borrow [u8], ca: borrow [u8], token: borrow [u8]) -> outcome<i32, u8> {
+    let error: u8 = check_inputs(tls, post, port, borrow path, borrow body, borrow ca, borrow token);
+    if error != 0u8 {
+        return err::<i32, u8>(error);
+    }
+    unsafe {
+        let cleared: i32 = moraine_client_reset();
+    }
+    var staged: u8 = 0u8;
+    if !stage(1, borrow path) {
+        staged = 1u8;
+    }
+    if !stage(2, borrow body) {
+        staged = 5u8;
+    }
+    if !stage(3, borrow ca) {
+        staged = 2u8;
+    }
+    if !stage(4, borrow token) {
+        staged = 1u8;
+    }
+    if staged != 0u8 {
+        unsafe {
+            let cleared: i32 = moraine_client_reset();
+        }
+        return err::<i32, u8>(staged);
+    }
+    var use_tls: i32 = 0;
+    var use_post: i32 = 0;
+    if tls {
+        use_tls = 1;
+    }
+    if post {
+        use_post = 1;
+    }
+    unsafe {
+        let handle: i32 = moraine_client_async_start(use_tls, use_post, port);
+        let cleared: i32 = moraine_client_reset();
+        if handle == -11 {
+            return err::<i32, u8>(11u8);
+        }
+        if handle == -2 {
+            return err::<i32, u8>(2u8);
+        }
+        if handle == -4 {
+            return err::<i32, u8>(4u8);
+        }
+        if handle < 0 {
+            return err::<i32, u8>(1u8);
+        }
+        return ok::<i32, u8>(handle);
+    }
+}
+
+pub fn start(tls: bool, post: bool, port: i32, path: borrow [u8], body: borrow [u8], ca: borrow [u8]) -> outcome<i32, u8> {
+    using empty = string_utf8();
+    return checked_start(tls, post, port, borrow path, borrow body, borrow ca, borrow empty);
+}
+
+pub fn start_bearer(port: i32, path: borrow [u8], body: borrow [u8], ca: borrow [u8], token: borrow [u8]) -> outcome<i32, u8> {
+    if !bearer_valid(borrow token) {
+        return err::<i32, u8>(1u8);
+    }
+    return checked_start(true, true, port, borrow path, borrow body, borrow ca, borrow token);
+}
+// 0 pending, 1 terminal (success/error/cancel), negative invalid/stale.
+// wait_ms=0 drives libcurl multi without waiting for socket readiness;
+// explicit 1..250 can wait at most that long for socket readiness.
+pub fn poll(handle: i32, wait_ms: i32) -> i32 {
+    unsafe {
+        return moraine_client_async_poll(handle, wait_ms);
+    }
+}
+// Cancel a pending transfer & mark terminal; cannot undo server-side work.
+// Calling again on already-cancelled is harmless. take/close releases the slot.
+pub fn cancel(handle: i32) -> i32 {
+    unsafe {
+        return moraine_client_async_cancel(handle);
+    }
+}
+// Always explicitly close if a result is not taken. Closes pending transfer
+// and invalidates handle; stale generation returns negative.
+pub fn close(handle: i32) -> i32 {
+    unsafe {
+        return moraine_client_async_close(handle);
+    }
+}
+// Terminal result consumed exactly once, even if JSON/alloc fails. Pending
+// returns error 9 without consuming. Cancellation returns error 8.
+pub fn take(handle: i32) -> outcome<Reply, u8> {
+    var code: i32 = 0;
+    unsafe {
+        code = moraine_client_async_result(handle);
+    }
+    if code == 0 {
+        return err::<Reply, u8>(9u8);
+    }
+    if code == -10 {
+        return err::<Reply, u8>(10u8);
+    }
+    using result = receive(code, handle);
+    unsafe {
+        if moraine_client_async_close(handle) != 0 {
+            return err::<Reply, u8>(4u8);
+        }
+    }
+    return move result;
+}

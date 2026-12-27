@@ -1,0 +1,72 @@
+import commands "command.mor";
+import io "std:io";
+fn show(value: i32, enabled: bool) -> i32 {
+    if io.print("value=") != 0 {
+        return 5;
+    }
+    if io.write_i32(1, value) != 0 {
+        return 5;
+    }
+    if enabled {
+        return io.println(" enabled=true");
+    }
+    return io.println(" enabled=false");
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc < 2 {
+        let status: i32 = io.eprintln("usage: morcommand add:N|set:N|on|off|reset ...");
+        return 2;
+    }
+    using scratch = alloc_u8(64u32);
+    if !buffer_ok(scratch) {
+        return 6;
+    }
+    var value: i32 = 0;
+    var enabled: bool = true;
+    var index: i32 = 1;
+    while index < argc {
+        let size: u32 = io.read_arg(argc, index, borrow mut scratch);
+        let command: commands.Command = commands.parse(borrow scratch, size);
+        match command {
+            commands.Command::Add(amount) {
+                if enabled {
+                    if amount > 0 {
+                        if value > 2147483647 - amount {
+                            return 4;
+                        }
+                    }
+                    if amount < 0 {
+                        if value < -2147483648 - amount {
+                            return 4;
+                        }
+                    }
+                    value = value + amount;
+                }
+            }
+            commands.Command::Set(amount) {
+                value = amount;
+            }
+            commands.Command::Enable(flag) {
+                enabled = flag;
+            }
+            commands.Command::Reset {
+                value = 0;
+                enabled = true;
+            }
+            commands.Command::Invalid(reason) {
+                if reason == 2u8 {
+                    let status: i32 = io.eprintln("invalid number");
+                } else {
+                    let status: i32 = io.eprintln("invalid command");
+                }
+                return 3;
+            }
+        }
+        if show(value, enabled) != 0 {
+            return 5;
+        }
+        index = index + 1;
+    }
+    return 0;
+}

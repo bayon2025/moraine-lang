@@ -1,0 +1,159 @@
+import db "std:sqlite";
+fn open_database() -> i32 {
+    using name = string_utf8();
+    if !str_append(name, "records.db") {
+        return -1;
+    }
+    return db.open(borrow name);
+}
+
+fn execute(dbid: i32, sql: borrow [u8]) -> i32 {
+    let stmt: i32 = db.prepare(dbid, borrow sql);
+    if stmt < 0 {
+        return stmt;
+    }
+    let done: i32 = db.step(stmt);
+    let closed: i32 = db.finalize(stmt);
+    if done != 0 {
+        return -5;
+    }
+    return closed;
+}
+
+fn setup(dbid: i32) -> i32 {
+    using sql = string_utf8();
+    if !str_append(sql, "CREATE TABLE IF NOT EXISTS records(label TEXT PRIMARY KEY NOT NULL,value INTEGER NOT NULL,optional TEXT)") {
+        return -1;
+    }
+    return execute(dbid, borrow sql);
+}
+
+fn insert(dbid: i32, value: i32, label: borrow [u8]) -> i32 {
+    using sql = string_utf8();
+    if !str_append(sql, "INSERT INTO records(label,value,optional) VALUES(?,?,?)") {
+        return -1;
+    }
+    let stmt: i32 = db.prepare(dbid, borrow sql);
+    if stmt < 0 {
+        return stmt;
+    }
+    var status: i32 = db.bind_text(stmt, 1, borrow label);
+    if status == 0 {
+        status = db.bind_i32(stmt, 2, value);
+    }
+    if status == 0 {
+        status = db.bind_null(stmt, 3);
+    }
+    if status == 0 {
+        status = db.step(stmt);
+    }
+    let finalized: i32 = db.finalize(stmt);
+    if status != 0 {
+        return status;
+    }
+    return finalized;
+}
+
+fn transaction(dbid: i32, value: i32, label: borrow [u8], commit: bool) -> i32 {
+    if setup(dbid) != 0 {
+        return -1;
+    }
+    using sql = string_utf8();
+    if !str_append(sql, "BEGIN IMMEDIATE") {
+        return -1;
+    }
+    if execute(dbid, borrow sql) != 0 {
+        return -1;
+    }
+    let status: i32 = insert(dbid, value, borrow label);
+    str_clear(sql);
+    if status == 0 {
+        if commit {
+            if !str_append(sql, "COMMIT") {
+                return -1;
+            }
+            return execute(dbid, borrow sql);
+        }
+    }
+    if !str_append(sql, "ROLLBACK") {
+        return -1;
+    }
+    if execute(dbid, borrow sql) != 0 {
+        return -1;
+    }
+    return status;
+}
+
+pub fn add(value: i32, label: borrow [u8], commit: bool) -> i32 {
+    let dbid: i32 = open_database();
+    if dbid < 0 {
+        return dbid;
+    }
+    let result: i32 = transaction(dbid, value, borrow label, commit);
+    let closed: i32 = db.close(dbid);
+    if result != 0 {
+        return result;
+    }
+    return closed;
+}
+
+fn read_record(stmt: i32, label: borrow [u8]) -> outcome<i32, u8> {
+    if db.step(stmt) != 1 {
+        return err::<i32, u8>(2u8);
+    }
+    if db.kind(stmt, 2) != 5 {
+        return err::<i32, u8>(3u8);
+    }
+    using saved = alloc_u8(4096u32);
+    if !buffer_ok(saved) {
+        return err::<i32, u8>(3u8);
+    }
+    let n: u32 = try db.read_text(stmt, 1, borrow mut saved);
+    if n != len(label) {
+        return err::<i32, u8>(3u8);
+    }
+    var i: u32 = 0u32;
+    while i < n {
+        if saved[i] != label[i] {
+            return err::<i32, u8>(3u8);
+        }
+        i = i + 1u32;
+    }
+    let value: i32 = try db.read_i32(stmt, 0);
+    if db.step(stmt) != 0 {
+        return err::<i32, u8>(3u8);
+    }
+    return ok::<i32, u8>(value);
+}
+
+fn query(dbid: i32, label: borrow [u8]) -> outcome<i32, u8> {
+    using sql = string_utf8();
+    if !str_append(sql, "SELECT value,label,optional FROM records WHERE label=?") {
+        return err::<i32, u8>(3u8);
+    }
+    let stmt: i32 = db.prepare(dbid, borrow sql);
+    if stmt < 0 {
+        return err::<i32, u8>(1u8);
+    }
+    if db.bind_text(stmt, 1, borrow label) != 0 {
+        let closed: i32 = db.finalize(stmt);
+        return err::<i32, u8>(1u8);
+    }
+    let got: outcome<i32, u8> = read_record(stmt, borrow label);
+    if db.finalize(stmt) != 0 {
+        return err::<i32, u8>(1u8);
+    }
+    return got;
+}
+
+pub fn lookup(label: borrow [u8]) -> outcome<i32, u8> {
+    let dbid: i32 = open_database();
+    if dbid < 0 {
+        return err::<i32, u8>(1u8);
+    }
+    let result: outcome<i32, u8> = query(dbid, borrow label);
+    if db.close(dbid) != 0 {
+        return err::<i32, u8>(1u8);
+    }
+    return result;
+}

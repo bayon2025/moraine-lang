@@ -1,0 +1,29 @@
+pub owned struct Batch { text: string_utf8, values: vec_u32, tags: map_utf8_u32 }
+pub owned struct Other { text: string_utf8, values: vec_u32, tags: map_utf8_u32 }
+
+// Group several resources after all allocation checks. The single result
+// transfers them together or returns an error with no live success payload.
+pub fn prepare(enabled: bool) -> outcome<Batch, u8> {
+    using text = string_utf8();
+    if !str_append(text, "中文😀") { return err::<Batch, u8>(3u8); }
+    using values = vec_u32();
+    if !vec_push(values, 0u32) { return err::<Batch, u8>(3u8); }
+    if !vec_push(values, 4294967295u32) { return err::<Batch, u8>(3u8); }
+    using tags = map_utf8_u32();
+    if !map_put(tags, "ok", 1u32) { return err::<Batch, u8>(3u8); }
+    using batch = Batch(move text, move values, move tags);
+    if enabled { return ok::<Batch, u8>(move batch); }
+    return err::<Batch, u8>(2u8);
+}
+pub fn relay(value: outcome<Batch, u8>) -> outcome<Batch, u8> {
+    return move value;
+}
+pub fn reject(value: outcome<Other, u8>) -> u32 {
+    return 0u32;
+}
+pub fn count(value: outcome<Batch, u8>) -> outcome<u32, u8> {
+    match move value {
+        ok(batch) { return ok::<u32, u8>(len(batch.values)); }
+        err(code) { return err::<u32, u8>(code); }
+    }
+}

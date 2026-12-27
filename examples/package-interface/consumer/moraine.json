@@ -1,0 +1,1 @@
+{"version":1,"name":"measureconsumer","entry":"main.mor","capabilities":["heap","stdout","stderr"],"dependencies":{"measure":{"path":"vendor/measurelib","version":"1.0.0"}}}

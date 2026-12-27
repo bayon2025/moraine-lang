@@ -1,0 +1,30 @@
+// A resource is created once. Only the successful path transfers it.
+pub fn prepare(enabled: bool) -> outcome<string_utf8, u8> {
+    using text = string_utf8();
+    if !str_append(text, "中文😀é") { return err::<string_utf8, u8>(3u8); }
+    if enabled {
+        return ok::<string_utf8, u8>(move text);
+    }
+    return err::<string_utf8, u8>(1u8);
+}
+// Both continuing paths consume the argument, with different mechanisms.
+pub fn measure(value: outcome<string_utf8, u8>, enabled: bool) -> u32 {
+    var count: u32 = 0u32;
+    if enabled {
+        match move value {
+            ok(text) { count = str_scalars(text); }
+            err(code) {}
+        }
+    } else {
+        free value;
+    }
+    return count;
+}
+// A terminating path may consume an outer owner; the survivor retains it.
+pub fn select(value: outcome<string_utf8, u8>, keep: bool) -> outcome<string_utf8, u8> {
+    if !keep {
+        free value;
+        return err::<string_utf8, u8>(2u8);
+    }
+    return move value;
+}

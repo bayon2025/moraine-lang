@@ -1,0 +1,25 @@
+import io "std:io";
+import math "math.mor";
+export fn moraine_main(argc:i32)->i32 {
+    if argc!=2 {return 2;}
+    var success:bool=true;
+    if io.arg_is(1,"error") {success=false;}
+    else {if !io.arg_is(1,"normal") {return 2;}}
+    let measurement:outcome<f32,u16> = math.relay::<f32,u16>(success,3.25f32,42u16);
+    match measurement {
+        ok(value) {
+            if io.print("measurement tenths=")!=0 {return 5;}
+            if io.write_i32(1,to_i32(value*10.0f32))!=0 {return 5;}
+            if io.println("")!=0 {return 5;}
+            return io.flush(1);
+        }
+        err(code) {
+            if io.print("error code=")!=0 {return 5;}
+            // No implicit numeric conversion: u16→f64→i32 is exact here.
+            if io.write_i32(1,to_i32(to_f64(code)))!=0 {return 5;}
+            if io.println("")!=0 {return 5;}
+            if io.flush(1)!=0 {return 5;}
+            return 3;
+        }
+    }
+}

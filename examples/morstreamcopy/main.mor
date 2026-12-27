@@ -1,0 +1,55 @@
+import fs "std:fs";
+import io "std:io";
+import utf8 "std:utf8";
+
+fn transfer(source:i32,tx:i32,buffer:borrow mut [u8])->i32 {
+    var total:u32=0u32;
+    while true {
+        match io.read_chunk(source,borrow mut buffer) {
+            ok(n) {
+                if n==0u32 { return 0; }
+                if n>1048576u32-total { return 5; }
+                match fs.atomic_write_chunk(tx,borrow buffer,n) {
+                    ok(written) { total=total+written; }
+                    err(e) { return 5; }
+                }
+            }
+            err(e) { return 3; }
+        }
+    }
+    return 3;
+}
+export fn moraine_main(argc:i32)->i32 {
+    if argc!=4 { return 2; }
+    using buffer=alloc_u8(4096u32);
+    if !buffer_ok(buffer) { return 6; }
+    let name:u32=io.read_arg(argc,3,borrow mut buffer);
+    if name==0u32 { return 2; }
+    if name>1024u32 { return 2; }
+    match utf8.count(borrow buffer,name) { ok(n) {} err(e) { return 2; } }
+    let source:i32=io.open_file_arg(1);
+    if source<0 { return 3; }
+    let directory:i32=fs.open_arg(2);
+    if directory<0 { let ignored:i32=io.close(source); return 3; }
+    let tx:i32=fs.atomic_begin(directory,3);
+    let directory_closed:i32=fs.close(directory);
+    if tx<0 { let ignored:i32=io.close(source); return 4; }
+    if directory_closed!=0 {
+        let dropped:i32=fs.atomic_abort(tx);
+        let ignored:i32=io.close(source);
+        return 3;
+    }
+    let result:i32=transfer(source,tx,borrow mut buffer);
+    let closed:i32=io.close(source);
+    if result!=0 { let dropped:i32=fs.atomic_abort(tx); return result; }
+    if closed!=0 { let dropped:i32=fs.atomic_abort(tx); return 3; }
+    let published:i32=fs.atomic_commit(tx);
+    if published<0 { return 5; }
+    if published==1 {
+        let warning:i32=io.eprintln("published; staging cleanup warning");
+        return 7;
+    }
+    if io.println("published")!=0 { return 8; }
+    if io.flush(1)!=0 { return 8; }
+    return 0;
+}

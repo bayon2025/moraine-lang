@@ -1,0 +1,161 @@
+import net "std:net";
+import io "std:io";
+import text "std:text";
+import http "std:http";
+import square "pkg:square";
+fn respond(socket: i32, request: borrow [u8], size: u32, before: u64)->i32 {
+    let health: [u8; 7] = [47u8,104u8,101u8,97u8,108u8,116u8,104u8];
+    let square_route: [u8; 11] = [47u8,97u8,112u8,105u8,47u8,115u8,113u8,117u8,97u8,114u8,101u8];
+    let ok_key: [u8;2] = [111u8,107u8];
+    let result: [u8;6] = [114u8,101u8,115u8,117u8,108u8,116u8];
+    let n_key: [u8;1] = [110u8];
+    if http.route_is(borrow request,size,slice(health,0u32,7u32)) {
+        if http.has_query(borrow request,size) { return http.respond_error(socket,400,before); }
+        return http.respond_u32(socket,slice(ok_key,0u32,2u32),1u32,before);
+    }
+    if http.route_is(borrow request,size,slice(square_route,0u32,11u32)) {
+        match http.query_u32(borrow request,size,slice(n_key,0u32,1u32)) {
+            ok(n) {
+                match square.checked(n) {
+                    ok(value) { return http.respond_u32(socket,slice(result,0u32,6u32),value,before); }
+                    err(reason) { return http.respond_error(socket,400,before); }
+                }
+            }
+            err(reason) { return http.respond_error(socket,400,before); }
+        }
+    }
+    return http.respond_error(socket,404,before);
+}
+
+fn usage() -> i32 {
+    let written: i32 = io.eprintln("用法：morapi 端口（0 = 自动选择，只监听 127.0.0.1）");
+    return 2;
+}
+
+fn announce(listener: i32) -> i32 {
+    let port: i32 = net.local_port(listener);
+    if port < 0 {
+        return 3;
+    }
+    if io.print("port=") != 0 {
+        return 5;
+    }
+    if io.write_i32(1, port) != 0 {
+        return 5;
+    }
+    if io.println("") != 0 {
+        return 5;
+    }
+    if io.flush(1) != 0 {
+        return 5;
+    }
+    return 0;
+}
+
+fn serve(port: i32, limit: i32) -> i32 {
+    using request = alloc_u8(2048u32);
+    if !buffer_ok(request) {
+        return 6;
+    }
+    let listener: i32 = net.listen(port);
+    if listener < 0 {
+        let written: i32 = io.eprintln("morapi: 无法监听本机端口");
+        return 3;
+    }
+    let announced: i32 = announce(listener);
+    if announced != 0 {
+        let closed: i32 = net.close(listener);
+        return announced;
+    }
+    var handled: i32 = 0;
+    while handled < limit {
+        let stream: i32 = net.accept(listener, net.deadline(15000));
+        if stream < 0 {
+            let closed: i32 = net.close(listener);
+            if net.timed_out(stream) {
+                if handled > 0 {
+                    return 0;
+                }
+            }
+            let written: i32 = io.eprintln("morapi: 等待本机连接超时或失败");
+            return 4;
+        }
+        let status: i32 = http.request(stream, borrow mut request, net.deadline(2000));
+        var sent: i32 = 0;
+        if status > 0 {
+            sent = respond(stream,borrow request,http.received_size(borrow request),net.deadline(1000));
+        } else {
+            sent = http.respond_error(stream,-status,net.deadline(1000));
+        }
+        let closed: i32 = net.close(stream);
+        if sent != 0 {
+            let reported: i32 = io.eprintln("morapi: 连接响应未完成");
+        }
+        if closed != 0 {
+            let reported: i32 = io.eprintln("morapi: 连接关闭异常");
+        }
+        handled = handled + 1;
+    }
+    if net.close(listener) != 0 {
+        return 5;
+    }
+    return 0;
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc < 2 {
+        return usage();
+    }
+    if argc > 3 {
+        return usage();
+    }
+    if io.arg_is(1, "--help") {
+        if io.println("用法：morapi 端口（0 = 自动选择，只监听 127.0.0.1）") != 0 {
+            return 5;
+        }
+        return 0;
+    }
+    using arg = alloc_u8(16u32);
+    if !buffer_ok(arg) {
+        return 6;
+    }
+    var limit: i32 = 1;
+    if argc == 3 {
+        let size: u32 = io.read_arg(argc, 2, borrow mut arg);
+        if size > len(arg) {
+            return usage();
+        }
+        match text.parse_i32(borrow arg, 0u32, size) {
+            ok(value) {
+                limit = value;
+            }
+            err(reason) {
+                return usage();
+            }
+        }
+        if limit < 1 {
+            return usage();
+        }
+        if limit > 64 {
+            return usage();
+        }
+    }
+    let length: u32 = io.read_arg(argc, 1, borrow mut arg);
+    if length > len(arg) {
+        return usage();
+    }
+    match text.parse_i32(borrow arg, 0u32, length) {
+        ok(port) {
+            if port < 0 {
+                return usage();
+            }
+            if port > 65535 {
+                return usage();
+            }
+            return serve(port, limit);
+        }
+        err(reason) {
+            return usage();
+        }
+    }
+}

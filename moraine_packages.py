@@ -20,7 +20,7 @@ MAX_FILES=64
 MAX_SOURCE=1048576
 MAX_TOTAL=4194304
 MAX_SCAN=4096
-FIELDS={'version','name','entry','tests','package_version','dependencies'}
+FIELDS={'version','name','entry','tests','package_version','dependencies','capabilities'}
 
 
 def require(condition,message):
@@ -85,12 +85,41 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def version_tuple(value):
+    require(isinstance(value,str) and VERSION.fullmatch(value), 'expected exact numeric major.minor.patch')
+    return tuple(map(int,value.split('.')))
+
+
+def version_range(value):
+    require(isinstance(value,str),'dependency version must be a string')
+    if VERSION.fullmatch(value):
+        exact=version_tuple(value);return exact,exact,True
+    if value.startswith('^'):
+        low=version_tuple(value[1:])
+        major,minor,patch=low
+        high=(major+1,0,0) if major else ((0,minor+1,0) if minor else (0,0,patch+1))
+        return low,high,False
+    match=re.fullmatch(r'>=([^ ]+) <([^ ]+)',value)
+    if match:
+        low,high=map(version_tuple,match.groups())
+        require(low<high,'dependency version range is empty or reversed')
+        return low,high,False
+    raise ValueError('dependency version must be exact, ^X.Y.Z or >=X.Y.Z <A.B.C')
+
+
+def satisfies(version,constraint):
+    number=version_tuple(version);low,high,exact=version_range(constraint)
+    return number==low if exact else low<=number<high
+
+
 def valid_config(config,dependent=False):
     require(isinstance(config,dict) and {'version','name','entry'}<=set(config)<=FIELDS and
             type(config['version']) is int and config['version']==1,'invalid package manifest fields or version')
     require(isinstance(config['name'],str) and NAME.fullmatch(config['name']),'invalid package name')
     require(isinstance(config['entry'],str) and ENTRY.fullmatch(config['entry']) and
             config['entry'].split('/')[0]!='vendor','invalid package entry')
+    from moraine_capabilities import validate
+    validate(config)
     version=config.get('package_version')
     require(('package_version' not in config and not dependent) or isinstance(version,str) and VERSION.fullmatch(version),
             'package_version must be an exact numeric major.minor.patch')
@@ -103,7 +132,7 @@ def valid_config(config,dependent=False):
         path,want=dep['path'],dep['version']
         require(isinstance(path,str) and VENDOR.fullmatch(path),'dependency path must be vendor/<name>')
         require(path not in paths,'duplicate dependency path: '+path);paths.add(path)
-        require(isinstance(want,str) and VERSION.fullmatch(want),'dependency version must be exact major.minor.patch')
+        version_range(want)
     return deps
 
 
@@ -114,6 +143,7 @@ class Package:
         self.entry=root/config['entry']
         self.dependencies={}
         self.digest=None
+        self.content_digest=None
 
 
 class PackageGraph:
@@ -130,6 +160,7 @@ class PackageGraph:
         self.locked=False
         require(read_json(self.manifest)==config,'project manifest changed during resolution')
         self.project=self._load(self.root,config,0,None)
+        self.archive_records=self._managed_records(config)
 
     def _child(self,owner,relative):
         root=owner
@@ -186,14 +217,25 @@ class PackageGraph:
         require(len(self.packages)<MAX_PACKAGES+1,'package graph exceeds dependency limit')
         deps=valid_config(config,expected is not None)
         if expected is not None:
-            require(config.get('package_version')==expected,'dependency version mismatch: '+str(root.relative_to(self.root)))
+            require(satisfies(config.get('package_version'),expected),'dependency version mismatch: '+str(root.relative_to(self.root)))
         package=Package(root,config)
         self.packages[root]=package
         sources=self._sources(package)
+        marker=root/'.moraine-package.json'
+        actual=None
+        if marker.exists() or marker.is_symlink():
+            actual=decode_json(safe_read(self.root,marker.relative_to(self.root),MAX_MANIFEST))
+            require(isinstance(actual,dict) and set(actual)=={'format','sha256','dependency_pins'} and
+                    type(actual['format']) is int and actual['format']==1 and actual['sha256']==digest(canonical({'manifest':config,'sources':sources,'dependency_pins':actual['dependency_pins']})),
+                    'installed package checksum mismatch: '+config['name'])
+            package.content_digest=actual['sha256']
         for alias,dep in sorted(deps.items()):
             child=self._child(root,dep['path'])
             package.dependencies[alias]=self._load(child,decode_json(safe_read(self.root,child.relative_to(self.root)/'moraine.json',MAX_MANIFEST)),depth+1,dep['version'])
         links=[(alias,child.root.relative_to(root).as_posix(),child.digest) for alias,child in sorted(package.dependencies.items())]
+        if actual is not None:
+            require(actual['dependency_pins']=={alias:child.digest for alias,child in package.dependencies.items()},
+                    'installed dependency content pin mismatch: '+config['name'])
         package.digest=digest(canonical({'manifest':config,'sources':sources,'dependencies':links}))
         return package
 
@@ -242,11 +284,58 @@ class PackageGraph:
         require(path in self.source_hashes and digest(data)==self.source_hashes[path],
                 'locked package source changed after graph validation: '+str(path.relative_to(self.root)))
 
+    def _managed_records(self,config):
+        relative=Path('vendor/.moraine-resolution.json');marker=self.root/relative
+        if not marker.exists() and not marker.is_symlink():return {}
+        data=decode_json(safe_read(self.root,relative,MAX_LOCK))
+        require(isinstance(data,dict) and set(data)=={'version','dependencies_sha256','packages'} and
+                type(data['version']) is int and data['version']==1 and
+                data['dependencies_sha256']==digest(canonical(config.get('dependencies',{}))),
+                'managed package resolution is stale or invalid; explicitly run package resolve --update')
+        rows=data['packages'];require(isinstance(rows,list) and len(rows)==len(self.packages)-1,
+                                      'managed package resolution records differ')
+        expected={}
+        for path,pkg in self.packages.items():
+            if path==self.root:continue
+            rel=path.relative_to(self.root).as_posix()
+            expected[rel]={'path':rel,'name':pkg.config['name'],'version':pkg.config['package_version'],
+                           'sha256':pkg.digest,'content_sha256':pkg.content_digest}
+        found={};identities={}
+        for row in rows:
+            require(isinstance(row,dict) and set(row) in ({'path','name','version','sha256','content_sha256','archive_sha256'},{'path','name','version','sha256','content_sha256','archive_sha256','source'}),
+                    'invalid managed package record')
+            path=row['path'];archive=row['archive_sha256']
+            require(isinstance(path,str) and path in expected and path not in found and
+                    isinstance(archive,str) and re.fullmatch(r'[0-9a-f]{64}',archive) and
+                    {k:v for k,v in row.items() if k not in ('archive_sha256','source')}==expected[path] and
+                    isinstance(row['content_sha256'],str) and re.fullmatch(r'[0-9a-f]{64}',row['content_sha256']),
+                    'managed package record does not match installed content')
+            require(identities.setdefault(row['name'],archive)==archive,'managed package has conflicting identities')
+            found[path]=row
+        sources=[row.get('source') for row in found.values()]
+        if sources:
+            same=sources[0]
+            require(all(src==same for src in sources),'mixed signed repository provenance')
+            if same is not None:
+                require(isinstance(same,dict) and set(same)=={'kind','repo','fingerprint'} and same['kind']=='signed-registry' and
+                        isinstance(same['repo'],str) and NAME.fullmatch(same['repo']) and
+                        isinstance(same['fingerprint'],str) and re.fullmatch(r'[0-9a-f]{64}',same['fingerprint']),
+                        'invalid signed repository provenance')
+        vendor=self.root/'vendor';names={'.moraine-resolution.json',*[Path(dep['path']).name for dep in config.get('dependencies',{}).values()]}
+        with os.scandir(vendor) as scan:
+            actual=set()
+            for entry in scan:
+                actual.add(entry.name)
+                require(len(actual)<=MAX_PACKAGES+1,'managed vendor contains unexpected entries')
+        require(actual==names,'managed vendor contains unexpected entries')
+        return found
+
     def lock_data(self):
         records=[]
         for root,package in sorted(self.packages.items(),key=lambda pair:pair[0].relative_to(self.root).as_posix()):
-            records.append({'path':root.relative_to(self.root).as_posix(),'name':package.config['name'],
-                            'version':package.config.get('package_version'),'sha256':package.digest})
+            relative=root.relative_to(self.root).as_posix()
+            records.append(self.archive_records.get(relative,{'path':relative,'name':package.config['name'],
+                            'version':package.config.get('package_version'),'sha256':package.digest}))
         return {'version':1,'root_sha256':self.project.digest,'packages':records}
 
     def check_lock(self):

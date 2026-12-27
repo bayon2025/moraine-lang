@@ -1,0 +1,29 @@
+pub enum Fault { Disabled, Invalid, Exhausted }
+pub enum OtherFault { Disabled, Invalid, Exhausted }
+pub owned struct Batch { label: string_utf8, values: vec_u32 }
+pub fn prepare(mode: i32) -> outcome<Batch, Fault> {
+    if mode == 0 { return err::<Batch, Fault>(Fault::Disabled); }
+    if mode < 0 { return err::<Batch, Fault>(Fault::Invalid); }
+    using label = string_utf8();
+    if !str_append(label, "中文😀") { return err::<Batch, Fault>(Fault::Exhausted); }
+    using values = vec_u32();
+    if !vec_push(values, 7u32) { return err::<Batch, Fault>(Fault::Exhausted); }
+    if !vec_push(values, 11u32) { return err::<Batch, Fault>(Fault::Exhausted); }
+    using batch = Batch(move label, move values);
+    return ok::<Batch, Fault>(move batch);
+}
+pub fn relay(value: outcome<Batch, Fault>) -> outcome<Batch, Fault> {
+    return move value;
+}
+pub fn count(value: outcome<Batch, Fault>) -> outcome<u32, Fault> {
+    match move value {
+        ok(batch) { return ok::<u32, Fault>(len(batch.values)); }
+        err(reason) { return err::<u32, Fault>(reason); }
+    }
+}
+pub fn vec(mode: i32) -> outcome<vec_u8, Fault> {
+    using data = vec_u8();
+    if mode < 0 { return err::<vec_u8, Fault>(Fault::Invalid); }
+    if !vec_push(data, 255u8) { return err::<vec_u8, Fault>(Fault::Exhausted); }
+    return ok::<vec_u8, Fault>(move data);
+}

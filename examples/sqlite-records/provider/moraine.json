@@ -1,0 +1,1 @@
+{"version": 1, "name": "recorddb", "package_version": "1.0.0", "entry": "records.mor", "capabilities": ["heap", "db.local"]}

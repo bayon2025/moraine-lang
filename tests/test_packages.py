@@ -79,7 +79,7 @@ class PackageTests(unittest.TestCase):
         original=self.manifest.read_bytes()
         for value in (
             {'path':'../math','version':'1.0.0'},
-            {'path':'vendor/math','version':'^1.0.0'},
+            {'path':'vendor/math','version':'^1.0'},
             {'path':'vendor/math','version':'2.0.0'},
             {'path':'https://example.invalid/math','version':'1.0.0'},
             {'path':'vendor/math','version':'1.0.0','scripts':['echo']},

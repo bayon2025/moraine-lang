@@ -77,6 +77,8 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(report["tools"]["objcopy"]["status"],"missing")
         self.assertEqual(report["capabilities"]["llvm_c_api"]["status"],"present_unverified")
         self.assertEqual(report["capabilities"]["llvm_c_api"]["targets"],{})
+        self.assertIn("outside trusted system directories",report["capabilities"]["llvm_c_api"]["detail"])
+        self.assertIn("not a compiler failure",report["capabilities"]["llvm_c_api"]["detail"])
         self.assertFalse(marker.exists())
         self.assertEqual(report["capabilities"]["lsp"]["status"],"usable")
 

@@ -1,0 +1,1 @@
+{"version": 1, "entry": "main.mor", "dependencies": {"records": {"path": "vendor/mysqlrecords", "version": "1.0.0"}}, "name": "mormysql", "capabilities": ["args", "heap", "stdout", "stderr", "db.mysql.local"]}

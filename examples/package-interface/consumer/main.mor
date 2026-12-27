@@ -1,0 +1,19 @@
+import lib "pkg:measure";
+import io "std:io";
+export fn moraine_main(argc:i32)->i32 {
+    using data=alloc_u8(3u32);
+    if !buffer_ok(data) {return 1;}
+    match lib.measure(borrow data) {
+        ok(n) {
+            if n!=3u32 {return 2;}
+            if io.print("bytes=")!=0 {return 3;}
+            if io.write_u64(1,widen_u64(n))!=0 {return 4;}
+        }
+        err(e) {return 5;}
+    }
+    if lib.identity::<i32>(42)!=42 {return 6;}
+    match lib.decision(true) {
+        lib.Decision::Accept {return io.println("; accepted=42");}
+        lib.Decision::Reject {return 7;}
+    }
+}

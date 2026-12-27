@@ -1,0 +1,43 @@
+// CRC-32/ISO-HDLC: reflected polynomial 0xEDB88320, init/final xor all-ones.
+// Pure and portable, for accidental corruption only, NOT cryptographic authentication.
+fn xor32(a:u32,b:u32)->u32 {
+    var result:u32=a;
+    var left:u32=a;
+    var right:u32=b;
+    var weight:u32=1u32;
+    while right!=0u32 {
+        if right%2u32==1u32 {
+            if left%2u32==1u32 { result=result-weight; }
+            else { result=result+weight; }
+        }
+        left=left/2u32;
+        right=right/2u32;
+        if right!=0u32 { weight=weight*2u32; }
+    }
+    return result;
+}
+pub fn crc32_init()->u32 { return 4294967295u32; }
+pub fn crc32_update(state:u32,bytes:borrow [u8],size:u32)->outcome<u32,u8> {
+    if size>len(bytes) { return err::<u32,u8>(1u8); }
+    var crc:u32=state;
+    var i:u32=0u32;
+    while i<size {
+        crc=xor32(crc,widen_u32(bytes[i]));
+        var bit:u32=0u32;
+        while bit<8u32 {
+            let low:u32=crc%2u32;
+            crc=crc/2u32;
+            if low==1u32 { crc=xor32(crc,3988292384u32); }
+            bit=bit+1u32;
+        }
+        i=i+1u32;
+    }
+    return ok::<u32,u8>(crc);
+}
+pub fn crc32_finish(state:u32)->u32 { return 4294967295u32-state; }
+pub fn crc32(bytes:borrow [u8],size:u32)->outcome<u32,u8> {
+    match crc32_update(crc32_init(),borrow bytes,size) {
+        ok(state) { return ok::<u32,u8>(crc32_finish(state)); }
+        err(reason) { return err::<u32,u8>(reason); }
+    }
+}

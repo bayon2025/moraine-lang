@@ -1,0 +1,1 @@
+{"version": 1, "name": "zhgroup", "entry": "main.mor", "capabilities": ["heap", "stdout", "stderr", "task.parallel"], "dependencies": {"data": {"path": "vendor/taskgroup", "version": "1.0.0"}}}

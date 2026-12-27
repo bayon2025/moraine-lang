@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "name": "mortextout",
+  "package_version": "0.1.0",
+  "entry": "main.mor",
+  "capabilities": [
+    "heap",
+    "stdout",
+    "stderr"
+  ],
+  "tests": [
+    {
+      "name": "hello",
+      "args": [],
+      "exit": 0,
+      "stdout": "你好，世界！\nMoraine，欢迎你 😀\n"
+    }
+  ]
+}

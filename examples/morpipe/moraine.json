@@ -1,0 +1,1 @@
+{"version":1,"name":"morpipe","package_version":"0.1.0","entry":"main.mor","capabilities":["args","heap","stderr","stdout"],"tests":[{"name":"unicode","args":["中","😀","é"],"exit":0,"stdout":"text=中|😀|é scalars=6\n"},{"name":"empty","args":["",""],"exit":0,"stdout":"text=| scalars=1\n"},{"name":"usage","args":[],"exit":2,"stdout":"","stderr":"usage: morpipe WORD...\n"}]}

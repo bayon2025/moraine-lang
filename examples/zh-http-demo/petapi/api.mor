@@ -1,0 +1,127 @@
+import io "std:io";
+import net "std:net";
+import http "std:http";
+import utf8 "std:utf8";
+
+fn earlier(a:u64,b:u64)->u64 {
+    if a<b {return a;}
+    return b;
+}
+fn respond(socket:i32,request:borrow [u8],n:u32,score:u32,label:borrow [u8],before:u64)->i32 {
+    let root:[u8;1]=[47u8];
+    if http.route_is(borrow request,n,slice(root,0u32,1u32)) {
+        if http.has_query(borrow request,n) {return http.respond_error(socket,400,before);}
+        return page(socket,score,borrow label,before);
+    }
+    let health:[u8;7]=[47u8,104u8,101u8,97u8,108u8,116u8,104u8];
+    let pet:[u8;8]=[47u8,97u8,112u8,105u8,47u8,112u8,101u8,116u8];
+    let title:[u8;10]=[47u8,97u8,112u8,105u8,47u8,108u8,97u8,98u8,101u8,108u8];
+    let ok_key:[u8;2]=[111u8,107u8];
+    let score_key:[u8;5]=[115u8,99u8,111u8,114u8,101u8];
+    let label_key:[u8;5]=[108u8,97u8,98u8,101u8,108u8];
+    if http.route_is(borrow request,n,slice(health,0u32,7u32)) {
+        if http.has_query(borrow request,n) {return http.respond_error(socket,400,before);}
+        return http.respond_u32(socket,slice(ok_key,0u32,2u32),1u32,before);
+    }
+    if http.route_is(borrow request,n,slice(pet,0u32,8u32)) {
+        if http.has_query(borrow request,n) {return http.respond_error(socket,400,before);}
+        return http.respond_u32(socket,slice(score_key,0u32,5u32),score,before);
+    }
+    if http.route_is(borrow request,n,slice(title,0u32,10u32)) {
+        if http.has_query(borrow request,n) {return http.respond_error(socket,400,before);}
+        return http.respond_utf8(socket,slice(label_key,0u32,5u32),borrow label,len(label),before);
+    }
+    return http.respond_error(socket,404,before);
+}
+fn announce(listener:i32)->i32 {
+    let port:i32=net.local_port(listener);
+    if port<=0 {return 3;}
+    if io.print("port=")!=0 {return 5;}
+    if io.write_i32(1,port)!=0 {return 5;}
+    if io.println("")!=0 {return 5;}
+    return io.flush(1);
+}
+// Synthetic, finite demo. Fixed loopback transport, no external HTTP, credentials or persistence.
+pub fn serve(port:i32,limit:i32,score:u32,label:borrow [u8])->i32 {
+    return session(port,limit,score,borrow label,5000);
+}
+// A browser-friendly but finite session. Same limits, longer explicit interactive window.
+pub fn serve_page(port:i32,limit:i32,score:u32,label:borrow [u8])->i32 {
+    return session(port,limit,score,borrow label,25000);
+}
+fn session(port:i32,limit:i32,score:u32,label:borrow [u8],milliseconds:i32)->i32 {
+    if port<0 {return 2;}
+    if port>65535 {return 2;}
+    if limit<1 {return 2;}
+    if limit>8 {return 2;}
+    if len(label)>256u32 {return 2;}
+    match utf8.count(borrow label,len(label)) {ok(n) {} err(e) {return 2;}}
+    using request=alloc_u8(2048u32);
+    if !buffer_ok(request) {return 6;}
+    let listener:i32=net.listen(port);
+    if listener<0 {return 3;}
+    if announce(listener)!=0 {let closed:i32=net.close(listener);return 5;}
+    let deadline:u64=net.deadline(milliseconds);
+    var handled:i32=0;
+    while handled<limit {
+        let stream:i32=net.accept(listener,deadline);
+        if stream<0 {let closed:i32=net.close(listener);return 4;}
+        let status:i32=http.request(stream,borrow mut request,earlier(deadline,net.deadline(1000)));
+        let reply:u64=earlier(deadline,net.deadline(1000));
+        var sent:i32=0;
+        if status>0 {
+            sent=respond(stream,borrow request,http.received_size(borrow request),score,borrow label,reply);
+        } else {sent=http.respond_error(stream,-status,reply);}
+        let done:i32=net.close(stream);
+        if sent!=0 {let closed:i32=net.close(listener);return 5;}
+        if done!=0 {let closed:i32=net.close(listener);return 5;}
+        handled=handled+1;
+    }
+    if net.close(listener)!=0 {return 5;}
+    return 0;
+}
+
+
+// A deliberately static template with two dynamic text nodes. Never place program data
+// in markup, style, URLs or attributes. Every append is checked before sending headers.
+fn page(socket:i32,score:u32,label:borrow [u8],before:u64)->i32 {
+    using body=string_utf8();
+    if !str_append(body,"<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Moraine · 桌宠状态</title><style>\n:root{color-scheme:light;font-family:system-ui,sans-serif;color:#25364a;background:#edf1f5}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}.card{max-width:660px;width:100%;background:#fff;border:1px solid #dfe7ef;border-radius:28px;padding:32px;box-shadow:0 16px 56px #25364a16}.top{display:flex;justify-content:space-between;gap:12px;align-items:center;font-size:13px;color:#586b80}.badge{padding:7px 12px;background:#e1f4ed;color:#14684b;border-radius:99px;white-space:nowrap}.pet{margin:28px auto 18px;width:126px;height:126px;background:#f0dfb8;border:8px solid #f5e8ca;border-radius:47% 47% 46% 46%;position:relative;display:grid;place-items:center}.face{width:64px;height:28px;position:relative;border-bottom:3px solid #866c49;border-radius:40%}.face:before,.face:after{content:\"\";position:absolute;top:2px;width:9px;height:13px;border-radius:50%;background:#68543c}.face:before{left:10px}.face:after{right:10px}h1{text-align:center;font-size:clamp(22px,5vw,32px);margin:0;overflow-wrap:anywhere;white-space:pre-wrap}p{text-align:center;color:#576b80;font-size:14px;line-height:1.65}.metric{margin:24px 0 20px;background:#eef4f5;border:1px solid #e3edef;border-radius:18px;padding:20px;display:flex;align-items:center;justify-content:space-between;gap:10px}.value{font-size:38px;font-weight:700;font-variant-numeric:tabular-nums;color:#19694f}footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;font-size:12px;color:#576b80}a{color:#19694f}@media(max-width:400px){.card{padding:20px}.top{font-size:11px}}</style></head><body><main class=\"card\"><div class=\"top\"><strong>MORAINE / 本机实验</strong><span class=\"badge\">● 本机回环服务</span></div><div class=\"pet\" aria-hidden=\"true\"><div class=\"face\"></div></div><h1 id=\"label\">") {return -2;}
+    var scalar:u32=0u32;
+    var i:u32=0u32;
+    while i<len(label) {
+        let c:u8=label[i];
+        var lead:bool=true;
+        if c>=128u8 {if c<192u8 {lead=false;}}
+        // Only leading UTF-8 bytes represent scalar positions; continuation bytes
+        // never become independent text. ASCII markup characters use entities.
+        if lead {
+            if c==0u8 {if !str_append(body,"&#xfffd;") {return -2;}}
+            else {if c==13u8 {if !str_append(body,"&#13;") {return -2;}}
+            else {if c==38u8 {if !str_append(body,"&amp;") {return -2;}}
+            else {if c==60u8 {if !str_append(body,"&lt;") {return -2;}}
+            else {if c==62u8 {if !str_append(body,"&gt;") {return -2;}}
+            else {if c==34u8 {if !str_append(body,"&quot;") {return -2;}}
+            else {if c==39u8 {if !str_append(body,"&#39;") {return -2;}}
+            else {if !str_append_slice(body,borrow label,scalar,1u32) {return -2;}}
+            }}}}}}
+        }
+        if lead {scalar=scalar+1u32;}
+        i=i+1u32;
+    }
+    if !str_append(body,"</h1><p>由中文程序计算的本机状态快照</p><section class=\"metric\" aria-label=\"状态分数\"><span>状态分数</span><strong class=\"value\" id=\"score\">") {return -2;}
+    var divisor:u32=1u32;
+    var value:u32=score;
+    var remaining:u32=value;
+    while remaining>=10u32 {remaining=remaining/10u32; divisor=divisor*10u32;}
+    using digit=alloc_u8(1u32);
+    if !buffer_ok(digit) {return -2;}
+    while divisor>0u32 {
+        digit[0u32]=narrow_u8(value/divisor+48u32);
+        if !str_append(body,borrow digit,1u32) {return -2;}
+        value=value%divisor;
+        divisor=divisor/10u32;
+    }
+    if !str_append(body,"</strong></section><footer><span>合成示例 · 无模型、无数据库</span><span><a href=\"/api/pet\">分数 JSON</a> · <a href=\"/api/label\">标签 JSON</a></span></footer></main></body></html>") {return -2;}
+    return http.respond_html(socket,borrow body,len(body),before);
+}

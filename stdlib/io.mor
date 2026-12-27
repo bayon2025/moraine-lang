@@ -5,6 +5,7 @@ extern "C" fn moraine_os_create_arg(arg: i32) -> i32;
 extern "C" fn moraine_os_write_file(handle: i32, byte: u64) -> i32;
 extern "C" fn moraine_os_arg_byte(arg: i32, offset: u64) -> u64;
 extern "C" fn moraine_os_open_arg(arg: i32) -> i32;
+extern "C" fn moraine_os_open_private_arg(arg: i32, max_bytes: u32) -> i32;
 extern "C" fn moraine_os_read(handle: i32) -> u64;
 extern "C" fn moraine_os_close(handle: i32) -> i32;
 extern "C" fn moraine_os_write(stream: i32, byte: u64) -> i32;
@@ -19,6 +20,13 @@ pub fn arg_byte(arg: i32, offset: u64) -> u64 {
 pub fn open_file_arg(arg: i32) -> i32 {
     unsafe {
         return moraine_os_open_arg(arg);
+    }
+}
+// Strict explicit private file selected by absolute argv path, max1MiB.
+// Requires file.private.read in addition to ordinary argument/read effects.
+pub fn open_private_arg(arg: i32, max_bytes: u32) -> i32 {
+    unsafe {
+        return moraine_os_open_private_arg(arg, max_bytes);
     }
 }
 
@@ -146,4 +154,66 @@ pub fn write_i32(stream: i32, value: i32) -> i32 {
     unsafe {
         return moraine_os_write_i32(stream, value);
     }
+}
+// Read until EOF into caller-owned bounded storage. Never closes the caller's handle.
+// Distinguishes exact-capacity input, overflow and read error.
+pub fn read_all(file: i32, buffer: borrow mut [u8]) -> u32 {
+    var n: u32 = 0u32;
+    var byte: u64 = read_byte(file);
+    while byte <= 255u64 {
+        if n == len(buffer) {
+            return too_long();
+        }
+        buffer[n] = narrow_u8(narrow_u32(byte));
+        n = n + 1u32;
+        byte = read_byte(file);
+    }
+    if !is_eof(byte) {
+        return input_error();
+    }
+    return n;
+}
+// Read at most len(buffer) bytes without consuming an extra byte.
+// ok(0) means EOF; ok(n) initializes only the first n bytes.
+// err(1) is empty capacity (no read); err(2) is an input error.
+// On input error a prefix may already be consumed/written; do not use it as a complete chunk.
+pub fn read_chunk(file: i32, buffer: borrow mut [u8]) -> outcome<u32, u8> {
+    if len(buffer) == 0u32 {
+        return err::<u32, u8>(1u8);
+    }
+    var n: u32 = 0u32;
+    while n < len(buffer) {
+        let b: u64 = read_byte(file);
+        if is_eof(b) {
+            return ok::<u32, u8>(n);
+        }
+        if !is_error(b) {
+            buffer[n] = narrow_u8(narrow_u32(b));
+            n = n + 1u32;
+        } else {
+            return err::<u32, u8>(2u8);
+        }
+    }
+    return ok::<u32, u8>(n);
+}
+// Write exactly the selected prefix to stdout/stderr without implicit flush.
+// Invalid stream/range -> err(1), no bytes written. I/O error -> err(2),
+// possibly after a prefix was written; do not retry the whole chunk blindly.
+pub fn write_chunk(stream: i32, data: borrow [u8], count: u32) -> outcome<u32, u8> {
+    if stream != 1 {
+        if stream != 2 {
+            return err::<u32, u8>(1u8);
+        }
+    }
+    if count > len(data) {
+        return err::<u32, u8>(1u8);
+    }
+    var i: u32 = 0u32;
+    while i < count {
+        if write_byte(stream, widen_u64(widen_u32(data[i]))) != 0 {
+            return err::<u32, u8>(2u8);
+        }
+        i = i + 1u32;
+    }
+    return ok::<u32, u8>(count);
 }

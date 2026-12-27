@@ -1,0 +1,96 @@
+import desk "std:desktop";
+// A reusable bounded meter. Color values are 0xRRGGBBAA.
+pub fn draw(window: i32, level: i32) -> i32 {
+    if level < 0 {
+        return -1;
+    }
+    if level > 128 {
+        return -1;
+    }
+    if desk.clear(window, 405811455u32) != 0 {
+        return -1;
+    }
+    if desk.rect(window, 16, 16, 288, 148, 782334207u32) != 0 {
+        return -1;
+    }
+    if desk.rect(window, 32, 80, 256, 32, 1179604735u32) != 0 {
+        return -1;
+    }
+    if level > 0 {
+        if desk.rect(window, 32, 80, level * 2, 32, 868155391u32) != 0 {
+            return -1;
+        }
+    }
+    if desk.pixel(window, 20, 20) != 782334207i64 {
+        return -1;
+    }
+    if level > 0 {
+        if desk.pixel(window, 32, 80) != 868155391i64 {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+fn paint(window: i32, level: i32) -> i32 {
+    if draw(window, level) != 0 {
+        return -1;
+    }
+    return desk.present(window);
+}
+// Bounded event polls (~2.4s), close immediately on request.
+// Mouse clicks on meter choose a new bounded value; hidden runs one frame.
+pub fn run(title: borrow [u8], initial: i32, hidden: bool) -> i32 {
+    if initial < 0 {
+        return 2;
+    }
+    if initial > 128 {
+        return 2;
+    }
+    let window: i32 = desk.open(borrow title, 320, 180, hidden);
+    if window < 0 {
+        return 3;
+    }
+    var status: i32 = paint(window, initial);
+    if !hidden {
+        var i: i32 = 0;
+        while i < 120 {
+            if status != 0 {
+                i = 120;
+            } else {
+                let event: i32 = desk.poll(window, 20);
+                if event < 0 {
+                    status = -1;
+                    i = 120;
+                } else {
+                    if event == 1 {
+                        i = 120;
+                    } else {
+                        if event == 4 {
+                            let x: i32 = desk.x(window);
+                            let y: i32 = desk.y(window);
+                            if x >= 32 {
+                                if x < 288 {
+                                    if y >= 80 {
+                                        if y < 112 {
+                                            status = paint(window,(x - 32) / 2);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        i = i + 1;
+                    }
+                }
+            }
+        }
+    }
+    let closed: i32 = desk.close(window);
+    if status != 0 {
+        return 4;
+    }
+    if closed != 0 {
+        return 5;
+    }
+    return 0;
+}

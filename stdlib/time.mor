@@ -1,0 +1,25 @@
+// Hosted, read-only clocks. Monotonic timestamps are meaningful only as differences.
+extern "C" fn moraine_clock_read(kind: i32) -> u64;
+
+// Unix epoch milliseconds (UTC, no calendar/timezone conversion).
+pub fn unix_ms() -> outcome<u64,u8> {
+    unsafe {
+        let value: u64 = moraine_clock_read(0);
+        if value == 18446744073709551615u64 { return err::<u64,u8>(1u8); }
+        return ok::<u64,u8>(value);
+    }
+}
+
+pub fn monotonic_ms() -> outcome<u64,u8> {
+    unsafe {
+        let value: u64 = moraine_clock_read(1);
+        if value == 18446744073709551615u64 { return err::<u64,u8>(1u8); }
+        return ok::<u64,u8>(value);
+    }
+}
+
+// Reject reverse order, no subtraction overflow. Use same clock, not wall vs monotonic.
+pub fn elapsed_ms(start: u64, end: u64) -> outcome<u64,u8> {
+    if end < start { return err::<u64,u8>(2u8); }
+    return ok::<u64,u8>(end-start);
+}

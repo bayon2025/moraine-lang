@@ -1,0 +1,141 @@
+import model "pkg:model";
+import io "std:io";
+import text "std:text";
+owned struct Args {
+    ca: string_utf8,
+    model_name: string_utf8,
+    prompt: string_utf8
+}
+
+fn arg(argc: i32, index: i32, cap: u32) -> outcome<string_utf8, u8> {
+    using raw = alloc_u8(cap);
+    if !buffer_ok(raw) {
+        return err::<string_utf8, u8>(1u8);
+    }
+    let n: u32 = io.read_arg(argc, index, borrow mut raw);
+    if n > cap {
+        return err::<string_utf8, u8>(1u8);
+    }
+    using out = string_utf8();
+    if !str_append(out, borrow raw, n) {
+        return err::<string_utf8, u8>(1u8);
+    }
+    return ok::<string_utf8, u8>(move out);
+}
+
+fn arguments(argc: i32) -> outcome<Args, u8> {
+    using ca = try arg(argc, 2, 16384u32);
+    using name = try arg(argc, 3, 64u32);
+    using prompt = try arg(argc, 4, 1024u32);
+    using args = Args(move ca, move name, move prompt);
+    return ok::<Args, u8>(move args);
+}
+
+fn chat(port: i32, ca: borrow [u8], name: borrow [u8], prompt: borrow [u8], mode: i32) -> i32 {
+    using system = string_utf8();
+    if !str_append(system, "合成系统指令") {
+        return 26;
+    }
+    using token = string_utf8();
+    // Fixture-only token. Never accepts a real credential via argv or environment.
+    if mode == 1 {
+        if !str_append(token, "fixture-wrong-token") {
+            return 26;
+        }
+    } else {
+        if mode == 2 {
+            if !str_append(token, "fixture\r\nX-Injected: x") {
+                return 26;
+            }
+        } else {
+            if !str_append(token, "fixture-moraine-token") {
+                return 26;
+            }
+        }
+    }
+    using result = model.complete(port, borrow ca, borrow token, borrow name, borrow system, borrow prompt);
+    match move result {
+        ok(reply) {
+            match io.write_chunk(1, borrow reply.content, len(reply.content)) {
+                ok(n) {
+                }
+                err(e) {
+                    return 9;
+                }
+            }
+            if io.println("") != 0 {
+                return 9;
+            }
+            if io.print("usage=") != 0 {
+                return 9;
+            }
+            if io.write_i32(1, reply.prompt_tokens) != 0 {
+                return 9;
+            }
+            if io.print(",") != 0 {
+                return 9;
+            }
+            if io.write_i32(1, reply.completion_tokens) != 0 {
+                return 9;
+            }
+            if io.print(",") != 0 {
+                return 9;
+            }
+            if io.write_i32(1, reply.total_tokens) != 0 {
+                return 9;
+            }
+            if io.println("") != 0 {
+                return 9;
+            }
+            if reply.truncated {
+                return io.println("finish=length");
+            }
+            return io.println("finish=stop");
+        }
+        err(reason) {
+            return model.failure_code(reason);
+        }
+    }
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc != 6 {
+        return 2;
+    }
+    var mode: i32 = 0;
+    if io.arg_is(5, "wrong") {
+        mode = 1;
+    } else {
+        if io.arg_is(5, "inject") {
+            mode = 2;
+        } else {
+            if !io.arg_is(5, "fixture") {
+                return 2;
+            }
+        }
+    }
+    using raw = alloc_u8(16u32);
+    if !buffer_ok(raw) {
+        return 26;
+    }
+    let n: u32 = io.read_arg(argc, 1, borrow mut raw);
+    if n > 16u32 {
+        return 2;
+    }
+    match text.parse_i32(borrow raw, 0u32, n) {
+        ok(port) {
+            using result = arguments(argc);
+            match move result {
+                ok(args) {
+                    return chat(port, borrow args.ca, borrow args.model_name, borrow args.prompt, mode);
+                }
+                err(e) {
+                    return 20;
+                }
+            }
+        }
+        err(e) {
+            return 2;
+        }
+    }
+}

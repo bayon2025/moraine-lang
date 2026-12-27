@@ -7,7 +7,7 @@
 需要 GNU as/ld 及 Clang，或已存在的可信 libLLVM。下面的环境变量例子是 Debian 路径；有 Clang 时可不设：
 
 ```sh
-cd ~/work/moraine-lang
+# Run from your extracted SDK or source root.
 export MORAINE_LLVM_LIBRARY=/lib/x86_64-linux-gnu/libLLVM.so.19.1
 out="$(mktemp -d)"
 src=examples/freestanding-boot/main.mor

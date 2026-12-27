@@ -1,0 +1,26 @@
+import json "std:json";
+
+// Pure application policy: invalid JSON=1, missing/wrong field=2, range=3.
+pub fn total(bytes: borrow [u8], end: u32) -> outcome<i32,u8> {
+    if !json.validate(borrow bytes, end) { return err::<i32,u8>(1u8); }
+    let count: [u8; 5] = [99u8,111u8,117u8,110u8,116u8];
+    let enabled: [u8; 7] = [101u8,110u8,97u8,98u8,108u8,101u8,100u8];
+    let a: u32 = json.member(borrow bytes, 0u32, end, slice(count,0u32,5u32));
+    let b: u32 = json.member(borrow bytes, 0u32, end, slice(enabled,0u32,7u32));
+    if a >= end { return err::<i32,u8>(2u8); }
+    if b >= end { return err::<i32,u8>(2u8); }
+    var n: i32 = 0;
+    var active: i32 = 0;
+    match json.integer(borrow bytes,a,end) {
+        ok(value) { n = value; }
+        err(reason) { return err::<i32,u8>(2u8); }
+    }
+    match json.boolean(borrow bytes,b,end) {
+        ok(value) { active = value; }
+        err(reason) { return err::<i32,u8>(2u8); }
+    }
+    if n < 0 { return err::<i32,u8>(3u8); }
+    if n > 1000000000 { return err::<i32,u8>(3u8); }
+    if active == 0 { return ok::<i32,u8>(0); }
+    return ok::<i32,u8>(n);
+}

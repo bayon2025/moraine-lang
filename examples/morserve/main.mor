@@ -1,7 +1,8 @@
 import net "std:net";
 import io "std:io";
 import text "std:text";
-import http "http.mor";
+import http "std:http";
+import routes "http.mor";
 fn usage() -> i32 {
     let written: i32 = io.eprintln("用法：morserve 端口（0 = 自动选择，只监听 127.0.0.1）");
     return 2;
@@ -27,7 +28,7 @@ fn announce(listener: i32) -> i32 {
     return 0;
 }
 
-fn serve(port: i32) -> i32 {
+fn serve(port: i32, limit: i32) -> i32 {
     using request = alloc_u8(2048u32);
     if !buffer_ok(request) {
         return 6;
@@ -42,30 +43,45 @@ fn serve(port: i32) -> i32 {
         let closed: i32 = net.close(listener);
         return announced;
     }
-    let stream: i32 = net.accept(listener, net.deadline(15000));
-    let listener_closed: i32 = net.close(listener);
-    if stream < 0 {
-        let written: i32 = io.eprintln("morserve: 等待本机连接超时或失败");
-        return 4;
-    }
-    if listener_closed != 0 {
+    var handled: i32 = 0;
+    while handled < limit {
+        let stream: i32 = net.accept(listener, net.deadline(15000));
+        if stream < 0 {
+            let closed: i32 = net.close(listener);
+            if net.timed_out(stream) {
+                if handled > 0 {
+                    return 0;
+                }
+            }
+            let written: i32 = io.eprintln("morserve: 等待本机连接超时或失败");
+            return 4;
+        }
+        let status: i32 = http.request(stream, borrow mut request, net.deadline(2000));
+        var route: i32 = -status;
+        if status > 0 {
+            route = routes.select_route(borrow request);
+        }
+        let sent: i32 = routes.respond(stream, route, net.deadline(1000));
         let closed: i32 = net.close(stream);
-        return 5;
+        if sent != 0 {
+            let reported: i32 = io.eprintln("morserve: 连接响应未完成");
+        }
+        if closed != 0 {
+            let reported: i32 = io.eprintln("morserve: 连接关闭异常");
+        }
+        handled = handled + 1;
     }
-    let route: i32 = http.request(stream, borrow mut request, net.deadline(2000));
-    let response: i32 = http.respond(stream, route, net.deadline(1000));
-    let closed: i32 = net.close(stream);
-    if response != 0 {
-        return 5;
-    }
-    if closed != 0 {
+    if net.close(listener) != 0 {
         return 5;
     }
     return 0;
 }
 
 export fn moraine_main(argc: i32) -> i32 {
-    if argc != 2 {
+    if argc < 2 {
+        return usage();
+    }
+    if argc > 3 {
         return usage();
     }
     if io.arg_is(1, "--help") {
@@ -77,6 +93,27 @@ export fn moraine_main(argc: i32) -> i32 {
     using arg = alloc_u8(16u32);
     if !buffer_ok(arg) {
         return 6;
+    }
+    var limit: i32 = 1;
+    if argc == 3 {
+        let size: u32 = io.read_arg(argc, 2, borrow mut arg);
+        if size > len(arg) {
+            return usage();
+        }
+        match text.parse_i32(borrow arg, 0u32, size) {
+            ok(value) {
+                limit = value;
+            }
+            err(reason) {
+                return usage();
+            }
+        }
+        if limit < 1 {
+            return usage();
+        }
+        if limit > 64 {
+            return usage();
+        }
     }
     let length: u32 = io.read_arg(argc, 1, borrow mut arg);
     if length > len(arg) {
@@ -90,7 +127,7 @@ export fn moraine_main(argc: i32) -> i32 {
             if port > 65535 {
                 return usage();
             }
-            return serve(port);
+            return serve(port, limit);
         }
         err(reason) {
             return usage();

@@ -1,0 +1,45 @@
+import bundle "pkg:bundle";
+import io "std:io";
+fn rewrap(result: outcome<bundle.Batch, u8>) -> outcome<bundle.Batch, u8> {
+    match move result {
+        ok(batch) { return ok::<bundle.Batch, u8>(move batch); }
+        err(code) { return err::<bundle.Batch, u8>(code); }
+    }
+}
+export fn moraine_main(argc: i32) -> i32 {
+    using source = bundle.prepare(true);
+    using first: outcome<bundle.Batch, u8> = bundle.relay(move source);
+    using result: outcome<bundle.Batch, u8> = rewrap(move first);
+    match move result {
+        ok(batch) {
+            match io.write_chunk(1, borrow batch.text, len(batch.text)) {
+                ok(written) {}
+                err(code) { return 1; }
+            }
+            if io.println("") != 0 { return 6; }
+            if batch.values[1u32] != 4294967295u32 { return 2; }
+            if io.print("values=") != 0 { return 6; }
+            if io.write_u64(1, widen_u64(len(batch.values))) != 0 { return 6; }
+            if io.println("") != 0 { return 6; }
+            match map_get(batch.tags, "ok") {
+                ok(tag) {
+                    if io.print("tag=") != 0 { return 6; }
+                    if io.write_u64(1, widen_u64(tag)) != 0 { return 6; }
+                    if io.println("") != 0 { return 6; }
+                }
+                err(code) { return 4; }
+            }
+        }
+        err(code) { return 3; }
+    }
+    using failed: outcome<bundle.Batch, u8> = bundle.prepare(false);
+    match move failed {
+        ok(unexpected) { return 5; }
+        err(code) {
+            if io.print("error=") != 0 { return 6; }
+            if io.write_u64(1, widen_u64(widen_u32(code))) != 0 { return 6; }
+            if io.println("") != 0 { return 6; }
+        }
+    }
+    return io.flush(1);
+}

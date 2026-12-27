@@ -1,0 +1,11 @@
+fn size(input:borrow [u8])->u32 {return len(input);}
+pub fn identity<Value:number>(input:Value)->Value {return input;}
+pub enum Decision { Accept, Reject }
+pub fn decision(flag:bool)->Decision {
+    if flag {return Decision::Accept;}
+    return Decision::Reject;
+}
+pub fn measure(data:borrow [u8])->outcome<u32,u8> {
+    return ok::<u32,u8>(size(borrow data));
+}
+pub fn empty(data:borrow [u8])->bool {return len(data)==0u32;}

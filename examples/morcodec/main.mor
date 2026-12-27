@@ -1,0 +1,44 @@
+import io "std:io";
+import b "std:bytes";
+import check "std:checksum";
+
+fn emit(bytes:borrow [u8],size:u32)->i32 {
+    var i:u32=0u32;
+    while i<size {
+        if io.write_byte(1,widen_u64(widen_u32(bytes[i])))!=0 { return 6; }
+        i=i+1u32;
+    }
+    return io.println("");
+}
+export fn moraine_main(argc:i32)->i32 {
+    if argc!=3 { return 2; }
+    using input=alloc_u8(8192u32);
+    using raw=alloc_u8(4096u32);
+    using output=alloc_u8(8192u32);
+    if !buffer_ok(input) { return 5; }
+    if !buffer_ok(raw) { return 5; }
+    if !buffer_ok(output) { return 5; }
+    let n:u32=io.read_arg(argc,2,borrow mut input);
+    if n>len(input) { return 2; }
+    var size:u32=0u32;
+    var count:u32=0u32;
+    if io.arg_is(1,"decode") {
+        match b.base64_decode(borrow input,n,borrow mut raw) { ok(v) { size=v; } err(e) { return 3; } }
+        match b.hex_encode(borrow raw,size,borrow mut output) { ok(v) { count=v; } err(e) { return 3; } }
+        return emit(borrow output,count);
+    }
+    if !io.arg_is(1,"encode") { if !io.arg_is(1,"crc32") { return 2; } }
+    match b.hex_decode(borrow input,n,borrow mut raw) { ok(v) { size=v; } err(e) { return 3; } }
+    if io.arg_is(1,"encode") {
+        match b.base64_encode(borrow raw,size,borrow mut output) { ok(v) { count=v; } err(e) { return 3; } }
+        return emit(borrow output,count);
+    }
+    match check.crc32(borrow raw,size) {
+        ok(v) {
+            match b.write_be(borrow mut input,0u32,4u32,widen_u64(v)) { ok(w) {} err(e) { return 3; } }
+            match b.hex_encode(borrow input,4u32,borrow mut output) { ok(w) { count=w; } err(e) { return 3; } }
+            return emit(borrow output,count);
+        }
+        err(e) { return 3; }
+    }
+}

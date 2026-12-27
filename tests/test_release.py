@@ -7,6 +7,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
@@ -89,6 +90,14 @@ class ReleaseTests(unittest.TestCase):
                      self.one.read_bytes()[:-1],self.one.read_bytes()+b'x'):
             with self.assertRaises(ValueError):release.verify_bytes(data)
 
+    def test_external_sha_and_three_part_version(self):
+        (self.root/'moraine_version.py').write_text('VERSION = "1.0.1"\n')
+        expected=self.build()
+        self.assertEqual(expected['version'],'1.0.1')
+        self.assertEqual(release.verify_release(self.one,expected['sha256'].upper()),expected)
+        for digest in ('0'*64,'DEADBEEF'):
+            with self.assertRaises(ValueError):release.verify_release(self.one,digest)
+
     def test_no_source_overwrite_or_symlink_follow(self):
         self.build()
         source=self.root/'README.md'
@@ -100,6 +109,13 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises((OSError,ValueError)):release.build_release(self.two,self.root)
         self.assertFalse(self.two.exists())
         self.assertEqual(outside.read_bytes(),b'external')
+
+    def test_file_count_bound_even_for_allowlisted_sources(self):
+        self.build()
+        with patch.object(release,"MAX_FILES",len(release.REQUIRED)):
+            with self.assertRaisesRegex(ValueError,"structural limits"):release.build_release(self.two,self.root)
+            with self.assertRaisesRegex(ValueError,"file count limit"):release.verify_release(self.one)
+        self.assertFalse(self.two.exists())
 
     def test_real_repository_release(self):
         # Run against the actual allowlisted release tree, including this test.

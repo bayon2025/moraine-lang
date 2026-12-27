@@ -1,0 +1,98 @@
+// Bounded owned UTF-8 JSON serialization. Separate from allocation-free std:json.
+import utf8 "std:utf8";
+fn hex(n: u8) -> u8 {
+    if n < 10u8 {
+        return 48u8 + n;
+    }
+    return 87u8 + n;
+}
+// Complete JSON string literal; invalid input=1, capacity/allocation failure=2.
+// Limit 1024 input bytes; escapes controls, quotes and backslashes, preserves Unicode.
+pub fn quote(bytes: borrow [u8]) -> outcome<string_utf8, u8> {
+    if len(bytes) > 1024u32 {
+        return err::<string_utf8, u8>(1u8);
+    }
+    match utf8.count(borrow bytes, len(bytes)) {
+        ok(n) {
+        }
+        err(e) {
+            return err::<string_utf8, u8>(1u8);
+        }
+    }
+    using out = string_utf8();
+    if !str_append(out, "\"") {
+        return err::<string_utf8, u8>(2u8);
+    }
+    using escaped = alloc_u8(6u32);
+    if !buffer_ok(escaped) {
+        return err::<string_utf8, u8>(2u8);
+    }
+    escaped[0u32] = 92u8;
+    escaped[1u32] = 117u8;
+    escaped[2u32] = 48u8;
+    escaped[3u32] = 48u8;
+    var at: u32 = 0u32;
+    var scalar: u32 = 0u32;
+    while at < len(bytes) {
+        let c: u8 = bytes[at];
+        if c < 32u8 {
+            escaped[4u32] = hex(c / 16u8);
+            escaped[5u32] = hex(c % 16u8);
+            if !str_append(out, borrow escaped, 6u32) {
+                return err::<string_utf8, u8>(2u8);
+            }
+        } else {
+            if c == 34u8 {
+                if !str_append(out, "\\") {
+                    return err::<string_utf8, u8>(2u8);
+                }
+            }
+            if c == 92u8 {
+                if !str_append(out, "\\") {
+                    return err::<string_utf8, u8>(2u8);
+                }
+            }
+            if !str_append_slice(out, borrow bytes, scalar, 1u32) {
+                return err::<string_utf8, u8>(2u8);
+            }
+        }
+        at = at + utf8.width(borrow bytes, at, len(bytes));
+        scalar = scalar + 1u32;
+    }
+    if !str_append(out, "\"") {
+        return err::<string_utf8, u8>(2u8);
+    }
+    return ok::<string_utf8, u8>(move out);
+}
+// Signed i32 incl MIN; decimal, no locale, float formatting, or C ABI.
+pub fn integer(value: i32) -> outcome<string_utf8, u8> {
+    using out = string_utf8();
+    using digit = alloc_u8(1u32);
+    if !buffer_ok(digit) {
+        return err::<string_utf8, u8>(2u8);
+    }
+    var magnitude: u32 = 0u32;
+    if value < 0 {
+        if !str_append(out, "-") {
+            return err::<string_utf8, u8>(2u8);
+        }
+        magnitude = to_u32(-to_f64(value));
+    } else {
+        magnitude = to_u32(to_f64(value));
+    }
+    var place: u32 = 1u32;
+    var n: u32 = magnitude;
+    while n >= 10u32 {
+        n = n / 10u32;
+        place = place * 10u32;
+    }
+    while place > 0u32 {
+        digit[0u32] = narrow_u8(magnitude / place + 48u32);
+        if !str_append(out, borrow digit, 1u32) {
+            return err::<string_utf8, u8>(2u8);
+        }
+        magnitude = magnitude % place;
+        place = place / 10u32;
+    }
+    return ok::<string_utf8, u8>(move out);
+}

@@ -1,0 +1,7 @@
+{"version":1,"name":"morresult","package_version":"0.1.0","entry":"main.mor","capabilities":["args","file.read","heap","stdout","stderr"],"tests":[
+{"name":"valid","args":["fixtures/valid.json"],"exit":0,"stdout":"port=8080\n"},
+{"name":"missing","args":["fixtures/missing.json"],"exit":7,"stdout":"error=missing\n"},
+{"name":"invalid","args":["fixtures/invalid.json"],"exit":8,"stdout":"error=invalid\n"},
+{"name":"range","args":["fixtures/range.json"],"exit":9,"stdout":"error=range\n"},
+{"name":"duplicate","args":["fixtures/duplicate.json"],"exit":10,"stdout":"error=duplicate\n"}
+]}

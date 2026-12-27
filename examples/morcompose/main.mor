@@ -1,0 +1,29 @@
+import io "std:io";
+import math "math.mor";
+struct Reading {measured:f64, correction:f64}
+struct Report {reading:Reading, ratio:outcome<f64,u8>, count:u32}
+fn report(measured:f64,correction:f64,scale:f64)->Report {
+    return Report(Reading(measured,correction),math.ratio::<f64>(math.add::<f64>(measured,correction),scale),math.add::<u32>(1u32,1u32));
+}
+export fn moraine_main(argc:i32)->i32 {
+    if argc!=2 {return 2;}
+    var scale:f64=2.0;
+    if io.arg_is(1,"zero") {scale=0.0;}
+    else {if !io.arg_is(1,"normal") {return 2;}}
+    let value:Report=report(7.0,0.5,scale);
+    match value.ratio {
+        ok(n) {
+            if io.print("scaled tenths=")!=0 {return 5;}
+            if io.write_i32(1,to_i32(n*10.0))!=0 {return 5;}
+            if io.print(" count=")!=0 {return 5;}
+            if io.write_u64(1,widen_u64(value.count))!=0 {return 5;}
+            if io.println("")!=0 {return 5;}
+            return io.flush(1);
+        }
+        err(reason) {
+            if io.println("division by zero")!=0 {return 5;}
+            if io.flush(1)!=0 {return 5;}
+            return 3;
+        }
+    }
+}

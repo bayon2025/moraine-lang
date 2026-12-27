@@ -1,0 +1,133 @@
+import io "std:io";
+import utf8 "std:utf8";
+fn read(file: i32, bytes: borrow mut [u8]) -> u32 {
+    var at: u32 = 0u32;
+    var value: u64 = io.read_byte(file);
+    while value <= 255u64 {
+        if at == len(bytes) {
+            return io.too_long();
+        }
+        bytes[at] = narrow_u8(narrow_u32(value));
+        at = at + 1u32;
+        value = io.read_byte(file);
+    }
+    if !io.is_eof(value) {
+        return io.input_error();
+    }
+    return at;
+}
+
+fn inspect(bytes: borrow [u8], end: u32, start: u32, amount: u32, slicing: bool) -> i32 {
+    match utf8.count(borrow bytes, end) {
+        ok(total) {
+            if slicing {
+                if amount > 4294967295u32 - start {
+                    return 2;
+                }
+                let first: u32 = utf8.byte_offset(borrow bytes, end, start);
+                let last: u32 = utf8.byte_offset(borrow bytes, end, start + amount);
+                if first == utf8.invalid_offset() {
+                    return 2;
+                }
+                if last == utf8.invalid_offset() {
+                    return 2;
+                }
+                var at: u32 = first;
+                while at < last {
+                    if io.write_byte(1, widen_u64(widen_u32(bytes[at]))) != 0 {
+                        return 6;
+                    }
+                    at = at + 1u32;
+                }
+                return 0;
+            }
+            if io.print("bytes=") != 0 {
+                return 6;
+            }
+            if io.write_u64(1, widen_u64(end)) != 0 {
+                return 6;
+            }
+            if io.print(" scalars=") != 0 {
+                return 6;
+            }
+            if io.write_i32(1, total) != 0 {
+                return 6;
+            }
+            if io.println("") != 0 {
+                return 6;
+            }
+            return 0;
+        }
+        err(reason) {
+            return 4;
+        }
+    }
+}
+// Decimal arguments limited to six digits and to the 64 KiB input bound.
+fn unsigned_number(argc: i32, index: i32, scratch: borrow mut [u8]) -> u32 {
+    let n: u32 = io.read_arg(argc, index, borrow mut scratch);
+    if n == 0u32 {
+        return utf8.invalid_offset();
+    }
+    if n > 6u32 {
+        return utf8.invalid_offset();
+    }
+    var value: u32 = 0u32;
+    var i: u32 = 0u32;
+    while i < n {
+        let digit: u32 = widen_u32(scratch[i]);
+        if digit < 48u32 {
+            return utf8.invalid_offset();
+        }
+        if digit > 57u32 {
+            return utf8.invalid_offset();
+        }
+        value = value * 10u32 + digit - 48u32;
+        i = i + 1u32;
+    }
+    return value;
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc != 2 {
+        if argc != 4 {
+            return 2;
+        }
+    }
+    using bytes = alloc_u8(65536u32);
+    using scratch = alloc_u8(16u32);
+    if !buffer_ok(bytes) {
+        return 6;
+    }
+    if !buffer_ok(scratch) {
+        return 6;
+    }
+    var start: u32 = 0u32;
+    var amount: u32 = 0u32;
+    if argc == 4 {
+        start = unsigned_number(argc, 2, borrow mut scratch);
+        amount = unsigned_number(argc, 3, borrow mut scratch);
+        if start > 65536u32 {
+            return 2;
+        }
+        if amount > 65536u32 {
+            return 2;
+        }
+    }
+    let file: i32 = io.open_file_arg(1);
+    if file < 0 {
+        return 3;
+    }
+    let count: u32 = read(file, borrow mut bytes);
+    let closed: i32 = io.close(file);
+    if closed != 0 {
+        return 3;
+    }
+    if count == io.too_long() {
+        return 5;
+    }
+    if count == io.input_error() {
+        return 3;
+    }
+    return inspect(borrow bytes, count, start, amount, argc == 4);
+}

@@ -1,0 +1,273 @@
+import io "std:io";
+import net "std:net";
+import http "std:http";
+import json "std:json";
+import store "storage.mor";
+fn earlier(a: u64, b: u64) -> u64 {
+    if a < b {
+        return a;
+    }
+    return b;
+}
+
+fn query(socket: i32, conn: i32, id: i32, list: bool, before: u64) -> i32 {
+    using result = store.query(conn, id, list);
+    match move result {
+        ok(data) {
+            return http.respond_json(socket, borrow data, len(data), before);
+        }
+        err(e) {
+            if e == 2u8 {
+                return http.respond_json_error(socket, 404, before);
+            }
+            return http.respond_json_error(socket, 503, before);
+        }
+    }
+}
+
+fn mutation(socket: i32, conn: i32, mode: i32, id: i32, body: borrow [u8], size: u32, before: u64) -> i32 {
+    let value: [u8; 5] = [118u8, 97u8, 108u8, 117u8, 101u8];
+    let label: [u8; 5] = [108u8, 97u8, 98u8, 101u8, 108u8];
+    using text = string_utf8();
+    var number: i32 = 0;
+    if mode != 3 {
+        let value_at: u32 = json.member(borrow body, 0u32, size, slice(value, 0u32, 5u32));
+        let label_at: u32 = json.member(borrow body, 0u32, size, slice(label, 0u32, 5u32));
+        if value_at >= size {
+            return http.respond_json_error(socket, 400, before);
+        }
+        if label_at >= size {
+            return http.respond_json_error(socket, 400, before);
+        }
+        match json.integer(borrow body, value_at, size) {
+            ok(n) {
+                number = n;
+            }
+            err(e) {
+                return http.respond_json_error(socket, 400, before);
+            }
+        }
+        using bytes = alloc_u8(256u32);
+        if !buffer_ok(bytes) {
+            return http.respond_json_error(socket, 503, before);
+        }
+        let n: u32 = json.decode_string(borrow body, label_at, size, borrow mut bytes);
+        if n > 256u32 {
+            return http.respond_json_error(socket, 400, before);
+        }
+        if !str_append(text, borrow bytes, n) {
+            return http.respond_json_error(socket, 503, before);
+        }
+    }
+    // Build the success response before committing a database change.
+    using success = string_utf8();
+    if !str_append(success, "{\"ok\":1}") {
+        return http.respond_json_error(socket, 503, before);
+    }
+    let status: i32 = store.mutate(conn, mode, id, number, borrow text);
+    if status == 500 {
+        let sent: i32 = http.respond_json_error(socket, 503, before);
+        return -3;
+    }
+    if status == 200 {
+        return http.respond_json_status(socket, status, borrow success, len(success), before);
+    }
+    if status == 201 {
+        return http.respond_json_status(socket, status, borrow success, len(success), before);
+    }
+    return http.respond_json_error(socket, status, before);
+}
+
+fn get(socket: i32, conn: i32, header: borrow [u8], before: u64) -> i32 {
+    let health: [u8; 7] = [47u8, 104u8, 101u8, 97u8, 108u8, 116u8, 104u8];
+    let one: [u8; 7] = [47u8, 114u8, 101u8, 99u8, 111u8, 114u8, 100u8];
+    let list: [u8; 8] = [47u8, 114u8, 101u8, 99u8, 111u8, 114u8, 100u8, 115u8];
+    let id: [u8; 2] = [105u8, 100u8];
+    let after: [u8; 5] = [97u8, 102u8, 116u8, 101u8, 114u8];
+    let ok_key: [u8; 2] = [111u8, 107u8];
+    let size: u32 = http.received_size(borrow header);
+    if http.route_is(borrow header, size, slice(health, 0u32, 7u32)) {
+        if http.has_query(borrow header, size) {
+            return http.respond_json_error(socket, 400, before);
+        }
+        return http.respond_u32(socket, slice(ok_key, 0u32, 2u32), 1u32, before);
+    }
+    if http.route_is(borrow header, size, slice(one, 0u32, 7u32)) {
+        match http.query_u32(borrow header, size, slice(id, 0u32, 2u32)) {
+            ok(n) {
+                if n == 0u32 {
+                    return http.respond_json_error(socket, 400, before);
+                }
+                if n > 1000000u32 {
+                    return http.respond_json_error(socket, 400, before);
+                }
+                return query(socket, conn, to_i32(to_f64(n)), false, before);
+            }
+            err(e) {
+                return http.respond_json_error(socket, 400, before);
+            }
+        }
+    }
+    if http.route_is(borrow header, size, slice(list, 0u32, 8u32)) {
+        if !http.has_query(borrow header, size) {
+            return query(socket, conn, 0, true, before);
+        }
+        match http.query_u32(borrow header, size, slice(after, 0u32, 5u32)) {
+            ok(n) {
+                if n > 1000000u32 {
+                    return http.respond_json_error(socket, 400, before);
+                }
+                return query(socket, conn, to_i32(to_f64(n)), true, before);
+            }
+            err(e) {
+                return http.respond_json_error(socket, 400, before);
+            }
+        }
+    }
+    return http.respond_json_error(socket, 404, before);
+}
+
+fn post(socket: i32, conn: i32, header: borrow [u8], body: borrow [u8], size: u32, before: u64) -> i32 {
+    let create: [u8; 15] = [47u8, 114u8, 101u8, 99u8, 111u8, 114u8, 100u8, 115u8, 47u8, 99u8, 114u8, 101u8, 97u8, 116u8, 101u8];
+    let update: [u8; 15] = [47u8, 114u8, 101u8, 99u8, 111u8, 114u8, 100u8, 115u8, 47u8, 117u8, 112u8, 100u8, 97u8, 116u8, 101u8];
+    let delete: [u8; 15] = [47u8, 114u8, 101u8, 99u8, 111u8, 114u8, 100u8, 115u8, 47u8, 100u8, 101u8, 108u8, 101u8, 116u8, 101u8];
+    let id: [u8; 2] = [105u8, 100u8];
+    var mode: i32 = 0;
+    if http.path_is(borrow header, slice(create, 0u32, 15u32)) {
+        mode = 1;
+    }
+    if http.path_is(borrow header, slice(update, 0u32, 15u32)) {
+        mode = 2;
+    }
+    if http.path_is(borrow header, slice(delete, 0u32, 15u32)) {
+        mode = 3;
+    }
+    if mode == 0 {
+        return http.respond_json_error(socket, 404, before);
+    }
+    let at: u32 = json.member(borrow body, 0u32, size, slice(id, 0u32, 2u32));
+    if at >= size {
+        return http.respond_json_error(socket, 400, before);
+    }
+    match json.integer(borrow body, at, size) {
+        ok(n) {
+            if n < 1 {
+                return http.respond_json_error(socket, 400, before);
+            }
+            if n > 1000000 {
+                return http.respond_json_error(socket, 400, before);
+            }
+            return mutation(socket, conn, mode, n, borrow body, size, before);
+        }
+        err(e) {
+            return http.respond_json_error(socket, 400, before);
+        }
+    }
+}
+
+fn respond(socket: i32, conn: i32, header: borrow [u8], body: borrow [u8], status: i32, write: bool, before: u64) -> i32 {
+    if status < 0 {
+        return http.respond_json_error(socket, -status, before);
+    }
+    if status == 0 {
+        return get(socket, conn, borrow header, before);
+    }
+    if !write {
+        return http.respond_json_error(socket, 403, before);
+    }
+    return post(socket, conn, borrow header, borrow body, to_u32(to_f64(status)), before);
+}
+
+fn announce(listener: i32) -> i32 {
+    let port: i32 = net.local_port(listener);
+    if port <= 0 {
+        return 3;
+    }
+    if io.print("port=") != 0 {
+        return 5;
+    }
+    if io.write_i32(1, port) != 0 {
+        return 5;
+    }
+    if io.println("") != 0 {
+        return 5;
+    }
+    return io.flush(1);
+}
+
+fn session(conn: i32, port: i32, limit: i32, write: bool) -> i32 {
+    using header = alloc_u8(2048u32);
+    using body = alloc_u8(8192u32);
+    if !buffer_ok(header) {
+        return 6;
+    }
+    if !buffer_ok(body) {
+        return 6;
+    }
+    let listener: i32 = net.listen(port);
+    if listener < 0 {
+        return 3;
+    }
+    if announce(listener) != 0 {
+        let closed: i32 = net.close(listener);
+        return 5;
+    }
+    let deadline: u64 = net.deadline(20000);
+    var handled: i32 = 0;
+    while handled < limit {
+        let stream: i32 = net.accept(listener, deadline);
+        if stream < 0 {
+            let closed: i32 = net.close(listener);
+            if closed != 0 {
+                return 5;
+            }
+            if net.timed_out(stream) {
+                return 0;
+            }
+            return 4;
+        }
+        let status: i32 = http.request_json(stream, borrow mut header, borrow mut body, earlier(deadline, net.deadline(1000)));
+        let sent: i32 = respond(stream, conn, borrow header, borrow body, status, write, earlier(deadline, net.deadline(2000)));
+        let closed: i32 = net.close(stream);
+        if closed != 0 {
+            let done: i32 = net.close(listener);
+            return 5;
+        }
+        if sent == -3 {
+            let done: i32 = net.close(listener);
+            return 7;
+        }
+        if sent != 0 {
+            let report: i32 = io.eprintln("response incomplete");
+        }
+        handled = handled + 1;
+    }
+    if net.close(listener) != 0 {
+        return 5;
+    }
+    return 0;
+}
+// Explicit mutation mode; query mode still initializes schema, not a read-only SQLite connection.
+pub fn serve(port: i32, limit: i32, write: bool) -> i32 {
+    if port < 0 {
+        return 2;
+    }
+    if port > 65535 {
+        return 2;
+    }
+    if limit < 1 {
+        return 2;
+    }
+    if limit > 64 {
+        return 2;
+    }
+    let conn: i32 = store.open();
+    if conn < 0 {
+        return 8;
+    }
+    let status: i32 = session(conn, port, limit, write);
+    if store.close(conn) != 0 {
+        return 7;
+    }
+    return status;
+}

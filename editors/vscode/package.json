@@ -1,22 +1,49 @@
 {
   "name": "moraine-language",
   "displayName": "Moraine Language Grammar",
-  "description": "TextMate syntax and editing configuration for Moraine (.mor).",
+  "description": "TextMate syntax and editing configuration for Moraine (.mor) and experimental deterministic Chinese (.zh).",
   "publisher": "moraine-local",
-  "version": "0.8.0",
-  "engines": { "vscode": "^1.75.0" },
-  "categories": ["Programming Languages"],
+  "version": "0.71.0",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
   "contributes": {
-    "languages": [{
-      "id": "moraine",
-      "aliases": ["Moraine"],
-      "extensions": [".mor"],
-      "configuration": "./language-configuration.json"
-    }],
-    "grammars": [{
-      "language": "moraine",
-      "scopeName": "source.moraine",
-      "path": "./syntaxes/moraine.tmLanguage.json"
-    }]
+    "languages": [
+      {
+        "id": "moraine",
+        "aliases": [
+          "Moraine"
+        ],
+        "extensions": [
+          ".mor"
+        ],
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "moraine-zh",
+        "aliases": [
+          "Moraine Chinese"
+        ],
+        "extensions": [
+          ".zh"
+        ],
+        "configuration": "./zh-language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "moraine",
+        "scopeName": "source.moraine",
+        "path": "./syntaxes/moraine.tmLanguage.json"
+      },
+      {
+        "language": "moraine-zh",
+        "scopeName": "source.moraine.zh",
+        "path": "./syntaxes/moraine-zh.tmLanguage.json"
+      }
+    ]
   }
 }

@@ -1,0 +1,92 @@
+import io "std:io";
+import cli "std:cli";
+import path "std:path";
+import text "std:text";
+import clock "std:time";
+
+fn print_range(bytes: borrow [u8], start: u32, end: u32) -> i32 {
+    var i: u32 = start;
+    while i < end {
+        if io.write_byte(1,widen_u64(widen_u32(bytes[i]))) != 0 { return 6; }
+        i = i+1u32;
+    }
+    return io.println("");
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc < 4 { return 2; }
+    if argc > 5 { return 2; }
+    var timed: bool = false;
+    if argc == 5 {
+        if !io.arg_is(4,"--time") { return 2; }
+        timed = true;
+    }
+    using base = alloc_u8(4096u32);
+    using child = alloc_u8(4096u32);
+    using needle = alloc_u8(4096u32);
+    using joined = alloc_u8(8193u32);
+    if !buffer_ok(base) { return 5; }
+    if !buffer_ok(child) { return 5; }
+    if !buffer_ok(needle) { return 5; }
+    if !buffer_ok(joined) { return 5; }
+    var left: u32 = 0u32;
+    var right: u32 = 0u32;
+    var search: u32 = 0u32;
+    match cli.read_label(argc,1,borrow mut base) {
+        ok(n) { left = n; }
+        err(reason) { return 3; }
+    }
+    match cli.read_label(argc,2,borrow mut child) {
+        ok(n) { right = n; }
+        err(reason) { return 3; }
+    }
+    match cli.read_label(argc,3,borrow mut needle) {
+        ok(n) { search = n; }
+        err(reason) { return 3; }
+    }
+    var started: u64 = 0u64;
+    if timed {
+        match clock.monotonic_ms() {
+            ok(n) { started = n; }
+            err(reason) { return 7; }
+        }
+    }
+    var size: u32 = 0u32;
+    match path.join(borrow base,left,borrow child,right,borrow mut joined) {
+        ok(n) { size = n; }
+        err(reason) { return 4; }
+    }
+    let begin: u32 = path.basename_start(borrow joined,size);
+    let end: u32 = path.basename_end(borrow joined,size);
+    let dir: u32 = path.dirname_end(borrow joined,size);
+    let found: u32 = text.find(borrow joined,begin,end,borrow needle,search);
+    var elapsed: u64 = 0u64;
+    if timed {
+        match clock.monotonic_ms() {
+            ok(n) {
+                match clock.elapsed_ms(started,n) {
+                    ok(ms) { elapsed = ms; }
+                    err(reason) { return 7; }
+                }
+            }
+            err(reason) { return 7; }
+        }
+    }
+    if io.print("joined=") != 0 { return 6; }
+    if print_range(borrow joined,0u32,size) != 0 { return 6; }
+    if io.print("basename=") != 0 { return 6; }
+    if print_range(borrow joined,begin,end) != 0 { return 6; }
+    if io.print("dirname=") != 0 { return 6; }
+    if print_range(borrow joined,0u32,dir) != 0 { return 6; }
+    if found < end {
+        if io.println("contains=yes") != 0 { return 6; }
+    } else {
+        if io.println("contains=no") != 0 { return 6; }
+    }
+    if timed {
+        if io.print("elapsed_ms=") != 0 { return 6; }
+        if io.write_u64(1,elapsed) != 0 { return 6; }
+        if io.println("") != 0 { return 6; }
+    }
+    return 0;
+}

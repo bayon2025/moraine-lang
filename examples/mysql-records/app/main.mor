@@ -1,0 +1,89 @@
+import records "pkg:records";
+import io "std:io";
+export fn moraine_main(argc: i32) -> i32 {
+    if argc != 3 {
+        return 2;
+    }
+    using arg = alloc_u8(256u32);
+    if !buffer_ok(arg) {
+        return 3;
+    }
+    let n: u32 = io.read_arg(argc, 1, borrow mut arg);
+    if n > 256u32 {
+        return 2;
+    }
+    using socket = string_utf8();
+    using user = string_utf8();
+    using password = string_utf8();
+    using schema = string_utf8();
+    using label = string_utf8();
+    // Only fixture credentials, never real credential input.
+    if !str_append(socket, borrow arg, n) {
+        return 2;
+    }
+    if !str_append(user, "moraine_fixture") {
+        return 3;
+    }
+    if !str_append(password, "fixture-pass-92") {
+        return 3;
+    }
+    if !str_append(schema, "moraine_fixture") {
+        return 3;
+    }
+    if !str_append(label, "你好😀é👩‍💻\u0000' ; DROP TABLE records;--") {
+        return 3;
+    }
+    if io.arg_is(2, "add") {
+        if records.change(borrow socket, borrow user, borrow password, borrow schema, 1, 1, -17, borrow label, true) != 0 {
+            return 4;
+        }
+        return io.println("stored");
+    }
+    if io.arg_is(2, "update") {
+        str_clear(label);
+        if !str_append(label, "更新😀") {
+            return 3;
+        }
+        if records.change(borrow socket, borrow user, borrow password, borrow schema, 2, 1, 2147483647, borrow label, true) != 0 {
+            return 4;
+        }
+        return io.println("updated");
+    }
+    if io.arg_is(2, "rollback") {
+        if records.change(borrow socket, borrow user, borrow password, borrow schema, 1, 2, 42, borrow label, false) != 0 {
+            return 4;
+        }
+        return io.println("rolled back");
+    }
+    if io.arg_is(2, "delete") {
+        if records.change(borrow socket, borrow user, borrow password, borrow schema, 3, 1, 0, borrow label, true) != 0 {
+            return 4;
+        }
+        return io.println("deleted");
+    }
+    if io.arg_is(2, "get") {
+        using result = records.lookup(borrow socket, borrow user, borrow password, borrow schema, 1);
+        match move result {
+            ok(record) {
+                if io.write_i32(1, record.value) != 0 {
+                    return 5;
+                }
+                if io.println("") != 0 {
+                    return 5;
+                }
+                match io.write_chunk(1, borrow record.label, len(record.label)) {
+                    ok(n) {
+                        return io.println("");
+                    }
+                    err(e) {
+                        return 5;
+                    }
+                }
+            }
+            err(reason) {
+                return 6;
+            }
+        }
+    }
+    return 2;
+}

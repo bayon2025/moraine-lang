@@ -7,6 +7,13 @@ extern "C" fn moraine_fs_name_length(directory: i32) -> u64;
 extern "C" fn moraine_fs_name_byte(directory: i32, index: u64) -> u64;
 extern "C" fn moraine_fs_open_child(directory: i32) -> i32;
 extern "C" fn moraine_fs_close(directory: i32) -> i32;
+extern "C" fn moraine_fs_open_file(directory: i32) -> i32;
+extern "C" fn moraine_fs_modified_seconds(directory: i32) -> u64;
+extern "C" fn moraine_fs_atomic_update_begin(directory: i32, index: i32, expected: i32) -> i32;
+extern "C" fn moraine_fs_atomic_begin(directory: i32, index: i32) -> i32;
+extern "C" fn moraine_fs_atomic_write(transaction: i32, byte: u64) -> i32;
+extern "C" fn moraine_fs_atomic_commit(transaction: i32) -> i32;
+extern "C" fn moraine_fs_atomic_abort(transaction: i32) -> i32;
 pub fn open_arg(index: i32) -> i32 {
     unsafe {
         return moraine_fs_root_arg(index);
@@ -88,4 +95,52 @@ pub fn close(directory: i32) -> i32 {
     unsafe {
         return moraine_fs_close(directory);
     }
+}
+
+// Open the currently observed regular entry read-only; close with std:io.close.
+// Error is negative; identity checked against the directory entry, no symlink follow.
+pub fn open_file(directory: i32) -> i32 {
+    unsafe { return moraine_fs_open_file(directory); }
+}
+
+// Cached last-entry Unix modification seconds, no-follow; negative/unknown -> unknown_size().
+pub fn modified_seconds(directory: i32) -> u64 {
+    unsafe { return moraine_fs_modified_seconds(directory); }
+}
+
+// Atomic creation of a NEW argv basename. Never replaces existing targets.
+pub fn atomic_begin(directory: i32, index: i32) -> i32 {
+    unsafe { return moraine_fs_atomic_begin(directory,index); }
+}
+pub fn atomic_write(transaction: i32, byte: u64) -> i32 {
+    unsafe { return moraine_fs_atomic_write(transaction,byte); }
+}
+// Consumes transaction: 0 published, 1 published with cleanup warning, negative not published.
+pub fn atomic_commit(transaction: i32) -> i32 {
+    unsafe { return moraine_fs_atomic_commit(transaction); }
+}
+pub fn atomic_abort(transaction: i32) -> i32 {
+    unsafe { return moraine_fs_atomic_abort(transaction); }
+}
+
+// Explicit cooperative replacement only if the complete old argv bytes and observed version match.
+pub fn atomic_update_begin(directory: i32, index: i32, expected: i32) -> i32 {
+    unsafe { return moraine_fs_atomic_update_begin(directory,index,expected); }
+}
+
+// Append a bounded prefix to an active atomic file transaction.
+// ok(n): n bytes staged; not yet published. err(1): range invalid, no write.
+// A zero count is a no-op, not a transaction-handle validity probe.
+// err(2): write failed, possibly after staging a prefix; abort the transaction.
+// Host write failures poison the transaction so commit cannot publish a partial file.
+pub fn atomic_write_chunk(transaction:i32, data:borrow [u8], count:u32)->outcome<u32,u8> {
+    if count>len(data) { return err::<u32,u8>(1u8); }
+    var i:u32=0u32;
+    while i<count {
+        if atomic_write(transaction,widen_u64(widen_u32(data[i])))!=0 {
+            return err::<u32,u8>(2u8);
+        }
+        i=i+1u32;
+    }
+    return ok::<u32,u8>(count);
 }

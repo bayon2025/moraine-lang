@@ -1,0 +1,1 @@
+{"version":1,"name":"petapi","package_version":"1.1.0","entry":"api.mor","capabilities":["heap","net.loopback","stderr","stdout"]}

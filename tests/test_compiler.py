@@ -406,7 +406,7 @@ class SystemTests(unittest.TestCase):
             ('using a=alloc_u8(1u32); using b=move a; using c=move a;','owned buffer was moved'),
             ('using a=alloc_u8(1u32); let x:u32=a;','cannot be copied, passed or returned'),
             ('using a=alloc_u8(1u32); return a;','cannot be copied, passed or returned'),
-            ('using a=alloc_u8(1u32); if true { free a; }','same-scope'),
+            ('using a=alloc_u8(1u32); if true { free a; }','inconsistent ownership'),
             ('using a=alloc_u8(1u32); while true { using b=move a; }','same-scope'),
             ('using a=alloc_u8(1u32); let x:u32=len(slice(a,0u32,1u32));','cannot be borrowed'),
             ('using a=alloc_u8(1);','expected u32, found i32'),
@@ -677,6 +677,27 @@ class SystemTests(unittest.TestCase):
             decoded=subprocess.check_output(['readelf','--debug-dump=decodedline',binary],text=True)
         self.assertIn('main.mor',decoded)
         self.assertIn('io.mor',decoded)
+
+    def test_debug_scalar_bindings_and_cross_file_breakpoint(self):
+        helper=self.dir/'math.mor'
+        helper.write_text('pub fn calculate(input: i32) -> i32 {\n    var total: i32 = input + 2;\n    if total > 0 {\n        let total: u32 = 9u32;\n        let active: bool = true;\n        if active {\n            let value: u32 = total + 1u32;\n        }\n    }\n    total = total + 1;\n    return total;\n}\n')
+        main=self.source('import math "math.mor";\nexport fn main() -> i32 {\n    return math.calculate(40);\n}\n')
+        ir=self.cli('ir','--debug',main).stdout
+        self.assertIn('emissionKind: FullDebug',ir)
+        self.assertIn('DILocalVariable(name: "input", arg: 1',ir)
+        self.assertEqual(ir.count('DILocalVariable(name: "total"'),2)
+        self.assertIn('DILexicalBlock',ir)
+        self.assertNotIn('DILocalVariable',self.cli('ir',main).stdout)
+        binary=self.dir/'test-debug'
+        self.cli('build','--debug',main,'-o',binary)
+        self.assertEqual(self.run_native(binary).returncode,43)
+        symbols=Path(str(binary)+'.debug') if sys.platform=='darwin' else binary
+        command=['dwarfdump','--debug-info',symbols] if sys.platform=='darwin' else ['readelf','--debug-dump=info',symbols]
+        decoded=subprocess.check_output(command,text=True)
+        if sys.platform!='darwin':
+            decoded+=subprocess.check_output(['readelf','--debug-dump=decodedline',binary],text=True)
+        for word in ('DW_TAG_formal_parameter','DW_TAG_variable','DW_TAG_lexical_block','input','total','active','math.mor'):
+            self.assertIn(word,decoded)
 
     def test_source_never_overwritten(self):
         p=self.source('fn f() -> unit {}')

@@ -13,5 +13,6 @@ build/
 *.tar.gz
 *.sha256
 *.log
+!examples/mordirstat/fixtures/skip.log
 .env
 .env.*

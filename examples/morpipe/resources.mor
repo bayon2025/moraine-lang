@@ -1,0 +1,43 @@
+import io "std:io";
+pub owned struct Workspace {
+    input: alloc_u8,
+    text: string_utf8,
+    status: alloc_u8,
+}
+
+pub fn create() -> Workspace {
+    using input = alloc_u8(4096u32);
+    using text = string_utf8();
+    using status = alloc_u8(1u32);
+    using result = Workspace(move input, move text, move status);
+    return move result;
+}
+
+pub fn collect(work: Workspace, argc: i32) -> Workspace {
+    if !buffer_ok(work.status) {
+        return move work;
+    }
+    if !buffer_ok(work.input) {
+        work.status[0u32] = 4u8;
+        return move work;
+    }
+    var i: i32 = 1;
+    while i < argc {
+        let count: u32 = io.read_arg(argc, i, borrow mut work.input);
+        if i > 1 {
+            if !str_append(work.text, "|") {
+                work.status[0u32] = 4u8;
+                return move work;
+            }
+        }
+        if !str_append(work.text, borrow work.input, count) {
+            work.status[0u32] = 3u8;
+            return move work;
+        }
+        i = i + 1;
+    }
+    return move work;
+}
+
+pub fn discard(work: Workspace) -> unit {
+}

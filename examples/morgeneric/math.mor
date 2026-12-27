@@ -1,0 +1,8 @@
+// The same algorithm is statically specialized to each fixed-width integer.
+pub fn twice<T>(value: T) -> T {
+    return plus::<T>(value, value);
+}
+
+fn plus<T>(left: T, right: T) -> T {
+    return left + right;
+}

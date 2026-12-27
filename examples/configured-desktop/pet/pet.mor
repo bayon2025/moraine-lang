@@ -1,0 +1,1090 @@
+import settings "pkg:settings";
+import model "pkg:model";
+import desk "std:desktop";
+import io "std:io";
+import writer "std:jsonwrite";
+import font "std:desktoptext";
+import utf8 "std:utf8";
+// Neutral vector role, no private images. State 0 idle,1 typing,2 waiting,
+// 3 reply,4 error. No window text renderer yet.
+pub fn draw_frame(window: i32, state: i32) -> i32 {
+    if state < 0 {
+        return -1;
+    }
+    if state > 4 {
+        return -1;
+    }
+    if desk.clear(window, 405811455u32) != 0 {
+        return -1;
+    }
+    if desk.rect(window, 20, 16, 280, 148, 782334207u32) != 0 {
+        return -1;
+    }
+    if desk.rect(window, 100, 38, 120, 82, 4294504959u32) != 0 {
+        return -1;
+    }
+    if desk.rect(window, 110, 28, 20, 20, 4294504959u32) != 0 {
+        return -1;
+    }
+    if desk.rect(window, 190, 28, 20, 20, 4294504959u32) != 0 {
+        return -1;
+    }
+    if desk.rect(window, 128, 62, 12, 12, 405811455u32) != 0 {
+        return -1;
+    }
+    if desk.rect(window, 180, 62, 12, 12, 405811455u32) != 0 {
+        return -1;
+    }
+    let pattern: [u8; 24] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 0u8, 1u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 1u8, 1u8, 0u8, 0u8];
+    using mouth = alloc_u8(24u32);
+    if !buffer_ok(mouth) {
+        return -1;
+    }
+    var i: u32 = 0u32;
+    while i < 24u32 {
+        mouth[i] = pattern[i];
+        i = i + 1u32;
+    }
+    if desk.blit_mask(window, 157, 88, 6, 4, borrow mouth, 405811455u32) != 0 {
+        return -1;
+    }
+    var color: u32 = 1179604735u32;
+    if state == 1 {
+        color = 868155391u32;
+    }
+    if state == 2 {
+        color = 4292026367u32;
+    }
+    if state == 3 {
+        color = 782334207u32;
+    }
+    if state == 4 {
+        color = 3831773439u32;
+    }
+    if desk.rect(window, 32, 136, 256, 12, color) != 0 {
+        return -1;
+    }
+    if to_f64(desk.pixel(window, 40, 140)) != to_f64(color) {
+        return -1;
+    }
+    return 0;
+}
+
+pub fn draw(window: i32, state: i32) -> i32 {
+    if draw_frame(window, state) != 0 {
+        return -1;
+    }
+    return desk.present(window);
+}
+// Display text, not instructions. Replace disallowed control/Bidi format
+// scalars with a visible replacement marker; preserve ordinary Unicode
+// (including combining marks and ZWJ). Bound expanded display to 4096B.
+fn display_text(source: borrow [u8]) -> outcome<string_utf8, u8> {
+    using result = string_utf8();
+    using tmp = alloc_u8(4u32);
+    if !buffer_ok(tmp) {
+        return err::<string_utf8, u8>(1u8);
+    }
+    var at: u32 = 0u32;
+    while at < len(source) {
+        let n: u32 = utf8.width(borrow source, at, len(source));
+        if n == 0u32 {
+            return err::<string_utf8, u8>(1u8);
+        }
+        var forbidden: bool = false;
+        match utf8.decode(borrow source, at, len(source)) {
+            ok(c) {
+                if c < 32 {
+                    if c != 9 {
+                        if c != 10 {
+                            forbidden = true;
+                        }
+                    }
+                }
+                if c >= 127 {
+                    if c <= 159 {
+                        forbidden = true;
+                    }
+                }
+                if c == 1564 {
+                    forbidden = true;
+                }
+                if c == 8206 {
+                    forbidden = true;
+                }
+                if c == 8207 {
+                    forbidden = true;
+                }
+                if c >= 8234 {
+                    if c <= 8238 {
+                        forbidden = true;
+                    }
+                }
+                if c >= 8294 {
+                    if c <= 8297 {
+                        forbidden = true;
+                    }
+                }
+            }
+            err(e) {
+                return err::<string_utf8, u8>(1u8);
+            }
+        }
+        var add: u32 = n;
+        if forbidden {
+            add = 3u32;
+        }
+        if len(result) + add > 4093u32 {
+            if !str_append(result, "…") {
+                return err::<string_utf8, u8>(1u8);
+            }
+            at = len(source);
+        } else {
+            if forbidden {
+                if !str_append(result, "�") {
+                    return err::<string_utf8, u8>(1u8);
+                }
+            } else {
+                var i: u32 = 0u32;
+                while i < n {
+                    tmp[i] = source[at + i];
+                    i = i + 1u32;
+                }
+                if !str_append(result, borrow tmp, n) {
+                    return err::<string_utf8, u8>(1u8);
+                }
+            }
+            at = at + n;
+        }
+    }
+    return ok::<string_utf8, u8>(move result);
+}
+// Original neutral bitmap: pure Moraine RGBA, no embedded personal asset.
+fn put_rgba(dst: borrow mut [u8], i: u32, r: u8, g: u8, b: u8, a: u8) -> i32 {
+    dst[i] = r;
+    dst[i + 1u32] = g;
+    dst[i + 2u32] = b;
+    dst[i + 3u32] = a;
+    return 0;
+}
+
+fn neutral_icon(window: i32, state: i32) -> i32 {
+    using pixels = alloc_u8(16384u32);
+    if !buffer_ok(pixels) {
+        return -1;
+    }
+    var y: i32 = 0;
+    while y < 64 {
+        var x: i32 = 0;
+        while x < 64 {
+            let i: u32 = to_u32(to_f64((y * 64 + x) * 4));
+            let dx: i32 = x - 32;
+            let dy: i32 = y - 33;
+            var r: u8 = 0u8;
+            var g: u8 = 0u8;
+            var b: u8 = 0u8;
+            var a: u8 = 0u8;
+            if dx * dx + dy * dy < 900 {
+                r = 50u8;
+                g = 87u8;
+                b = 83u8;
+                a = 255u8;
+            }
+            // Ears then rounded cream silhouette.
+            if y >= 9 {
+                if y < 29 {
+                    if x >= 12 {
+                        if x < 26 {
+                            if x - 12 <= y - 9 {
+                                r = 247u8;
+                                g = 218u8;
+                                b = 179u8;
+                                a = 255u8;
+                            }
+                        }
+                    }
+                    if x > 37 {
+                        if x <= 51 {
+                            if 51 - x <= y - 9 {
+                                r = 247u8;
+                                g = 218u8;
+                                b = 179u8;
+                                a = 255u8;
+                            }
+                        }
+                    }
+                }
+            }
+            if dx * dx * 4 + (y - 35) * (y - 35) * 5 <= 1936 {
+                r = 252u8;
+                g = 231u8;
+                b = 199u8;
+                a = 255u8;
+            }
+            if (x - 22) * (x - 22) + (y - 34) * (y - 34) <= 8 {
+                r = 44u8;
+                g = 55u8;
+                b = 62u8;
+                a = 255u8;
+            }
+            if (x - 42) * (x - 42) + (y - 34) * (y - 34) <= 8 {
+                r = 44u8;
+                g = 55u8;
+                b = 62u8;
+                a = 255u8;
+            }
+            if (x - 18) * (x - 18) + (y - 41) * (y - 41) <= 12 {
+                r = 239u8;
+                g = 150u8;
+                b = 139u8;
+                a = 255u8;
+            }
+            if (x - 46) * (x - 46) + (y - 41) * (y - 41) <= 12 {
+                r = 239u8;
+                g = 150u8;
+                b = 139u8;
+                a = 255u8;
+            }
+            if x >= 29 {
+                if x <= 35 {
+                    if y == 42 + ((x - 32) * (x - 32)) / 6 {
+                        r = 60u8;
+                        g = 57u8;
+                        b = 58u8;
+                        a = 255u8;
+                    }
+                }
+            }
+            if state == 2 {
+                if dx * dx + (y - 57) * (y - 57) < 10 {
+                    r = 255u8;
+                    g = 184u8;
+                    b = 75u8;
+                    a = 255u8;
+                }
+            }
+            let ignored: i32 = put_rgba(borrow mut pixels, i, r, g, b, a);
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    return desk.blit_rgba(window, 18, 48, 64, 64, borrow pixels);
+}
+// Actual text-enabled 480x360 chat canvas. Own frame only; state, prompt and
+// reply are rendered from real values supplied by the application.
+pub fn chat_frame(window: i32, state: i32, prompt: borrow [u8], reply: borrow [u8]) -> i32 {
+    if state < 0 {
+        return -1;
+    }
+    if state > 5 {
+        return -1;
+    }
+    if desk.clear(window, 405811455u32) != 0 {
+        return -1;
+    }
+    if neutral_icon(window, state) != 0 {
+        return -1;
+    }
+    var color: u32 = 1179604735u32;
+    if state == 1 {
+        color = 868155391u32;
+    }
+    if state == 2 {
+        color = 4292026367u32;
+    }
+    if state == 3 {
+        color = 782334207u32;
+    }
+    if state == 4 {
+        color = 3831773439u32;
+    }
+    if state == 5 {
+        color = 1179604735u32;
+    }
+    if desk.rect(window, 18, 116, 64, 4, color) != 0 {
+        return -1;
+    }
+    if desk.rect(window, 18, 149, 444, 62, 593317119u32) != 0 {
+        return -1;
+    }
+    if desk.rect(window, 18, 244, 444, 84, 1179604735u32) != 0 {
+        return -1;
+    }
+    using metrics = vec_i32();
+    var i: u32 = 0u32;
+    while i < 5u32 {
+        if !vec_push(metrics, 0) {
+            return -1;
+        }
+        i = i + 1u32;
+    }
+    using label = string_utf8();
+    if !str_append(label, "Moraine · 本机合成角色") {
+        return -1;
+    }
+    if font.draw(window, 18, 8, 444, 34, 20, 4294967295u32, borrow label, borrow mut metrics) != 0 {
+        return -1;
+    }
+    str_clear(label);
+    if state == 0 {
+        if !str_append(label, "等待输入") {
+            return -1;
+        }
+    }
+    if state == 1 {
+        if !str_append(label, "正在输入") {
+            return -1;
+        }
+    }
+    if state == 2 {
+        if !str_append(label, "等待本机合成回复") {
+            return -1;
+        }
+    }
+    if state == 3 {
+        if !str_append(label, "已收到合成回复") {
+            return -1;
+        }
+    }
+    if state == 4 {
+        if !str_append(label, "请求或输入失败") {
+            return -1;
+        }
+    }
+    if state == 5 {
+        if !str_append(label, "已取消 · 可再次发送") {
+            return -1;
+        }
+    }
+    if font.draw(window, 96, 48, 366, 32, 18, 4294967295u32, borrow label, borrow mut metrics) != 0 {
+        return -1;
+    }
+    str_clear(label);
+    if state == 2 {
+        if !str_append(label, "Esc 取消 · 关窗停止 · 非真实模型") {
+            return -1;
+        }
+    } else {
+        if !str_append(label, "Enter 发送 · Esc 清除 · 非真实模型") {
+            return -1;
+        }
+    }
+    if font.draw(window, 96, 81, 366, 30, 14, 4294967295u32, borrow label, borrow mut metrics) != 0 {
+        return -1;
+    }
+    str_clear(label);
+    if !str_append(label, "输入") {
+        return -1;
+    }
+    if font.draw(window, 18, 123, 444, 24, 15, 4294967295u32, borrow label, borrow mut metrics) != 0 {
+        return -1;
+    }
+    if desk.rect(window, 352, 124, 50, 22, 782334207u32) != 0 {
+        return -1;
+    }
+    if desk.rect(window, 410, 124, 52, 22, 1179604735u32) != 0 {
+        return -1;
+    }
+    str_clear(label);
+    if state == 2 {
+        if !str_append(label, "取消") {
+            return -1;
+        }
+    } else {
+        if !str_append(label, "发送") {
+            return -1;
+        }
+    }
+    if font.draw(window, 359, 125, 42, 20, 14, 4294967295u32, borrow label, borrow mut metrics) != 0 {
+        return -1;
+    }
+    str_clear(label);
+    if !str_append(label, "重置") {
+        return -1;
+    }
+    if font.draw(window, 416, 125, 42, 20, 14, 4294967295u32, borrow label, borrow mut metrics) != 0 {
+        return -1;
+    }
+    using clean_prompt_result = display_text(borrow prompt);
+    var limited: bool = false;
+    match move clean_prompt_result {
+        ok(clean) {
+            if font.draw(window, 28, 153, 424, 54, 16, 4294967295u32, borrow clean, borrow mut metrics) != 0 {
+                return -1;
+            }
+            if metrics[4u32] != 0 {
+                limited = true;
+            }
+            if metrics[3u32] != 0 {
+                limited = true;
+            }
+        }
+        err(e) {
+            return -1;
+        }
+    }
+    str_clear(label);
+    if !str_append(label, "合成回复") {
+        return -1;
+    }
+    if font.draw(window, 18, 217, 444, 24, 15, 4294967295u32, borrow label, borrow mut metrics) != 0 {
+        return -1;
+    }
+    using clean_reply_result = display_text(borrow reply);
+    match move clean_reply_result {
+        ok(clean) {
+            if font.draw(window, 28, 249, 424, 74, 16, 4294967295u32, borrow clean, borrow mut metrics) != 0 {
+                return -1;
+            }
+            if metrics[4u32] != 0 {
+                limited = true;
+            }
+            if metrics[3u32] != 0 {
+                limited = true;
+            }
+        }
+        err(e) {
+            return -1;
+        }
+    }
+    str_clear(label);
+    if limited {
+        if !str_append(label, "部分文字裁切或字体缺字 · 终端保留完整数据") {
+            return -1;
+        }
+    } else {
+        if !str_append(label, "本机合成 · 最近一轮上下文 · 单次3秒") {
+            return -1;
+        }
+    }
+    return font.draw(window, 18, 332, 444, 24, 12, 4294967295u32, borrow label, borrow mut metrics);
+}
+
+fn chat(window: i32, state: i32, prompt: borrow [u8], reply: borrow [u8]) -> i32 {
+    if chat_frame(window, state, borrow prompt, borrow reply) != 0 {
+        return -1;
+    }
+    return desk.present(window);
+}
+
+fn draft_frame(window: i32, state: i32, prompt: borrow [u8], history: borrow [u8]) -> i32 {
+    if len(history) != 1284u32 {
+        return -1;
+    }
+    let n: u32 = widen_u32(history[2u32]) + 256u32 * widen_u32(history[3u32]);
+    if n > 1024u32 {
+        return -1;
+    }
+    using previous = alloc_u8(n);
+    if n > 0u32 {
+        if !buffer_ok(previous) {
+            return -1;
+        }
+    }
+    var i: u32 = 0u32;
+    while i < n {
+        previous[i] = history[260u32 + i];
+        i = i + 1u32;
+    }
+    return chat(window, state, borrow prompt, borrow previous);
+}
+
+fn error_frame(window: i32, prompt: borrow [u8]) -> i32 {
+    using error = string_utf8();
+    if !str_append(error, "未完成请求，请检查本机配置或输入。") {
+        return -1;
+    }
+    return chat(window, 4, borrow prompt, borrow error);
+}
+
+fn contains(bytes: borrow [u8], part: borrow [u8]) -> bool {
+    if len(part) == 0u32 {
+        return false;
+    }
+    if len(part) > len(bytes) {
+        return false;
+    }
+    var at: u32 = 0u32;
+    while at <= len(bytes) - len(part) {
+        var same: bool = true;
+        var j: u32 = 0u32;
+        while j < len(part) {
+            if bytes[at + j] != part[j] {
+                same = false;
+            }
+            j = j + 1u32;
+        }
+        if same {
+            return true;
+        }
+        at = at + 1u32;
+    }
+    return false;
+}
+// Development evidence: read only our own completed backbuffer before present.
+fn ppm(window: i32) -> i32 {
+    if io.print("P6\n480 360\n255\n") < 0 {
+        return 4;
+    }
+    var y: i32 = 0;
+    while y < 360 {
+        var x: i32 = 0;
+        while x < 480 {
+            let c: i64 = desk.pixel(window, x, y);
+            if c < 0i64 {
+                return 4;
+            }
+            let n: u64 = widen_u64(to_u32(to_f64(c)));
+            if io.write_byte(1, n / 16777216u64) < 0 {
+                return 4;
+            }
+            if io.write_byte(1, n / 65536u64 % 256u64) < 0 {
+                return 4;
+            }
+            if io.write_byte(1, n / 256u64 % 256u64) < 0 {
+                return 4;
+            }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    return io.flush(1);
+}
+// Application-level wait outcomes. A closed window is distinct from
+// client cancellation and protocol failure; no model-specific core syntax.
+enum WaitFault {
+    Closed,
+    Cancelled,
+    Failed(i32)
+}
+
+fn waiting_frame(window: i32, prompt: borrow [u8], tick: i32) -> i32 {
+    using empty = string_utf8();
+    if chat_frame(window, 2, borrow prompt, borrow empty) != 0 {
+        return -1;
+    }
+    if desk.rect(window, 18, 116, 8 + ((tick / 8) % 8) * 8, 4, 868155391u32) != 0 {
+        return -1;
+    }
+    return desk.present(window);
+}
+
+fn button_action(window: i32, event: i32) -> i32 {
+    if event == 2 {
+        return desk.key(window);
+    }
+    if event == 5 {
+        if desk.button(window) == 1 {
+            let x: i32 = desk.x(window);
+            let y: i32 = desk.y(window);
+            if y >= 124 {
+                if y < 146 {
+                    if x >= 352 {
+                        if x < 402 {
+                            return 13;
+                        }
+                    }
+                    if x >= 410 {
+                        if x < 462 {
+                            return -100;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+fn await_reply(window: i32, handle: i32, name: borrow [u8], prompt: borrow [u8]) -> outcome<model.Completion, WaitFault> {
+    var tick: i32 = 0;
+    // No blocking HTTP call. SDL receives close/Esc even during slow TLS.
+    // libcurl multi is driven by us only, with 0 wait. Deadline is from start.
+    while tick < 4096 {
+        let event: i32 = desk.poll(window, 20);
+        if event == 1 {
+            let closed: i32 = model.close(handle);
+            if closed != 0 {
+                return err::<model.Completion, WaitFault>(WaitFault::Failed(4));
+            }
+            return err::<model.Completion, WaitFault>(WaitFault::Closed);
+        }
+        if event < 0 {
+            let ignored: i32 = model.close(handle);
+            return err::<model.Completion, WaitFault>(WaitFault::Failed(4));
+        }
+        let action: i32 = button_action(window, event);
+        var cancel_action: bool = action == 27;
+        if event == 5 {
+            if action == 13 {
+                cancel_action = true;
+            }
+        }
+        if cancel_action {
+            let cancelled: i32 = model.cancel(handle);
+            let closed: i32 = model.close(handle);
+            if cancelled != 0 {
+                return err::<model.Completion, WaitFault>(WaitFault::Failed(4));
+            }
+            if closed != 0 {
+                return err::<model.Completion, WaitFault>(WaitFault::Failed(4));
+            }
+            return err::<model.Completion, WaitFault>(WaitFault::Cancelled);
+        }
+        let status: i32 = model.poll(handle, 0);
+        if status < 0 {
+            let ignored: i32 = model.close(handle);
+            return err::<model.Completion, WaitFault>(WaitFault::Failed(4));
+        }
+        if status == 1 {
+            // take releases terminal task regardless of success, schema or alloc error.
+            using result = model.take(handle, borrow name);
+            match move result {
+                ok(reply) {
+                    return ok::<model.Completion, WaitFault>(move reply);
+                }
+                err(reason) {
+                    return err::<model.Completion, WaitFault>(WaitFault::Failed(model.failure_code(reason)));
+                }
+            }
+        }
+        if event == 0 {
+            if tick % 8 == 0 {
+                if waiting_frame(window, borrow prompt, tick) != 0 {
+                    let ignored: i32 = model.close(handle);
+                    return err::<model.Completion, WaitFault>(WaitFault::Failed(4));
+                }
+            }
+        }
+        tick = tick + 1;
+    }
+    let ignored: i32 = model.close(handle);
+    return err::<model.Completion, WaitFault>(WaitFault::Failed(25));
+}
+
+fn submit(window: i32, cfg: borrow settings.Settings, token: borrow [u8], system: borrow [u8], prompt: borrow [u8], capture: bool, history: borrow mut [u8]) -> i32 {
+    if len(prompt) == 0u32 {
+        return 2;
+    }
+    if len(prompt) > 256u32 {
+        return 2;
+    }
+    using empty = string_utf8();
+    if contains(borrow prompt, borrow token) {
+        let ignored: i32 = error_frame(window, borrow empty);
+        return 6;
+    }
+    if chat(window, 2, borrow prompt, borrow empty) != 0 {
+        return 4;
+    }
+    if !capture {
+        if io.println("state=waiting") != 0 {
+            return 4;
+        }
+        if io.flush(1) != 0 {
+            return 4;
+        }
+    }
+    var handle: i32 = 0;
+    if len(history) != 1284u32 {
+        return 4;
+    }
+    let nu: u32 = widen_u32(history[0u32]) + 256u32 * widen_u32(history[1u32]);
+    let nr: u32 = widen_u32(history[2u32]) + 256u32 * widen_u32(history[3u32]);
+    if nu > 256u32 {
+        return 4;
+    }
+    if nr > 1024u32 {
+        return 4;
+    }
+    using prior_u = alloc_u8(nu);
+    using prior_r = alloc_u8(nr);
+    if nu > 0u32 {
+        if !buffer_ok(prior_u) {
+            return 4;
+        }
+    }
+    if nr > 0u32 {
+        if !buffer_ok(prior_r) {
+            return 4;
+        }
+    }
+    var j: u32 = 0u32;
+    while j < nu {
+        prior_u[j] = history[4u32 + j];
+        j = j + 1u32;
+    }
+    j = 0u32;
+    while j < nr {
+        prior_r[j] = history[260u32 + j];
+        j = j + 1u32;
+    }
+    var started: outcome<i32, model.Fault> = err::<i32, model.Fault>(model.Fault::Invalid);
+    if nu > 0u32 {
+        if contains(borrow prior_u, borrow token) {
+            return 6;
+        }
+        if contains(borrow prior_r, borrow token) {
+            return 6;
+        }
+        started = model.start_turn(cfg.port, borrow cfg.ca, borrow token, borrow cfg.model, borrow system, borrow prompt, borrow prior_u, borrow prior_r);
+    } else {
+        started = model.start(cfg.port, borrow cfg.ca, borrow token, borrow cfg.model, borrow system, borrow prompt);
+    }
+    match started {
+        ok(value) {
+            handle = value;
+        }
+        err(reason) {
+            if error_frame(window, borrow prompt) != 0 {
+                return 4;
+            }
+            if !capture {
+                let ignored: i32 = io.println("state=error");
+            }
+            return model.failure_code(reason);
+        }
+    }
+    using result = await_reply(window, handle, borrow cfg.model, borrow prompt);
+    match move result {
+        ok(reply) {
+            using text_result = model.text(borrow reply);
+            match move text_result {
+                ok(text) {
+                    // Never intentionally echo the explicit bearer credential.
+                    if contains(borrow text, borrow token) {
+                        let ignored: i32 = error_frame(window, borrow prompt);
+                        return 6;
+                    }
+                    if capture {
+                        if chat_frame(window, 3, borrow prompt, borrow text) != 0 {
+                            return 4;
+                        }
+                        return ppm(window);
+                    }
+                    using quoted = writer.quote(borrow text);
+                    match move quoted {
+                        ok(line) {
+                            if chat(window, 3, borrow prompt, borrow text) != 0 {
+                                return 4;
+                            }
+                            // Replace only after successfully validated and rendered reply.
+                            // Over-limit reply remains displayed but clears prior context.
+                            var at: u32 = 0u32;
+                            while at < 1284u32 {
+                                history[at] = 0u8;
+                                at = at + 1u32;
+                            }
+                            if len(text) <= 1024u32 {
+                                history[0u32] = narrow_u8(len(prompt) % 256u32);
+                                history[1u32] = narrow_u8(len(prompt) / 256u32);
+                                history[2u32] = narrow_u8(len(text) % 256u32);
+                                history[3u32] = narrow_u8(len(text) / 256u32);
+                                at = 0u32;
+                                while at < len(prompt) {
+                                    history[4u32 + at] = prompt[at];
+                                    at = at + 1u32;
+                                }
+                                at = 0u32;
+                                while at < len(text) {
+                                    history[260u32 + at] = text[at];
+                                    at = at + 1u32;
+                                }
+                            }
+                            if io.println("state=reply") != 0 {
+                                return 4;
+                            }
+                            match io.write_chunk(1, borrow line, len(line)) {
+                                ok(n) {
+                                }
+                                err(e) {
+                                    return 4;
+                                }
+                            }
+                            return io.println("");
+                        }
+                        err(e) {
+                            let ignored: i32 = error_frame(window, borrow prompt);
+                            return 6;
+                        }
+                    }
+                }
+                err(e) {
+                    let ignored: i32 = error_frame(window, borrow prompt);
+                    return 6;
+                }
+            }
+        }
+        err(reason) {
+            match reason {
+                WaitFault::Closed {
+                    return 8;
+                }
+                WaitFault::Cancelled {
+                    if chat(window, 5, borrow prompt, borrow empty) != 0 {
+                        return 4;
+                    }
+                    if !capture {
+                        if io.println("state=cancelled") != 0 {
+                            return 4;
+                        }
+                        if io.flush(1) != 0 {
+                            return 4;
+                        }
+                    }
+                    return 27;
+                }
+                WaitFault::Failed(code) {
+                    if error_frame(window, borrow prompt) != 0 {
+                        return 4;
+                    }
+                    if !capture {
+                        let ignored: i32 = io.println("state=error");
+                    }
+                    return code;
+                }
+            }
+        }
+    }
+}
+// The event loop works with a caller-owned window, so a test can inject real
+// SDL events into its own queue and prove the same application path.
+fn session_impl(window: i32, cfg: borrow settings.Settings, token: borrow [u8], system: borrow [u8], initial: borrow [u8], automatic: bool, polls: i32, repeat: bool) -> i32 {
+    if polls < 1 {
+        return 2;
+    }
+    if polls > 1200 {
+        return 2;
+    }
+    if len(initial) > 256u32 {
+        return 2;
+    }
+    using prompt = string_utf8();
+    if !str_append(prompt, borrow initial, len(initial)) {
+        return 2;
+    }
+    using empty = string_utf8();
+    if contains(borrow prompt, borrow token) {
+        str_clear(prompt);
+        let ignored: i32 = error_frame(window, borrow empty);
+        return 6;
+    }
+    if chat(window, 0, borrow prompt, borrow empty) != 0 {
+        return 4;
+    }
+    using history = alloc_u8(1284u32);
+    if !buffer_ok(history) {
+        return 4;
+    }
+    if automatic {
+        return submit(window, borrow cfg, borrow token, borrow system, borrow prompt, false, borrow mut history);
+    }
+    using bytes = alloc_u8(32u32);
+    if !buffer_ok(bytes) {
+        return 4;
+    }
+    var i: i32 = 0;
+    var sends: i32 = 0;
+    while i < polls {
+        let event: i32 = desk.poll(window, 50);
+        if event < 0 {
+            return 4;
+        }
+        if event == 1 {
+            return 8;
+        }
+        if event == 6 {
+            match desk.read_text(window, borrow mut bytes) {
+                ok(n) {
+                    if len(prompt) + n <= 256u32 {
+                        if !str_append(prompt, borrow bytes, n) {
+                            return 4;
+                        }
+                        if contains(borrow prompt, borrow token) {
+                            str_clear(prompt);
+                            if error_frame(window, borrow empty) != 0 {
+                                return 4;
+                            }
+                        } else {
+                            if draft_frame(window, 1, borrow prompt, borrow history) != 0 {
+                                return 4;
+                            }
+                        }
+                    } else {
+                        if error_frame(window, borrow prompt) != 0 {
+                            return 4;
+                        }
+                    }
+                }
+                err(e) {
+                    if error_frame(window, borrow prompt) != 0 {
+                        return 4;
+                    }
+                }
+            }
+        }
+        let key: i32 = button_action(window, event);
+        if key != 0 {
+            if key == -100 {
+                var at: u32 = 0u32;
+                while at < 1284u32 {
+                    history[at] = 0u8;
+                    at = at + 1u32;
+                }
+                str_clear(prompt);
+                if draft_frame(window, 0, borrow prompt, borrow history) != 0 {
+                    return 4;
+                }
+            }
+            if key == 13 {
+                if len(prompt) > 0u32 {
+                    if desk.text_input(window, false) != 0 {
+                        return 4;
+                    }
+                    if sends >= 8 {
+                        return 7;
+                    }
+                    sends = sends + 1;
+                    let status: i32 = submit(window, borrow cfg, borrow token, borrow system, borrow prompt, false, borrow mut history);
+                    if status == 8 {
+                        return 8;
+                    }
+                    if status == 4 {
+                        return 4;
+                    }
+                    if status != 27 {
+                        if !repeat {
+                            return status;
+                        }
+                    }
+                    if status == 0 {
+                        str_clear(prompt);
+                    }
+                    if desk.text_input(window, true) != 0 {
+                        return 4;
+                    }
+                }
+            }
+            if key == 27 {
+                str_clear(prompt);
+                if draft_frame(window, 0, borrow prompt, borrow history) != 0 {
+                    return 4;
+                }
+            }
+            if key == 8 {
+                if len(prompt) > 0u32 {
+                    using replacement = string_utf8();
+                    if !str_append_slice(replacement, borrow prompt, 0u32, str_scalars(prompt) - 1u32) {
+                        return 4;
+                    }
+                    str_clear(prompt);
+                    if !str_append(prompt, borrow replacement, len(replacement)) {
+                        return 4;
+                    }
+                    if draft_frame(window, 1, borrow prompt, borrow history) != 0 {
+                        return 4;
+                    }
+                }
+            }
+        }
+        i = i + 1;
+    }
+    return 7;
+}
+// Single submitted completion for an embedding caller, but cancellation can
+// be followed by another Enter on the same prompt, up to eight submissions.
+pub fn session(window: i32, cfg: borrow settings.Settings, token: borrow [u8], system: borrow [u8], initial: borrow [u8], automatic: bool, polls: i32) -> i32 {
+    return session_impl(window, borrow cfg, borrow token, borrow system, borrow initial, automatic, polls, false);
+}
+
+fn run_impl(argc: i32, title: borrow [u8], system: borrow [u8], initial: borrow [u8], hidden: bool, capture: bool) -> i32 {
+    if argc != 5 {
+        return 2;
+    }
+    using cfg_result = settings.load(argc, 1, 2);
+    match move cfg_result {
+        ok(cfg) {
+            using token_result = settings.token(3);
+            match move token_result {
+                ok(token) {
+                    let window: i32 = desk.open(borrow title, 480, 360, hidden);
+                    if window < 0 {
+                        return 3;
+                    }
+                    if !hidden {
+                        if desk.text_input(window, true) != 0 {
+                            let ignored: i32 = desk.close(window);
+                            return 4;
+                        }
+                    }
+                    var status: i32 = 0;
+                    if capture {
+                        using history = alloc_u8(1284u32);
+                        if !buffer_ok(history) {
+                            let ignored: i32 = desk.close(window);
+                            return 4;
+                        }
+                        status = submit(window, borrow cfg, borrow token, borrow system, borrow initial, true, borrow mut history);
+                    } else {
+                        status = session_impl(window, borrow cfg, borrow token, borrow system, borrow initial, hidden, 1200, !hidden);
+                    }
+                    let closed: i32 = desk.close(window);
+                    if closed != 0 {
+                        return 4;
+                    }
+                    if status == 8 {
+                        return 0;
+                    }
+                    return status;
+                }
+                err(e) {
+                    return 11;
+                }
+            }
+        }
+        err(e) {
+            return 10;
+        }
+    }
+}
+// For an application that owns its window and event lifecycle: load the same
+// explicit private inputs and delegate to the same session. No implicit window
+// creation, implicit sending or permission expansion.
+fn configured_impl(argc: i32, window: i32, system: borrow [u8], initial: borrow [u8], polls: i32, repeat: bool) -> i32 {
+    if argc != 5 {
+        return 2;
+    }
+    using cfg_result = settings.load(argc, 1, 2);
+    match move cfg_result {
+        ok(cfg) {
+            using token_result = settings.token(3);
+            match move token_result {
+                ok(token) {
+                    return session_impl(window, borrow cfg, borrow token, borrow system, borrow initial, false, polls, repeat);
+                }
+                err(e) {
+                    return 11;
+                }
+            }
+        }
+        err(e) {
+            return 10;
+        }
+    }
+}
+
+pub fn run(argc: i32, title: borrow [u8], system: borrow [u8], initial: borrow [u8], hidden: bool) -> i32 {
+    return run_impl(argc, borrow title, borrow system, borrow initial, hidden, false);
+}
+// Explicit hidden native development run; actual model reply frame to PPM stdout.
+pub fn capture(argc: i32, title: borrow [u8], system: borrow [u8], initial: borrow [u8]) -> i32 {
+    return run_impl(argc, borrow title, borrow system, borrow initial, true, true);
+}
+
+pub fn configured_session(argc: i32, window: i32, system: borrow [u8], initial: borrow [u8], polls: i32) -> i32 {
+    return configured_impl(argc, window, borrow system, borrow initial, polls, false);
+}
+
+pub fn configured_interactive(argc: i32, window: i32, system: borrow [u8], initial: borrow [u8], polls: i32) -> i32 {
+    return configured_impl(argc, window, borrow system, borrow initial, polls, true);
+}

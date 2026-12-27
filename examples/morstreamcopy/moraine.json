@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "name": "morstreamcopy",
+  "package_version": "0.1.0",
+  "entry": "main.mor",
+  "capabilities": [
+    "args",
+    "file.read",
+    "file.write",
+    "fs.directory",
+    "heap",
+    "stdout",
+    "stderr"
+  ],
+  "tests": [
+    {
+      "name": "usage",
+      "args": [],
+      "exit": 2,
+      "stdout": ""
+    },
+    {
+      "name": "missing",
+      "args": [
+        "missing.bin",
+        ".",
+        "copy.bin"
+      ],
+      "exit": 3,
+      "stdout": ""
+    }
+  ]
+}

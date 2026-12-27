@@ -1,0 +1,37 @@
+import text "pkg:text";
+import io "std:io";
+export fn moraine_main(argc: i32) -> i32 {
+    using source = string_utf8();
+    if !str_append(source, "中文😀é") { return 1; }
+    using original = text.copy(borrow source, len(source));
+    using relayed = text.relay(move original);
+    match move relayed {
+        ok(value) {
+            match io.write_chunk(1, borrow value, len(value)) {
+                ok(written) {}
+                err(code) { return 2; }
+            }
+            if io.println("") != 0 { return 6; }
+        }
+        err(code) { return 3; }
+    }
+    using next = text.copy(borrow source, len(source));
+    match text.count(move next) {
+        ok(count) {
+            if io.print("scalars=") != 0 { return 6; }
+            if io.write_u64(1, widen_u64(count)) != 0 { return 6; }
+            if io.println("") != 0 { return 6; }
+        }
+        err(code) { return 4; }
+    }
+    using bad = text.copy(borrow source, len(source) + 1u32);
+    match move bad {
+        ok(impossible) { return 5; }
+        err(code) {
+            if io.print("error=") != 0 { return 6; }
+            if io.write_u64(1, widen_u64(widen_u32(code))) != 0 { return 6; }
+            if io.println("") != 0 { return 6; }
+        }
+    }
+    return io.flush(1);
+}

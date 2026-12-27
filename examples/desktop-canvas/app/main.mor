@@ -1,0 +1,74 @@
+import canvas "pkg:canvas";
+import io "std:io";
+import desk "std:desktop";
+// Actual caller-owned software backbuffer, PPM stdout (no desktop screenshot).
+fn pixels(window: i32) -> i32 {
+    if canvas.draw(window, 72) != 0 {
+        return 4;
+    }
+    if io.print("P6\n320 180\n255\n") < 0 {
+        return 4;
+    }
+    var y: i32 = 0;
+    while y < 180 {
+        var x: i32 = 0;
+        while x < 320 {
+            let color: i64 = desk.pixel(window, x, y);
+            if color < 0i64 {
+                return 4;
+            }
+            let value: u64 = widen_u64(to_u32(to_f64(color)));
+            if io.write_byte(1, value / 16777216u64) < 0 {
+                return 4;
+            }
+            if io.write_byte(1, value / 65536u64 % 256u64) < 0 {
+                return 4;
+            }
+            if io.write_byte(1, value / 256u64 % 256u64) < 0 {
+                return 4;
+            }
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    return io.flush(1);
+}
+
+fn capture(title: borrow [u8]) -> i32 {
+    let window: i32 = desk.open(borrow title, 320, 180, true);
+    if window < 0 {
+        return 3;
+    }
+    let status: i32 = pixels(window);
+    let closed: i32 = desk.close(window);
+    if status != 0 {
+        return status;
+    }
+    return closed;
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc != 2 {
+        return 2;
+    }
+    using title = string_utf8();
+    if !str_append(title, "Moraine 画布 😀") {
+        return 1;
+    }
+    if io.arg_is(1, "capture") {
+        return capture(borrow title);
+    }
+    var hidden: bool = true;
+    if io.arg_is(1, "show") {
+        hidden = false;
+    } else {
+        if !io.arg_is(1, "hidden") {
+            return 2;
+        }
+    }
+    let status: i32 = canvas.run(borrow title, 72, hidden);
+    if status != 0 {
+        return status;
+    }
+    return io.println("canvas closed");
+}

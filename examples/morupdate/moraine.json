@@ -1,0 +1,1 @@
+{"version":1,"name":"morupdate","package_version":"0.1.0","entry":"main.mor","capabilities":["args","heap","fs.directory","file.read","file.write","stdout","stderr"],"tests":[{"name":"usage","args":[],"exit":2,"stdout":""}]}

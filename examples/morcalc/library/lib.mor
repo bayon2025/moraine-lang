@@ -1,0 +1,22 @@
+import math "pkg:math";
+
+export fn morcalc_abi_version() -> u32 { return 1u32; }
+
+// Return nonnegative square, or -1 on range error; no pointers or allocation.
+export fn morcalc_square(n: u32) -> i64 {
+    match math.square(n) {
+        ok(value) {
+            // Convert by doubling into i64 without unchecked signed/unsigned ABI casts.
+            var remaining: u32 = value;
+            var result: i64 = 0i64;
+            var factor: i64 = 1i64;
+            while remaining > 0u32 {
+                if remaining % 2u32 == 1u32 { result = result + factor; }
+                remaining = remaining / 2u32;
+                factor = factor * 2i64;
+            }
+            return result;
+        }
+        err(reason) { return -1i64; }
+    }
+}

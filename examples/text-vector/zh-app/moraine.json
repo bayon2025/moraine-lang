@@ -1,0 +1,1 @@
+{"version":1,"name":"zhtextcache","entry":"main.mor","capabilities":["heap","stdout","stderr"],"dependencies":{"data":{"path":"vendor/textcache","version":"1.0.0"}}}

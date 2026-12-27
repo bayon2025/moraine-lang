@@ -1,0 +1,1 @@
+{"version":1,"name":"mornested","entry":"main.mor","capabilities":["heap","stdout","stderr"],"dependencies":{"data":{"path":"vendor/nesteddata","version":"1.0.0"}},"tests":[{"name":"nested data","args":[],"exit":0,"stdout":"中文😀\n19\n3\n"}]}

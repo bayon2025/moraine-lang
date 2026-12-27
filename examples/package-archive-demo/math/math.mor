@@ -1,0 +1,3 @@
+import offset "pkg:offset";
+
+pub fn answer(value: i32) -> i32 { return value + offset.amount(); }

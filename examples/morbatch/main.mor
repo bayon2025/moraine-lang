@@ -1,0 +1,82 @@
+import io "std:io";
+owned struct Workspace {
+    input: alloc_u8,
+    text: string_utf8,
+    counts: map_utf8_u32,
+}
+
+fn write_text(bytes: borrow [u8]) -> i32 {
+    var at: u32 = 0u32;
+    while at < len(bytes) {
+        if io.write_byte(1, widen_u64(widen_u32(bytes[at]))) != 0 {
+            return 5;
+        }
+        at = at + 1u32;
+    }
+    return io.println("");
+}
+
+export fn moraine_main(argc: i32) -> i32 {
+    if argc < 2 {
+        let status: i32 = io.eprintln("usage: morbatch LABEL... (1..1024 labels)");
+        return 2;
+    }
+    if argc > 1025 {
+        return 2;
+    }
+    using input = alloc_u8(4096u32);
+    using text = string_utf8();
+    using counts = map_utf8_u32();
+    using work = Workspace(move input, move text, move counts);
+    if !buffer_ok(work.input) {
+        return 4;
+    }
+    var i: i32 = 1;
+    while i < argc {
+        let n: u32 = io.read_arg(argc, i, borrow mut work.input);
+        match map_get(work.counts, borrow work.input, n) {
+            ok(value) {
+                if !map_put(work.counts, borrow work.input, n, value + 1u32) {
+                    return 4;
+                }
+            }
+            err(reason) {
+                if reason != 1u8 {
+                    return 3;
+                }
+                if !map_put(work.counts, borrow work.input, n, 1u32) {
+                    return 4;
+                }
+            }
+        }
+        if i > 1 {
+            if !str_append(work.text, "|") {
+                return 4;
+            }
+        }
+        if !str_append(work.text, borrow work.input, n) {
+            return 4;
+        }
+        i = i + 1;
+    }
+    using result = move work;
+    if io.print("joined=") != 0 {
+        return 5;
+    }
+    if write_text(borrow result.text) != 0 {
+        return 5;
+    }
+    if io.print("unique=") != 0 {
+        return 5;
+    }
+    if io.write_u64(1, widen_u64(len(result.counts))) != 0 {
+        return 5;
+    }
+    if io.print(" scalars=") != 0 {
+        return 5;
+    }
+    if io.write_u64(1, widen_u64(str_scalars(result.text))) != 0 {
+        return 5;
+    }
+    return io.println("");
+}

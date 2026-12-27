@@ -1,0 +1,18 @@
+import data "pkg:data";
+import io "std:io";
+fn process(mode:bool)->outcome<u32,u8>{
+    using batch:data.Batch = try data.load(mode);
+    using routed=data.relay(move batch);
+    match io.write_chunk(1,borrow routed.metrics.label,len(routed.metrics.label)){ok(n){}err(e){return err::<u32,u8>(5u8);}}
+    if io.println("")!=0 { return err::<u32,u8>(5u8); }
+    let bytes:u32=len(routed.raw);
+    let total:u32=routed.metrics.values[0u32]+routed.metrics.values[1u32];
+    return ok::<u32,u8>(total+bytes);
+}
+export fn moraine_main(argc:i32)->i32{
+    let result:outcome<u32,u8> =process(true);
+    match result{ok(n){if io.write_u64(1,widen_u64(n))!=0{return 6;}if io.println("")!=0{return 6;}}err(e){return 7;}}
+    let failure:outcome<u32,u8> =process(false);
+    match failure{ok(n){return 8;}err(e){if io.write_u64(1,widen_u64(widen_u32(e)))!=0{return 6;}if io.println("")!=0{return 6;}}}
+    return io.flush(1);
+}

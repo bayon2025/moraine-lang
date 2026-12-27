@@ -1,0 +1,664 @@
+import net "std:net";
+import text "std:text";
+import utf8 "std:utf8";
+import json "std:json";
+fn lower(byte: u8) -> u8 {
+    if byte >= 65u8 {
+        if byte <= 90u8 {
+            return byte + 32u8;
+        }
+    }
+    return byte;
+}
+
+fn equals(bytes: borrow [u8], from: u32, end: u32, expected: [u8], fold: bool) -> bool {
+    if end < from {
+        return false;
+    }
+    if end - from != len(expected) {
+        return false;
+    }
+    var at: u32 = 0u32;
+    while at < len(expected) {
+        var value: u8 = bytes[from + at];
+        if fold {
+            value = lower(value);
+        }
+        if value != expected[at] {
+            return false;
+        }
+        at = at + 1u32;
+    }
+    return true;
+}
+
+fn line_end(bytes: borrow [u8], at: u32, end: u32) -> u32 {
+    let cr: u32 = text.find_byte(borrow bytes, at, end, 13u8);
+    if cr + 1u32 >= end {
+        return end;
+    }
+    if bytes[cr + 1u32] != 10u8 {
+        return end;
+    }
+    return cr;
+}
+
+fn field_name(byte: u8) -> bool {
+    if byte == 45u8 {
+        return true;
+    }
+    if byte >= 48u8 {
+        if byte <= 57u8 {
+            return true;
+        }
+    }
+    let folded: u8 = lower(byte);
+    if folded < 97u8 {
+        return false;
+    }
+    return folded <= 122u8;
+}
+
+fn headers(bytes: borrow [u8], start: u32, size: u32, http11: bool, post: bool) -> bool {
+    let host: [u8; 4] = [104u8, 111u8, 115u8, 116u8];
+    let content_length: [u8; 14] = [99u8, 111u8, 110u8, 116u8, 101u8, 110u8, 116u8, 45u8, 108u8, 101u8, 110u8, 103u8, 116u8, 104u8];
+    let transfer: [u8; 17] = [116u8, 114u8, 97u8, 110u8, 115u8, 102u8, 101u8, 114u8, 45u8, 101u8, 110u8, 99u8, 111u8, 100u8, 105u8, 110u8, 103u8];
+    var at: u32 = start;
+    var seen_host: bool = false;
+    var fields: u32 = 0u32;
+    while at < size {
+        let end: u32 = line_end(borrow bytes, at, size);
+        if end == size {
+            return false;
+        }
+        if end == at {
+            if end + 2u32 != size {
+                return false;
+            }
+            if http11 {
+                return seen_host;
+            }
+            return true;
+        }
+        let separator: u32 = text.find_byte(borrow bytes, at, end, 58u8);
+        if separator == at {
+            return false;
+        }
+        if separator == end {
+            return false;
+        }
+        var index: u32 = at;
+        while index < separator {
+            if !field_name(bytes[index]) {
+                return false;
+            }
+            index = index + 1u32;
+        }
+        fields = fields + 1u32;
+        if fields > 32u32 { return false; }
+        // Reject duplicate field names, including case variants, without storing an unbounded map.
+        var previous: u32 = start;
+        while previous < at {
+            let previous_end: u32 = line_end(borrow bytes,previous,at + 1u32);
+            let colon: u32 = text.find_byte(borrow bytes,previous,previous_end,58u8);
+            if colon - previous == separator - at {
+                var k: u32 = 0u32;
+                var same: bool = true;
+                while k < separator - at {
+                    if lower(bytes[previous+k]) != lower(bytes[at+k]) { same = false; }
+                    k = k + 1u32;
+                }
+                if same { return false; }
+            }
+            previous = previous_end + 2u32;
+        }
+        index = separator + 1u32;
+        while index < end {
+            if bytes[index] < 32u8 {
+                if bytes[index] != 9u8 {
+                    return false;
+                }
+            }
+            if bytes[index] > 126u8 {
+                return false;
+            }
+            index = index + 1u32;
+        }
+        if equals(borrow bytes, at, separator, slice(host, 0u32, 4u32), true) {
+            if seen_host {
+                return false;
+            }
+            if text.skip_space(borrow bytes, separator + 1u32, end) == end {
+                return false;
+            }
+            seen_host = true;
+        }
+        if equals(borrow bytes, at, separator, slice(content_length, 0u32, 14u32), true) {
+            if !post { return false; }
+        }
+        if equals(borrow bytes, at, separator, slice(transfer, 0u32, 17u32), true) {
+            return false;
+        }
+        at = end + 2u32;
+    }
+    return false;
+}
+
+fn route(bytes: borrow [u8], size: u32, allow_post: bool) -> i32 {
+    let end: u32 = line_end(borrow bytes, 0u32, size);
+    if end == size {
+        return 400;
+    }
+    let method_end: u32 = text.find_byte(borrow bytes, 0u32, end, 32u8);
+    if method_end == 0u32 {
+        return 400;
+    }
+    if method_end == end {
+        return 400;
+    }
+    let start: u32 = method_end + 1u32;
+    let target_end: u32 = text.find_byte(borrow bytes, start, end, 32u8);
+    if target_end == start {
+        return 400;
+    }
+    if target_end == end {
+        return 400;
+    }
+    if bytes[start] != 47u8 {
+        return 400;
+    }
+    var index: u32 = 0u32;
+    while index < method_end {
+        if !field_name(bytes[index]) {
+            return 400;
+        }
+        index = index + 1u32;
+    }
+    index = start;
+    while index < target_end {
+        if bytes[index] < 33u8 {
+            return 400;
+        }
+        if bytes[index] > 126u8 { return 400; }
+        // No decoding, fragments, backslashes or encoded alternate targets.
+        if bytes[index] == 37u8 { return 400; }
+        if bytes[index] == 35u8 { return 400; }
+        if bytes[index] == 92u8 { return 400; }
+        index = index + 1u32;
+    }
+    let version: [u8; 7] = [72u8, 84u8, 84u8, 80u8, 47u8, 49u8, 46u8];
+    if end - target_end != 9u32 {
+        return 400;
+    }
+    if !equals(borrow bytes, target_end + 1u32, end - 1u32, slice(version, 0u32, 7u32), false) {
+        return 400;
+    }
+    let minor: u8 = bytes[end - 1u32];
+    if minor != 48u8 {
+        if minor != 49u8 {
+            return 400;
+        }
+    }
+    let post:[u8;4]=[80u8,79u8,83u8,84u8];
+    var is_post:bool=false;
+    if allow_post {is_post=equals(borrow bytes,0u32,method_end,slice(post,0u32,4u32),false);}
+    if !headers(borrow bytes, end + 2u32, size, minor == 49u8, is_post) {
+        return 400;
+    }
+    let get: [u8; 3] = [71u8, 69u8, 84u8];
+    if !equals(borrow bytes, 0u32, method_end, slice(get, 0u32, 3u32), false) {
+        if !is_post { return 405; }
+    }
+    return 0;
+}
+
+fn read_header(socket: i32, buffer: borrow mut [u8], before: u64, allow_post: bool) -> i32 {
+    var size: i32 = 0;
+    var count: u32 = 0u32;
+    while count < len(buffer) {
+        if count >= 2048u32 {
+            return -431;
+        }
+        let byte: u64 = net.read_byte(socket, before);
+        if net.read_timed_out(byte) {
+            return -408;
+        }
+        if byte > 255u64 {
+            return -400;
+        }
+        buffer[count] = narrow_u8(narrow_u32(byte));
+        count = count + 1u32;
+        size = size + 1;
+        if count >= 4u32 {
+            if buffer[count - 4u32] == 13u8 {
+                if buffer[count - 3u32] == 10u8 {
+                    if buffer[count - 2u32] == 13u8 {
+                        if buffer[count - 1u32] == 10u8 {
+                            let validation: i32 = route(borrow buffer, count, allow_post);
+                            if validation != 0 {
+                                return -validation;
+                            }
+                            return size;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return -431;
+}
+
+pub fn request(socket:i32,buffer:borrow mut [u8],before:u64)->i32 {
+    return read_header(socket,borrow mut buffer,before,false);
+}
+
+pub fn path_is(bytes: borrow [u8], expected: [u8]) -> bool {
+    let max: u32 = len(bytes);
+    let end: u32 = line_end(borrow bytes, 0u32, max);
+    if end == max {
+        return false;
+    }
+    let method_end: u32 = text.find_byte(borrow bytes, 0u32, end, 32u8);
+    if method_end >= end {
+        return false;
+    }
+    let start: u32 = method_end + 1u32;
+    let stop: u32 = text.find_byte(borrow bytes, start, end, 32u8);
+    if stop >= end {
+        return false;
+    }
+    return equals(borrow bytes, start, stop, expected, false);
+}
+
+fn hex(socket: i32, digit: u64, before: u64) -> i32 {
+    if digit < 10u64 {
+        return net.write_byte(socket, digit + 48u64, before);
+    }
+    return net.write_byte(socket, digit + 87u64, before);
+}
+// ASCII input only, validated before any part of the string is sent.
+pub fn write_json_string(socket: i32, bytes: [u8], before: u64) -> i32 {
+    if len(bytes) > 256u32 {
+        return -3;
+    }
+    var i: u32 = 0u32;
+    while i < len(bytes) {
+        if bytes[i] > 127u8 {
+            return -2;
+        }
+        i = i + 1u32;
+    }
+    if net.write_byte(socket, 34u64, before) != 0 {
+        return -1;
+    }
+    i = 0u32;
+    while i < len(bytes) {
+        let c: u64 = widen_u64(widen_u32(bytes[i]));
+        if c == 34u64 {
+            if net.write_byte(socket, 92u64, before) != 0 {
+                return -1;
+            }
+        }
+        if c == 92u64 {
+            if net.write_byte(socket, 92u64, before) != 0 {
+                return -1;
+            }
+        }
+        if c < 32u64 {
+            if net.write_text(socket, "\\u00", before) != 0 {
+                return -1;
+            }
+            if hex(socket, c / 16u64, before) != 0 {
+                return -1;
+            }
+            if hex(socket, c % 16u64, before) != 0 {
+                return -1;
+            }
+        } else {
+            if net.write_byte(socket, c, before) != 0 {
+                return -1;
+            }
+        }
+        i = i + 1u32;
+    }
+    return net.write_byte(socket, 34u64, before);
+}
+
+// Exact received header length, not the capacity of a reused buffer. These accessors
+// require an already validated GET request; malformed bounds always fail closed.
+fn target_start(bytes: borrow [u8], size: u32) -> u32 {
+    if size > len(bytes) { return size; }
+    if size < 5u32 { return size; }
+    let end: u32 = line_end(borrow bytes,0u32,size);
+    if end == size { return size; }
+    let method: u32 = text.find_byte(borrow bytes,0u32,end,32u8);
+    if method != 3u32 { return size; }
+    if bytes[0u32] != 71u8 { return size; }
+    if bytes[1u32] != 69u8 { return size; }
+    if bytes[2u32] != 84u8 { return size; }
+    if bytes[4u32] != 47u8 { return size; }
+    return 4u32;
+}
+
+pub fn route_is(bytes: borrow [u8], size: u32, path: [u8]) -> bool {
+    let start: u32 = target_start(borrow bytes,size);
+    if start >= size { return false; }
+    let stop: u32 = text.find_byte(borrow bytes,start,size,32u8);
+    if stop >= size { return false; }
+    let query: u32 = text.find_byte(borrow bytes,start,stop,63u8);
+    return equals(borrow bytes,start,query,path,false);
+}
+
+pub fn has_query(bytes: borrow [u8], size: u32) -> bool {
+    let start: u32 = target_start(borrow bytes,size);
+    if start >= size { return false; }
+    let stop: u32 = text.find_byte(borrow bytes,start,size,32u8);
+    if stop >= size { return false; }
+    return text.find_byte(borrow bytes,start,stop,63u8) < stop;
+}
+
+// Exactly one key=value query, decimal u32 only, no escapes/duplicates/extra fields.
+pub fn query_u32(bytes: borrow [u8], size: u32, key: [u8]) -> outcome<u32,u8> {
+    let start: u32 = target_start(borrow bytes,size);
+    if start >= size { return err::<u32,u8>(2u8); }
+    let stop: u32 = text.find_byte(borrow bytes,start,size,32u8);
+    if stop >= size { return err::<u32,u8>(2u8); }
+    let query: u32 = text.find_byte(borrow bytes,start,stop,63u8);
+    if query == stop { return err::<u32,u8>(1u8); }
+    let equal: u32 = text.find_byte(borrow bytes,query+1u32,stop,61u8);
+    if equal >= stop { return err::<u32,u8>(2u8); }
+    if equal == query+1u32 { return err::<u32,u8>(2u8); }
+    if !equals(borrow bytes,query+1u32,equal,key,false) { return err::<u32,u8>(2u8); }
+    if stop-equal-1u32 > 10u32 { return err::<u32,u8>(3u8); }
+    if equal+1u32 == stop { return err::<u32,u8>(2u8); }
+    var value: u32 = 0u32;
+    var i: u32 = equal+1u32;
+    while i < stop {
+        let c: u8 = bytes[i];
+        if c < 48u8 { return err::<u32,u8>(2u8); }
+        if c > 57u8 { return err::<u32,u8>(2u8); }
+        let digit: u32 = widen_u32(c-48u8);
+        if value > (4294967295u32-digit)/10u32 { return err::<u32,u8>(3u8); }
+        value = value*10u32+digit;
+        i = i+1u32;
+    }
+    return ok::<u32,u8>(value);
+}
+
+fn write_decimal(socket: i32, value: u32, before: u64) -> i32 {
+    if value >= 10u32 {
+        if write_decimal(socket,value/10u32,before) != 0 { return -1; }
+    }
+    return net.write_byte(socket,widen_u64(value%10u32+48u32),before);
+}
+
+// One bounded numeric JSON property with exact byte Content-Length. Validate key first.
+pub fn respond_u32(socket: i32, key: [u8], value: u32, before: u64) -> i32 {
+    if len(key) == 0u32 { return -2; }
+    if len(key) > 64u32 { return -2; }
+    var i: u32 = 0u32;
+    while i < len(key) {
+        if key[i] != 95u8 {
+            if key[i] < 97u8 { return -2; }
+            if key[i] > 122u8 { return -2; }
+        }
+        i = i+1u32;
+    }
+    var width: u32 = 1u32;
+    var n: u32 = value;
+    while n >= 10u32 { width = width+1u32; n = n/10u32; }
+    if net.write_text(socket,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: ",before) != 0 { return -1; }
+    if write_decimal(socket,len(key)+width+6u32,before) != 0 { return -1; }
+    if net.write_text(socket,"\r\n\r\n{\"",before) != 0 { return -1; }
+    i = 0u32;
+    while i < len(key) {
+        if net.write_byte(socket,widen_u64(widen_u32(key[i])),before) != 0 { return -1; }
+        i=i+1u32;
+    }
+    if net.write_text(socket,"\":",before) != 0 { return -1; }
+    if write_decimal(socket,value,before) != 0 { return -1; }
+    return net.write_text(socket,"}\n",before);
+}
+pub fn respond_error(socket: i32, status: i32, before: u64) -> i32 {
+    if status == 404 { return net.write_text(socket,"HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before); }
+    if status == 405 { return net.write_text(socket,"HTTP/1.1 405 Method Not Allowed\r\nAllow: GET\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before); }
+    if status == 408 { return net.write_text(socket,"HTTP/1.1 408 Request Timeout\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before); }
+    if status == 431 { return net.write_text(socket,"HTTP/1.1 431 Request Header Fields Too Large\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before); }
+    return net.write_text(socket,"HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);
+}
+
+// Call after request() returned a positive result; first terminator bounds the received header.
+pub fn received_size(bytes: borrow [u8]) -> u32 {
+    var i: u32 = 4u32;
+    while i <= len(bytes) {
+        if i > 2048u32 { return 0u32; }
+        if bytes[i-4u32] == 13u8 {
+            if bytes[i-3u32] == 10u8 {
+                if bytes[i-2u32] == 13u8 {
+                    if bytes[i-1u32] == 10u8 { return i; }
+                }
+            }
+        }
+        i = i+1u32;
+    }
+    return 0u32;
+}
+
+// A bounded UTF-8 JSON string property. Validate the full prefix and key before any send.
+// 0 complete, -2 invalid UTF-8/key/range, -1 transport error (possibly partial output).
+pub fn respond_utf8(socket:i32,key:[u8],value:borrow [u8],size:u32,before:u64)->i32 {
+    if len(key)==0u32 {return -2;}
+    if len(key)>64u32 {return -2;}
+    if size>256u32 {return -2;}
+    if size>len(value) {return -2;}
+    match utf8.count(borrow value,size) {ok(n) {} err(e) {return -2;}}
+    var i:u32=0u32;
+    while i<len(key) {
+        if key[i]!=95u8 {
+            if key[i]<97u8 {return -2;}
+            if key[i]>122u8 {return -2;}
+        }
+        i=i+1u32;
+    }
+    var escaped:u32=0u32;
+    i=0u32;
+    while i<size {
+        let c:u8=value[i];
+        if c<32u8 {escaped=escaped+6u32;}
+        else {
+            if c==34u8 {escaped=escaped+2u32;}
+            else {if c==92u8 {escaped=escaped+2u32;} else {escaped=escaped+1u32;}}
+        }
+        i=i+1u32;
+    }
+    if net.write_text(socket,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: ",before)!=0 {return -1;}
+    if write_decimal(socket,len(key)+escaped+8u32,before)!=0 {return -1;}
+    if net.write_text(socket,"\r\n\r\n{\"",before)!=0 {return -1;}
+    i=0u32;
+    while i<len(key) {
+        if net.write_byte(socket,widen_u64(widen_u32(key[i])),before)!=0 {return -1;}
+        i=i+1u32;
+    }
+    if net.write_text(socket,"\":\"",before)!=0 {return -1;}
+    i=0u32;
+    while i<size {
+        let c:u64=widen_u64(widen_u32(value[i]));
+        if c==34u64 {if net.write_byte(socket,92u64,before)!=0 {return -1;}}
+        if c==92u64 {if net.write_byte(socket,92u64,before)!=0 {return -1;}}
+        if c<32u64 {
+            if net.write_text(socket,"\\u00",before)!=0 {return -1;}
+            if hex(socket,c/16u64,before)!=0 {return -1;}
+            if hex(socket,c%16u64,before)!=0 {return -1;}
+        } else {
+            if net.write_byte(socket,c,before)!=0 {return -1;}
+        }
+        i=i+1u32;
+    }
+    return net.write_text(socket,"\"}\n",before);
+}
+
+
+// Trusted, pre-rendered HTML, NOT a sanitizer. Dynamic values must be escaped by
+// the caller. No scripts, external resources, forms, framing or browser network.
+pub fn respond_html(socket:i32,body:borrow [u8],size:u32,before:u64)->i32 {
+    if size>8192u32 {return -2;}
+    if size>len(body) {return -2;}
+    match utf8.count(borrow body,size) {ok(n) {} err(e) {return -2;}}
+    if net.write_text(socket,"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\nConnection: close\r\nContent-Length: ",before)!=0 {return -1;}
+    if write_decimal(socket,size,before)!=0 {return -1;}
+    if net.write_text(socket,"\r\n\r\n",before)!=0 {return -1;}
+    var i:u32=0u32;
+    while i<size {
+        if net.write_byte(socket,widen_u64(widen_u32(body[i])),before)!=0 {return -1;}
+        i=i+1u32;
+    }
+    return 0;
+}
+
+
+// Additional constraints for the new local JSON endpoint. The legacy GET API is unchanged.
+// A bounded local Host prevents accepting arbitrary DNS-rebound hostnames.
+fn local_host(bytes:borrow [u8],start:u32,end:u32)->bool {
+    let colon:u32=text.find_byte(borrow bytes,start,end,58u8);
+    let localhost:[u8;9]=[108u8,111u8,99u8,97u8,108u8,104u8,111u8,115u8,116u8];
+    let ipv4:[u8;9]=[49u8,50u8,55u8,46u8,48u8,46u8,48u8,46u8,49u8];
+
+    if !equals(borrow bytes,start,colon,slice(localhost,0u32,9u32),true) {
+        if !equals(borrow bytes,start,colon,slice(ipv4,0u32,9u32),false) {return false;}
+    }
+    if colon==end {return true;}
+    if end-colon<2u32 {return false;}
+    if end-colon>6u32 {return false;}
+    var port:u32=0u32;
+    var i:u32=colon+1u32;
+    while i<end {
+        let c:u8=bytes[i];
+        if c<48u8 {return false;}
+        if c>57u8 {return false;}
+        port=port*10u32+widen_u32(c-48u8);
+        i=i+1u32;
+    }
+    if port==0u32 {return false;}
+    return port<=65535u32;
+}
+
+// Validated complete header only. Reject any alternate framing, cross-origin
+// browser requests, content encoding or expectation negotiation. POST is JSON only.
+fn json_length(bytes:borrow [u8],size:u32,post:bool)->i32 {
+    let host:[u8;4]=[104u8,111u8,115u8,116u8];
+    let cl:[u8;14]=[99u8,111u8,110u8,116u8,101u8,110u8,116u8,45u8,108u8,101u8,110u8,103u8,116u8,104u8];
+    let ct:[u8;12]=[99u8,111u8,110u8,116u8,101u8,110u8,116u8,45u8,116u8,121u8,112u8,101u8];
+    let mime:[u8;16]=[97u8,112u8,112u8,108u8,105u8,99u8,97u8,116u8,105u8,111u8,110u8,47u8,106u8,115u8,111u8,110u8];
+    let origin:[u8;6]=[111u8,114u8,105u8,103u8,105u8,110u8];
+    let encoding:[u8;16]=[99u8,111u8,110u8,116u8,101u8,110u8,116u8,45u8,101u8,110u8,99u8,111u8,100u8,105u8,110u8,103u8];
+    let expect:[u8;6]=[101u8,120u8,112u8,101u8,99u8,116u8];
+
+    var at:u32=line_end(borrow bytes,0u32,size)+2u32;
+    var count:i32=-1;
+    var seen_type:bool=false;
+    var seen_host:bool=false;
+    while at<size {
+        let end:u32=line_end(borrow bytes,at,size);
+        if end==at {
+            if !seen_host {return -400;}
+            if !post {return 0;}
+            if count<0 {return -400;}
+            if !seen_type {return -415;}
+            return count;
+        }
+        let colon:u32=text.find_byte(borrow bytes,at,end,58u8);
+        let start:u32=text.skip_space(borrow bytes,colon+1u32,end);
+        let stop:u32=text.trim_end(borrow bytes,start,end);
+
+        if equals(borrow bytes,at,colon,slice(host,0u32,4u32),true) {
+            if !local_host(borrow bytes,start,stop) {return -400;}
+            seen_host=true;
+        }
+        if equals(borrow bytes,at,colon,slice(origin,0u32,6u32),true) {return -400;}
+        if equals(borrow bytes,at,colon,slice(encoding,0u32,16u32),true) {return -415;}
+        if equals(borrow bytes,at,colon,slice(expect,0u32,6u32),true) {return -417;}
+        if equals(borrow bytes,at,colon,slice(ct,0u32,12u32),true) {
+            if !equals(borrow bytes,start,stop,slice(mime,0u32,16u32),true) {return -415;}
+            seen_type=true;
+        }
+        if equals(borrow bytes,at,colon,slice(cl,0u32,14u32),true) {
+            if !post {return -400;}
+            if start==stop {return -400;}
+            if stop-start>8u32 {return -413;}
+            if bytes[start]==48u8 {if stop-start>1u32 {return -400;}}
+            var n:u32=0u32;
+            var i:u32=start;
+            while i<stop {
+                let c:u8=bytes[i];
+                if c<48u8 {return -400;}
+                if c>57u8 {return -400;}
+                n=n*10u32+widen_u32(c-48u8);
+                i=i+1u32;
+            }
+            if n>8192u32 {return -413;}
+            match text.parse_i32(borrow bytes,start,stop) {ok(value) {count=value;} err(e) {return -400;}}
+        }
+        at=end+2u32;
+    }
+    return -400;
+}
+
+// Return 0 for GET, positive exact body byte count for POST, negative HTTP status
+// on error. Caller must ignore buffers on failure; no pipeline/keepalive.
+// Both phases share the caller's absolute monotonic deadline.
+pub fn request_json(socket:i32,header:borrow mut [u8],body:borrow mut [u8],before:u64)->i32 {
+    let size:i32=read_header(socket,borrow mut header,before,true);
+    if size<0 {return size;}
+    let post:bool=header[0u32]==80u8;
+    let count:i32=json_length(borrow header,received_size(borrow header),post);
+    if count<0 {return count;}
+    if !post {return 0;}
+    if count==0 {return -400;}
+    let n:u32=to_u32(to_f64(count));
+    if n>len(body) {return -413;}
+    var i:u32=0u32;
+    while i<n {
+        let byte:u64=net.read_byte(socket,before);
+        if net.read_timed_out(byte) {return -408;}
+        if byte>255u64 {return -400;}
+        body[i]=narrow_u8(narrow_u32(byte));
+        i=i+1u32;
+    }
+    if !json.validate(borrow body,n) {return -400;}
+    return count;
+}
+
+// Accept a complete valid JSON document, not an unchecked JSON fragment.
+// Validate before sending headers; error -1 can mean partial transport output.
+pub fn respond_json_status(socket:i32,status:i32,body:borrow [u8],size:u32,before:u64)->i32 {
+    if status!=200 {if status!=201 {return -2;}}
+    if size>8192u32 {return -2;}
+    if !json.validate(borrow body,size) {return -2;}
+    if status==201 {
+        if net.write_text(socket,"HTTP/1.1 201 Created\r\n",before)!=0 {return -1;}
+    } else {if net.write_text(socket,"HTTP/1.1 200 OK\r\n",before)!=0 {return -1;}}
+    if net.write_text(socket,"Content-Type: application/json\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\nContent-Length: ",before)!=0 {return -1;}
+    if write_decimal(socket,size,before)!=0 {return -1;}
+    if net.write_text(socket,"\r\n\r\n",before)!=0 {return -1;}
+    var i:u32=0u32;
+    while i<size {
+        if net.write_byte(socket,widen_u64(widen_u32(body[i])),before)!=0 {return -1;}
+        i=i+1u32;
+    }
+    return 0;
+}
+
+pub fn respond_json(socket:i32,body:borrow [u8],size:u32,before:u64)->i32 {
+    return respond_json_status(socket,200,borrow body,size,before);
+}
+
+pub fn respond_json_error(socket:i32,status:i32,before:u64)->i32 {
+    if status==403 {return net.write_text(socket,"HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);}
+    if status==409 {return net.write_text(socket,"HTTP/1.1 409 Conflict\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);}
+    if status==405 {return net.write_text(socket,"HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, POST\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);}
+    if status==413 {return net.write_text(socket,"HTTP/1.1 413 Content Too Large\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);}
+    if status==415 {return net.write_text(socket,"HTTP/1.1 415 Unsupported Media Type\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);}
+    if status==503 {return net.write_text(socket,"HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);}
+    if status==417 {return net.write_text(socket,"HTTP/1.1 417 Expectation Failed\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);}
+    return respond_error(socket,status,before);
+}

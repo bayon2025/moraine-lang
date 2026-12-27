@@ -1,0 +1,1 @@
+{"version": 1, "entry": "main.mor", "dependencies": {"records": {"path": "vendor/recorddb", "version": "1.0.0"}}, "name": "zhrecordsdb", "capabilities": ["heap", "stdout", "stderr", "db.local"]}

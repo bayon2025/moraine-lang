@@ -1,0 +1,13 @@
+fn plus<T>(a: T, b: T) -> T {
+    return a + b;
+}
+
+pub fn sum(n: u32) -> u32 {
+    var total: u32 = 0u32;
+    var i: u32 = 0u32;
+    while i < n {
+        i = i + 1u32;
+        total = plus::<u32>(total, i);
+    }
+    return total;
+}
