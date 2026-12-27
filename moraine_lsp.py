@@ -332,7 +332,7 @@ class Server:
 
     def workspace_path(self,uri,allow_root=False):
         p=uri_path(uri)
-        if p.suffix!='.mor':raise ValueError('document must be a .mor file')
+        if p.suffix not in ('.mor','.zh'):raise ValueError('document must be a .mor or .zh file')
         if not self.roots:
             if not allow_root:raise ValueError('open a document or initialize a workspace first')
             if not p.parent.is_dir():raise ValueError('document directory does not exist')
@@ -380,9 +380,32 @@ class Server:
                 package_graph=resolve_project(manifest,config)
         return Modules(path,overlays=self.overlays(),project_root=root,package_graph=package_graph)
 
+    def chinese_diagnostics(self,path,text):
+        from moraine_zh import ZhError,decode_message,diagnose_overlay
+        workspace=self.project_root(path)
+        project=next((p for p in path.parents if (p==workspace or workspace in p.parents)
+                      and ((p/'moraine.json').exists() or (p/'moraine.json').is_symlink())),None)
+        try:
+            diagnose_overlay(text,path,project,self.target)
+        except ZhError as err:
+            rows=text.split('\n');row=max(0,min(err.token.row-1,len(rows)-1))
+            start=sum(len(line)+1 for line in rows[:row]);length=len(rows[row].removesuffix('\r'))
+            a=start+max(0,min(err.token.col-1,length));b=start+max(0,min(err.token.end-1,length))
+            return [{'range':span(text,a,max(a,b)),'severity':1,'source':'moraine-zh','message':decode_message(err.message)}]
+        except (Error,OSError,UnicodeError,RecursionError,ValueError) as err:
+            return [{'range':span(text,0,0),'severity':1,'source':'moraine-zh','message':'中文项目无法检查：'+str(err)}]
+        return []
+
     def diagnostics(self):
         overlays=self.overlays();errors={};seen=set()
         for path in sorted(overlays):
+            if path.suffix=='.zh':
+                try:
+                    self.workspace_path(path.as_uri())
+                    errors[path]=self.chinese_diagnostics(path,overlays[path])
+                except (ValueError,OSError):
+                    errors[path]=[{'range':span(overlays[path],0,0),'severity':1,'source':'moraine-zh','message':'中文文档路径无效'}]
+                continue
             graph=None
             try:
                 self.workspace_path(path.as_uri())
@@ -507,7 +530,9 @@ class Server:
         return None
 
     def language(self,method,params):
-        path=self.workspace_path(params['textDocument']['uri']);index=self.index(path)
+        path=self.workspace_path(params['textDocument']['uri'])
+        if path.suffix=='.zh':return [] if method.endswith('/completion') else None
+        index=self.index(path)
         if not index:return [] if method.endswith('/completion') else None
         caret=offset(index.text,params['position'])
         if index.in_trivia(caret):return [] if method.endswith('/completion') else None

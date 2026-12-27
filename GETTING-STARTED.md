@@ -1,4 +1,4 @@
-# Moraine 0.99.5 开发者预览：在另一台电脑开始开发
+# Moraine 0.99.6 开发者预览：在另一台电脑开始开发
 
 这是可从受信 GitHub 源码安装使用的开发者预览，不是 1.0 稳定版、已签名的公网安装器或公共扩展商店。源码仓库现已公开（Apache-2.0）；通过 HTTPS 匿名克隆无需 GitHub 登录或 AI Token。
 
@@ -8,8 +8,8 @@
 
 ```sh
 mkdir -p "$HOME/dev"
-git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.99.5"
-cd "$HOME/dev/moraine-0.99.5"
+git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.99.6"
+cd "$HOME/dev/moraine-0.99.6"
 # 若已另行收到验收通过的 commit SHA，请先核对并 git checkout --detach 该 SHA。
 git rev-parse HEAD
 ./moraine --version
@@ -113,7 +113,7 @@ SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software ./.moraine/morcanvas hidden
 取得下一版受信 commit 后克隆到新目录，验证版本和 SDK smoke，再明确切换项目工具链、检查包版本/源码变更并重新锁定。旧 SDK 仍可独立使用。Git SHA 和归档 SHA 是完整性证据，不是发行者签名或公共生产认证。
 
 
-### 常规 REST 接口（0.99.5）
+### 常规 REST 接口（0.99.5+）
 
 直接用中文 REST 模板，无需手工改源码、lower 或重锁：
 
@@ -149,3 +149,7 @@ Vite + Vue 单文件组件（独立 npm 锁文件），通过已受限的同源�
 需要中文搜索与分页等多个查询参数时，在自己的服务中显式使用 `http.request_rest_query`、`rest_query_value` 和 `rest_query_number`；旧 CRUD 示例不自动改变查询协议。参见 [有界查询接口](STANDARD-LIBRARY.md)。
 
 长整型数据库 ID 和时间戳可使用 `std:json.integer_i64/integer_u64`、对应 `std:jsonwrite`，SQLite `bind_i64/read_i64`，MySQL 本机连接 `bind_i64/bind_u64/read_i64/read_u64`。浏览器需精确读取大整数时应约定字符串 ID，参见 [精确64位接口](STANDARD-LIBRARY.md)。
+
+### 编辑器中文实时诊断
+
+在支持 stdio LSP 的编辑器中，语言 ID `moraine-zh`、后缀 `.zh`，设置 SDK 绝对路径下的 `moraine`，参数 `lsp`。中文类型/语法错误在未保存的缓冲区中直接标红；已锁定工程的包与能力同样检查，不写源码或锁、不启动程序。中文补全/跳转/格式化仍未支持，见 [编辑器接入](editors/README.md)。

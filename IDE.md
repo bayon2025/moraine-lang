@@ -4,6 +4,8 @@
 
 ## 语言服务
 
+0.99.6 起同一个 `moraine lsp` 接受 `.zh` / `moraine-zh`：未保存缓冲采用现有中文映射和编译器，只读诊断，锁定项目检查现有归档和能力，不写项目。UTF-16、版本化消息及关闭清理同 `.mor`。中文 completion 返回空列表，definition/hover 返回 null；不要展示原生语义能力为已支持中文。
+
 - 启动 `moraine lsp`，工作目录为编辑器批准的工程目录。输入和输出是 stdio JSON-RPC：`Content-Length: <UTF-8 字节数>\r\n\r\n` 后跟 JSON，stdout 只用于协议。编辑器的构建日志不能混进这一流。
 - 先发 `initialize`（本机 `file:` URI 作为 `rootUri` 或 `workspaceFolders`），读取 `serverInfo` 和能力，再发 `initialized`。位置编码为 UTF-16；使用版本化的 didOpen/didChange/didClose、publishDiagnostics。已有 completion、definition、hover，以服务端实际通告为准。
 - 正常退出先发送 `shutdown` 等回复，再发 `exit`；挂起可超时终止并按用户动作重启。没有远程 LSP endpoint。
@@ -102,7 +104,7 @@ LSP 支持已知可见函数签名的逐参数域补全，math.relay::<f32, …>
 
 ## 0.63 中文实验前端
 
-新增 CLI zh check/transpile/map/run SOURCE.zh。map JSON schema1 为1-based Unicode code point 起止列（终点不包含），IDE 可转换成 UTF16；错误优先映射回中文 token。当前 .mor 的 LSP 及能力 schema 不变，尚无 .zh LSP/VS Code 插件，UI 未来独立集成，不自动调用AI。
+新增 CLI zh check/transpile/map/run SOURCE.zh。map JSON schema1 为1-based Unicode code point 起止列（终点不包含），IDE 可转换成 UTF16；错误优先映射回中文 token。当前 .mor 的 LSP 及能力 schema 不变，当时尚无 .zh LSP/VS Code 插件，UI 未来独立集成，不自动调用AI。
 
 ## 0.64 中文文本
 
@@ -133,7 +135,7 @@ LSP 支持已知可见函数签名的逐参数域补全，math.relay::<f32, …>
 
 
 ## 0.71 通用 text borrow / typed outcome
-原生 LSP 对 std:cli.read_text_arg、std:utf8.validate_single_line 使用现有实际签名、模块补全及诊断；fmt处理 transpile 后的 .mor。中文借用 文本形参、字节数、结果<...>、成功/失败构造与匹配及追加参数文本是新增受控语法，现有 zh check/diagnose/map v1，不构成新LSP协议。SDK提供可选 .zh TextMate source.moraine.zh + language配置，不装任何插件，不宣称中文LSP/formatter。
+原生 LSP 对 std:cli.read_text_arg、std:utf8.validate_single_line 使用现有实际签名、模块补全及诊断；fmt处理 transpile 后的 .mor。中文借用 文本形参、字节数、结果<...>、成功/失败构造与匹配及追加参数文本是新增受控语法，现有 zh check/diagnose/map v1，不构成新LSP协议。SDK提供可选 .zh TextMate source.moraine.zh + language配置，不装任何插件，当时不宣称中文LSP/formatter。
 
 
 ## 0.72 包接口报告

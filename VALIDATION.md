@@ -1,6 +1,15 @@
 # Validation ledger / 验证记录
 
-## Active developer preview (0.99.5, 2026-12-28)
+## Active developer preview (0.99.6, 2026-12-28)
+
+| Exact candidate target | Actual result, 418 tests in 91 modules |
+|---|---|
+| Intel macOS x86_64 / Python 3.11 / Clang | 410 passed, 8 platform skips |
+| Linux x86_64 / Python 3.12 / LLVM 19.1 / QEMU 10.0.13 + SeaBIOS | 412 passed, 6 platform skips |
+
+All 13 modified files match SHA-256 across candidates. The targeted 35 tests pass independently on Linux (27.760 s) and macOS (20.599 s). The real stdio server accepts Chinese unsaved drafts, maps compiler and syntax errors to original UTF-16 coordinates (including emoji and incremental edits), clears diagnostics on recovery/close, verifies exact locked package sources and capability declarations, rejects tampering, missing locks and invalid paths, and never executes the fake compiler marker or changes a project file. The SDK smoke also performs a real Chinese diagnostic/recovery round trip. Native semantic support remains unchanged; Chinese completion, hover, definition, formatter and automatic IDE extension installation are not provided. The 0.99.3 source commit 073a018ff4da763eb26b5271081cb78686b5ab31 passed all four [remote CI jobs](https://github.com/bayon2025/moraine-lang/actions/runs/52131524178) on attempt 2 and is available through source tag v0.99.3. Current remote CI results are separate.
+
+## Previous verified developer preview (0.99.5, 2026-12-28)
 
 | Exact candidate target | Actual result, 415 tests in 91 modules |
 |---|---|

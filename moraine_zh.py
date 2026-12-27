@@ -530,6 +530,11 @@ def diagnostic(path,source,row,col,message):
     rows=source.split("\n")
     line=rows[row-1] if 0<row<=len(rows) else ""
     print(f"{path}:{row}:{col}: error: {decode_message(message)}\n{line}\n"+(" "*max(0,col-1))+"^",file=sys.stderr)
+def map_generated(spans,row,col):
+    choices=[s for s in spans if s["generated"][0]==row]
+    if not choices:return None
+    return min(choices,key=lambda s: 0 if s["generated"][1]<=col<s["generated"][2] else abs(s["generated"][1]-col))["source"]
+
 def translate_diagnostic(result,path,source,generated,spans):
     # The shared compiler emits its precise generated line/column. Map back
     # to the original token. Backend/linker diagnostics remain backend errors.
@@ -538,10 +543,9 @@ def translate_diagnostic(result,path,source,generated,spans):
         match=pattern.match(line)
         if match:
             row,col=map(int,match.group(1,2))
-            choices=[s for s in spans if s["generated"][0]==row]
-            if choices:
-                span=min(choices,key=lambda s: 0 if s["generated"][1]<=col<s["generated"][2] else abs(s["generated"][1]-col))
-                a,b,_=span["source"];diagnostic(path,source,a,b,match[3]);return
+            mapped=map_generated(spans,row,col)
+            if mapped:
+                a,b,_=mapped;diagnostic(path,source,a,b,match[3]);return
     sys.stderr.write(result.stderr.replace(str(generated.resolve()),str(path)))
 
 class StopRun(Exception):pass
@@ -604,16 +608,20 @@ def load_project(root):
         raise ValueError("中文预览只允许明确 file.private.read 与运行时 --private-read 的私有输入")
     return root,config
 
-def locked_snapshot(root,config,mor,destination,draft=False):
-    from moraine_packages import resolve_project,safe_read,read_json,canonical,decode_json,MAX_LOCK,MAX_MANIFEST,VERSION
-    graph=resolve_project(root/"moraine.json",config,locked=True)
-    if not draft and graph.read_source(graph.project.entry)!=mor.encode("utf-8"):
-        raise ValueError("中文源码生成的 .mor 与已锁入口不一致；请明确 lower、审阅生成文件并 project lock")
+def validate_locked_dependencies(graph):
+    from moraine_packages import VERSION
     for package in graph.packages.values():
         if package is not graph.project and package.content_digest is None:
             raise ValueError("中文实验依赖须通过已验证 .morpkg 安装："+package.config["name"])
         if any(not VERSION.fullmatch(dep["version"]) for dep in package.config.get("dependencies",{}).values()):
             raise ValueError("传递依赖也须声明精确版本")
+
+def locked_snapshot(root,config,mor,destination,draft=False):
+    from moraine_packages import resolve_project,safe_read,read_json,canonical,decode_json,MAX_LOCK,MAX_MANIFEST
+    graph=resolve_project(root/"moraine.json",config,locked=True)
+    if not draft and graph.read_source(graph.project.entry)!=mor.encode("utf-8"):
+        raise ValueError("中文源码生成的 .mor 与已锁入口不一致；请明确 lower、审阅生成文件并 project lock")
+    validate_locked_dependencies(graph)
     def write(relative,data):
         target=destination/relative
         target.parent.mkdir(parents=True,exist_ok=True)
@@ -635,6 +643,49 @@ def locked_snapshot(root,config,mor,destination,draft=False):
     # Verify the copied exact graph before invoking the ordinary compiler.
     resolve_project(destination/"moraine.json",config,locked=True)
     return destination/config["entry"]
+
+def diagnose_overlay(source,path,project_root,target):
+    """Check an unsaved Chinese draft without building, running or changing files."""
+    from moraine import Compiler,Modules,Error
+    from moraine_packages import resolve_project
+    from moraine_capabilities import enforce
+    from types import SimpleNamespace
+    if len(source.encode("utf-8"))>65536:raise ValueError("中文实验源码最多64 KiB")
+    if len(source.split("\n"))>2048:raise ValueError("中文实验源码最多2048行")
+    if "\x00" in source:raise ValueError("源码不可包含NUL")
+    root,config=load_project(project_root) if project_root is not None else (path.parent,None)
+    out=Frontend(source,config.get("dependencies",{}) if config else None).compile()
+    mor=out.source()
+    if config is not None:
+        if not set(out.capabilities)<=set(config["capabilities"]):
+            raise ValueError("中文源码需要额外能力："+", ".join(sorted(set(out.capabilities)-set(config["capabilities"]))))
+        graph=resolve_project(root/"moraine.json",config,locked=True)
+        validate_locked_dependencies(graph)
+        entry=graph.project.entry
+        audit=graph
+    else:
+        graph=None;entry=path
+        audit=SimpleNamespace(root=root,project=SimpleNamespace(config={"capabilities":out.capabilities}))
+    modules=Modules(entry,overlays={entry:mor},project_root=root,package_graph=graph)
+    try:
+        parsed=modules.parse(entry)
+        compiled=Compiler(parsed,target);compiled.compile()
+        enforce(modules,parsed,audit)
+        if modules.hosted:
+            main=compiled.funcs.get("moraine_main")
+            if not main or main[4]!="export" or main[2]!="i32" or [t for _,t in main[1]]!=["i32"]:
+                raise ValueError("含 hosted 依赖需要主函数显式输出或尚不支持的宿主入口")
+    except Error as err:
+        origin=err.token.origin
+        if origin==entry:
+            row=mor.count("\n",0,err.token.pos)+1
+            col=err.token.pos-mor.rfind("\n",0,err.token.pos)
+            mapped=map_generated(out.spans,row,col)
+            if mapped:
+                a,b,c=mapped;raise ZhError(Tok("",a,b,c),err.message) from None
+        # Never publish dependency diagnostics under a generated or private path.
+        where=origin.relative_to(root).as_posix() if origin and root in origin.parents else "编译器/标准库"
+        raise ValueError(where+": "+decode_message(err.message)) from None
 
 def main(argv=None):
     parser=argparse.ArgumentParser(prog="moraine zh",description="实验性确定性中文前端；无AI调用。")

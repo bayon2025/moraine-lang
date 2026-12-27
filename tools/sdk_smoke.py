@@ -76,6 +76,15 @@ def smoke_lsp(work, version):
                            and m.get("params", {}).get("uri") == uri)["params"]
             require(any("expected i32" in d["message"] and d["range"]["start"]["line"] == 1
                         for d in params["diagnostics"]), "didOpen did not publish the expected type error")
+            zh_uri=(work/"中文草稿.zh").as_uri()
+            zh='函数 主() 返回 整数\n    设 数量: 整数 = 真\n    返回 数量\n'
+            send("textDocument/didOpen", {"textDocument":{"uri":zh_uri,"languageId":"moraine-zh","version":1,"text":zh}})
+            result=fetch(lambda m:m.get("method")=="textDocument/publishDiagnostics" and m.get("params",{}).get("uri")==zh_uri)["params"]
+            require(any(d["source"]=="moraine-zh" and "expected i32, found bool" in d["message"]
+                        and d["range"]["start"]["line"]==1 for d in result["diagnostics"]), "Chinese LSP did not map the expected error")
+            send("textDocument/didChange", {"textDocument":{"uri":zh_uri,"version":2},"contentChanges":[{"text":zh.replace("真","1")}]})
+            result=fetch(lambda m:m.get("method")=="textDocument/publishDiagnostics" and m.get("params",{}).get("uri")==zh_uri and m["params"].get("version")==2)["params"]
+            require(result["diagnostics"]==[] and not (work/"中文草稿.zh").exists(), "Chinese LSP did not recover or wrote the draft")
             send("shutdown", ident=2)
             require(fetch(lambda m: m.get("id") == 2).get("result") is None, "LSP shutdown failed")
             send("exit")
@@ -136,7 +145,7 @@ def main():
         cli(work,"zh","check",chinese)
         require(cli(work,"zh","run",chinese)=="你好😀é👩‍💻\n","Chinese UTF-8 output mismatch")
         smoke_lsp(work, version)
-    print(f"Moraine SDK {version}: starter, lock, fmt, native build/run/test and stdio LSP passed; isolated HOME, edit/error/recovery and Chinese UTF-8 passed")
+    print(f"Moraine SDK {version}: starter, lock, fmt, native build/run/test and stdio LSP passed; isolated HOME, edit/error/recovery and Chinese UTF-8/draft diagnostics passed")
     return 0
 
 

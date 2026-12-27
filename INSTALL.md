@@ -1,4 +1,4 @@
-# 安装与官方扩展规划（0.99.5）
+# 安装与官方扩展规划（0.99.6）
 
 [GitHub source installation, extension export and project quickstart / GitHub 安装与实用开发](GETTING-STARTED.md)
 
@@ -7,11 +7,11 @@ Moraine SDK 是源码工具链预览，Apache-2.0 项目，现已公开 GitHub �
 1. 获取已受信来源提供的指定版本归档和独立核验的外部 SHA-256；本预览归档不是数字签名。对照外部 SHA 后，已有可信SDK可用 release verify 验证归档成员/安全路径/每项内容，不等同发布者验证。不要从未知来源执行SDK。
 2. 把已核验归档解包到新空目录（不覆盖旧SDK、不修改全局环境）。例如：
 
-    ARCHIVE=/absolute/path/moraine-0.99.5-sdk.tar.gz
+    ARCHIVE=/absolute/path/moraine-0.99.6-sdk.tar.gz
     shasum -a 256 "$ARCHIVE"  # Linux 可用 sha256sum
     install_dir="$(mktemp -d)"
     tar -xzf "$ARCHIVE" -C "$install_dir"
-    SDK="$install_dir/moraine-0.99.5"
+    SDK="$install_dir/moraine-0.99.6"
     "$SDK/moraine" --version
     "$SDK/moraine" doctor
 
@@ -34,7 +34,7 @@ macOS 若缺 Python/clang，请先在官方渠道自行准备并授权安装；d
     "$SDK/moraine" zh transpile "$work/hello.zh"
     "$SDK/moraine" zh run "$work/hello.zh"
 
-输出两行 你好，世界！ / Moraine，欢迎你 😀。中文与原生共享编译器，完全离线，不配置模型/Token。中文项目可通过 `moraine quickstart create zh-*` 初始化普通锁包项目；.zh LSP 仍有限。
+输出两行 你好，世界！ / Moraine，欢迎你 😀。中文与原生共享编译器，完全离线，不配置模型/Token。中文项目可通过 `moraine quickstart create zh-*` 初始化普通锁包项目；.zh LSP 可实时报告未保存草稿的错误（不含中文补全、跳转和格式化）。
 5. 业务库：明确在 moraine.json 声明依赖，使用既有本地 .morpkg、签名仓库缓存、resolve、project lock、--locked；不要把第三方源码直接写入SDK。签名 registry 认证包来源/版本和内容，**不能**用来冒称SDK发布归档已有签名。使用者仍须独立审批 capability，安装不执行脚本。
 
 ## 计划：官方IDE扩展与安全一键安装

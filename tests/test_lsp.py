@@ -71,7 +71,7 @@ class Client:
         return self.request('initialize',{'rootUri':root.as_uri(),'capabilities':{}})['result']
 
     def open(self,path,text,version=1):
-        self.send('textDocument/didOpen',{'textDocument':{'uri':path.as_uri(),'version':version,'languageId':'moraine','text':text}})
+        self.send('textDocument/didOpen',{'textDocument':{'uri':path.as_uri(),'version':version,'languageId':'moraine-zh' if path.suffix=='.zh' else 'moraine','text':text}})
 
     def change(self,path,version,*changes):
         self.send('textDocument/didChange',{'textDocument':{'uri':path.as_uri(),'version':version},'contentChanges':list(changes)})
@@ -105,6 +105,93 @@ class LanguageServerTests(unittest.TestCase):
             for f in (self.client.proc.stdin,self.client.proc.stdout,self.client.proc.stderr):
                 if not f.closed:f.close()
         self.addCleanup(clean)
+
+    def test_chinese_live_diagnostics_unicode_recovery_and_no_execution(self):
+        c=self.client;c.init(self.root)
+        path=self.root/'未保存😀.zh'
+        valid='函数 主() 返回 整数\n    输出 "你好😀"\n    设 数量: 整数 = 1\n    返回 数量\n'
+        c.open(path,valid);self.assertEqual(c.diag(path,1),[])
+        invalid=valid.replace('= 1','= 真')
+        c.change(path,2,{'text':invalid})
+        diagnostics=c.diag(path,2);self.assertEqual(len(diagnostics),1)
+        self.assertEqual(diagnostics[0]['source'],'moraine-zh')
+        self.assertIn('expected i32, found bool',diagnostics[0]['message'])
+        self.assertEqual(diagnostics[0]['range'],{'start':p(invalid,'真'),'end':p(invalid,'真',1)})
+        # Incremental UTF-16 edit after a non-BMP character; source range must
+        # include the extra surrogate unit, not a generated ASCII column.
+        broken=valid.replace('"你好😀"','"你好😀" 1')
+        where=p(invalid,'"你好😀"',len('"你好😀"'))
+        c.change(path,3,{'range':{'start':where,'end':where},'text':' 1'})
+        d=c.diag(path,3)[0]
+        self.assertIn('语句末尾',d['message'])
+        self.assertEqual(d['range'],{'start':p(broken,' 1',1),'end':p(broken,' 1',2)})
+        c.change(path,4,{'text':valid});self.assertEqual(c.diag(path,4),[])
+        self.assertEqual(c.ask('completion',path,p(valid,'返回 数量'))['result'],[])
+        self.assertIsNone(c.ask('hover',path,p(valid,'返回 数量'))['result'])
+        c.change(path,5,{'text':'#'+'x'*65536});self.assertIn('64 KiB',c.diag(path,5)[0]['message'])
+        c.change(path,6,{'text':valid});self.assertEqual(c.diag(path,6),[])
+        c.send('textDocument/didClose',{'textDocument':{'uri':path.as_uri()}})
+        self.assertEqual(c.diag(path),[])
+        self.assertFalse(path.exists());self.assertFalse(c.marker.exists())
+        self.assertEqual(c.stop(),(0,b''))
+
+    def test_chinese_locked_package_draft_and_tamper_no_writes(self):
+        import hashlib
+        c=self.client;c.init(self.root)
+        project=self.root/'应用'
+        subprocess.run([sys.executable,str(ROOT/'moraine.py'),'quickstart','create','zh-rest-dev',str(project)],
+                       cwd=self.root,check=True,capture_output=True,timeout=30)
+        path=project/'main.zh';valid=path.read_text();lock=project/'moraine.lock'
+        def snapshot():
+            return {str(p.relative_to(project)):hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in project.rglob('*') if p.is_file()}
+        before=snapshot()
+        c.open(path,valid);self.assertEqual(c.diag(path,1),[])
+        invalid=valid.replace('8765,','真,')
+        c.change(path,2,{'text':invalid})
+        d=c.diag(path,2)[0];self.assertIn('expected i32, found bool',d['message'])
+        self.assertEqual(d['range'],{'start':p(invalid,'真,',0),'end':p(invalid,'真,',1)})
+        c.change(path,3,{'text':valid});self.assertEqual(c.diag(path,3),[])
+        self.assertEqual(snapshot(),before);self.assertFalse((project/'.moraine').exists())
+        mod=project/'vendor/recordcrud/api.mor';data=mod.read_bytes()
+        mod.write_bytes(data+b'\n// tamper\n')
+        c.change(path,4,{'text':valid});self.assertIn('checksum mismatch',c.diag(path,4)[0]['message'])
+        mod.write_bytes(data)
+        c.change(path,5,{'text':valid});self.assertEqual(c.diag(path,5),[])
+        lockdata=lock.read_bytes();lock.unlink()
+        c.change(path,6,{'text':valid});self.assertIn('missing or invalid moraine.lock',c.diag(path,6)[0]['message'])
+        self.assertFalse(lock.exists());lock.write_bytes(lockdata)
+        c.change(path,7,{'text':valid});self.assertEqual(c.diag(path,7),[])
+        self.assertEqual(snapshot(),before);self.assertFalse(c.marker.exists())
+        # Symlink and out-of-workspace URI are refused before Chinese checking.
+        link=self.root/'link.zh';link.symlink_to(path)
+        for forbidden in (link,self.root.parent/'outside.zh'):
+            reply=c.request('textDocument/didOpen',{'textDocument':{'uri':forbidden.as_uri(),
+                'version':1,'languageId':'moraine-zh','text':valid}})
+            self.assertEqual(reply['error']['code'],-32602)
+        self.assertEqual(c.stop(),(0,b''))
+
+    def test_chinese_draft_cannot_expand_capabilities(self):
+        c=self.client;c.init(self.root)
+        project=self.root/'restricted';project.mkdir()
+        (project/'moraine.json').write_text(json.dumps({'version':1,'entry':'main.mor','name':'restricted',
+            'capabilities':[],'dependencies':{'records':{'path':'vendor/records','version':'1.0.0'}}}))
+        valid='函数 主() 返回 整数\n    返回 0\n'
+        path=project/'main.zh';path.write_text(valid)
+        def cli(*args):
+            return subprocess.run([sys.executable,str(ROOT/'moraine.py'),*map(str,args)],cwd=project,
+                                  check=True,capture_output=True,timeout=30).stdout
+        archives=self.root/'archives';cli('quickstart','export','records',archives)
+        cli('package','install','--project',project,'--alias','records',archives/'records.morpkg')
+        (project/'main.mor').write_bytes(cli('zh','lower','--project',project,path))
+        cli('project','lock','--project',project)
+        lock=project/'moraine.lock';before=lock.read_bytes()
+        c.open(path,valid);self.assertEqual(c.diag(path,1),[])
+        c.change(path,2,{'text':valid.replace('返回 0','输出 1\n    返回 0')})
+        d=c.diag(path,2)[0];self.assertIn('需要额外能力',d['message']);self.assertIn('stdout',d['message'])
+        c.change(path,3,{'text':valid});self.assertEqual(c.diag(path,3),[])
+        self.assertEqual(lock.read_bytes(),before);self.assertEqual(path.read_text(),valid)
+        self.assertFalse(c.marker.exists());self.assertEqual(c.stop(),(0,b''))
 
     def test_two_generic_parameters_and_domain_diagnostic(self):
         c=self.client;c.init(self.root)
