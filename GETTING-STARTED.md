@@ -1,4 +1,4 @@
-# Moraine 0.99.9 开发者预览：在另一台电脑开始开发
+# Moraine 0.100.0 开发者预览：在另一台电脑开始开发
 
 这是可从受信 GitHub 源码安装使用的开发者预览，不是 1.0 稳定版、已签名的公网安装器或公共扩展商店。源码仓库现已公开（Apache-2.0）；通过 HTTPS 匿名克隆无需 GitHub 登录或 AI Token。
 
@@ -8,8 +8,8 @@
 
 ```sh
 mkdir -p "$HOME/dev"
-git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.99.9"
-cd "$HOME/dev/moraine-0.99.9"
+git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.100.0"
+cd "$HOME/dev/moraine-0.100.0"
 # 若已另行收到验收通过的 commit SHA，请先核对并 git checkout --detach 该 SHA。
 git rev-parse HEAD
 ./moraine --version
@@ -66,9 +66,7 @@ curl --noproxy '*' -H 'Content-Type: application/json' --data-binary '{"id":7}' 
 编辑中文代码后：
 
 ```sh
-"$SDK/moraine" zh diagnose --project "$PWD" --locked main.zh
-"$SDK/moraine" zh lower --project "$PWD" main.zh > main.mor.new && mv main.mor.new main.mor
-"$SDK/moraine" project lock
+"$SDK/moraine" zh prepare --project "$PWD" --locked main.zh
 "$SDK/moraine" project build --locked
 ./.moraine/zhcruddev
 ```
@@ -163,3 +161,18 @@ Vite + Vue 单文件组件（独立 npm 锁文件），通过已受限的同源�
 ## 直接编写接口和本机数据库
 
 0.99.9 支持中文直接导入获准标准库、独占借用整数向量和固定字节串切片，无需额外包装包。参见 [实际 HTTP/SQLite/字节编码教程](examples/zh-direct-stdlib/README.md)。
+
+编辑已锁定的中文应用不再需要手工 lower、写文件和 lock。请显式执行：
+
+~~~sh
+"$SDK/moraine" quickstart create zh-direct-sqlite "$HOME/dev/projects/direct-db"
+cd "$HOME/dev/projects/direct-db"
+# 编辑 main.zh，随后：
+"$SDK/moraine" zh prepare --project . --locked main.zh
+"$SDK/moraine" project build --locked
+./.moraine/directdb
+~~~
+
+还有 zh-direct-codec 与 zh-direct-http（一次性本机接口）。prepare 只在原工程锁有效、能力不变和源码检查通过时更新同名 .mor 与锁；它不会运行代码、构建二进制或安装依赖。修改 manifest/依赖后仍须显式审阅并普通 project lock。失败不会写入未通过验收的代码；如系统断电中断两个文件的替换，锁定检查会拒绝错配，请审阅源码并重新显式锁定。
+
+真正的业务 JSON 读写也可在普通中文函数和普通包中完成，运行 `"$SDK/moraine" zh run "$SDK/examples/zh-direct-stdlib/json.zh"` 查看中文字段、显式失败处理和原生序列化结果。

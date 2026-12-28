@@ -58,3 +58,26 @@ JSON
 ~~~
 
 程序输出实际随机本机端口，5秒内在另一个终端请求一次 GET http://127.0.0.1:<端口>/health，响应200、JSON {"status":"中文接口正常"}，随后关闭。其他路径404，正确路径的非 GET 请求405，严格解析/重复查询参数错误400；未授权 --serve 无法由中文运行器发起服务。这是一次性路由示范，不是长期运行或生产服务器；长期 CRUD 可用已提供的 zh-rest-dev 普通包模板。只监听本机回环，不提供登录鉴权、跨域或公网部署。
+
+## 更快的已锁定项目方式（0.100.0）
+
+在 SDK 根目录，使用 quickstart create zh-direct-codec / zh-direct-http / zh-direct-sqlite，目标必须是尚不存在且 SDK 外的目录。例如：
+
+~~~sh
+"$SDK/moraine" quickstart create zh-direct-sqlite "$work/quick-db"
+cd "$work/quick-db"
+# 编辑 main.zh
+"$SDK/moraine" zh prepare --project . --locked main.zh
+"$SDK/moraine" project build --locked
+./.moraine/directdb
+~~~
+
+prepare 不运行、不构建、不改权限/依赖。仅在原锁有效时显式更新生成入口和锁。
+
+## 真实中文 JSON 字段与结果文本（0.100.0）
+
+~~~sh
+"$SDK/moraine" zh run "$SDK/examples/zh-direct-stdlib/json.zh"
+~~~
+
+从合成 JSON 请求读取名称、转义中文数量字段，显式解码字节向量、校验 UTF-8、在普通函数中创建拥有文本并调用标准库序列化，预期输出 {"名称":"商品","数量":42}。不使用业务包装包，不联网。对于超出 JS Number 精度的 ID，请使用十进制文本。

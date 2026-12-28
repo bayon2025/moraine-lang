@@ -64,6 +64,48 @@ class Quickstart(unittest.TestCase):
                 self.assertEqual((project / "main.mor").read_bytes(), before)
                 self.assertEqual((project / "main.zh").is_file(), name.startswith("zh-"))
 
+    def test_direct_quickstarts_and_edit_prepare_run(self):
+        import sqlite3
+        listing=self.command(QUICK,"list")
+        for template in ("zh-direct-codec","zh-direct-http","zh-direct-sqlite"):
+            self.assertIn(template.encode(),listing)
+            target=self.work/template
+            self.command(QUICK,"create",template,target)
+            self.assertEqual(target.stat().st_mode&0o777,0o700)
+            self.assertFalse((target/"vendor").exists())
+            self.assertFalse((target/".moraine").exists())
+            self.assertEqual(set(p.name for p in target.iterdir()),{"main.zh","main.mor","moraine.json","moraine.lock"})
+            self.command(CLI,"project","check","--locked","--project",target)
+            self.command(QUICK,"create",template,target,code=1)
+        codec=self.work/"zh-direct-codec"
+        self.command(CLI,"zh","run","--project",codec,"--locked",codec/"main.zh")
+        db=self.work/"zh-direct-sqlite";source=db/"main.zh"
+        source.write_text(source.read_text().replace("中文记录","新记录"))
+        self.command(CLI,"zh","prepare","--project",db,"--locked",source)
+        self.command(CLI,"project","build","--project",db,"--locked")
+        proc=subprocess.run([db/".moraine/directdb"],cwd=db,capture_output=True,timeout=5)
+        self.assertEqual(proc.returncode,0,proc.stderr)
+        with sqlite3.connect(db/"direct.db") as connection:
+            self.assertEqual(connection.execute("select id,title from records").fetchall(),[(9223372036854775807,"新记录")])
+        project=self.work/"zh-direct-http";source=project/"main.zh"
+        source.write_text(source.read_text().replace('"/health"','"/status"'))
+        self.command(CLI,"zh","prepare","--project",project,"--locked",source)
+        self.command(CLI,"zh","run","--project",project,"--locked",source,code=1)
+        self.command(CLI,"project","build","--project",project,"--locked")
+        import select
+        with subprocess.Popen([project/".moraine/directhttp"],cwd=project,stdout=subprocess.PIPE,stderr=subprocess.PIPE,bufsize=0) as proc:
+            try:
+                self.assertTrue(select.select([proc.stdout],[],[],10)[0])
+                port=int(proc.stdout.readline());client=http.client.HTTPConnection("127.0.0.1",port,timeout=3)
+                try:
+                    client.request("GET","/status");response=client.getresponse()
+                    self.assertEqual(response.status,200)
+                    self.assertEqual(json.loads(response.read()),{"status":"中文接口正常"})
+                finally:client.close()
+                self.assertEqual(proc.wait(timeout=5),0)
+            finally:
+                if proc.poll() is None:proc.kill();proc.wait()
+
     def test_public_cli_rest_template_ready_to_run_and_port_validation(self):
         import select
         import sqlite3

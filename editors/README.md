@@ -39,10 +39,10 @@ SDK="$(pwd -P)"
 cd "$SDK/editors/vscode"
 npm ci --ignore-scripts
 npm test
-npm run package:local -- --out /tmp/moraine-language-0.99.9.vsix
+npm run package:local -- --out /tmp/moraine-language-0.100.0.vsix
 ```
 
-在 VS Code 扩展面板右上角选择“从 VSIX 安装”（Install from VSIX），选中上面文件。或使用已安装的 `code --install-extension /tmp/moraine-language-0.99.9.vsix`。安装是使用者明确触发的本机操作，不修改系统或已有其他扩展。其他兼容编辑器如支持同一扩展宿主接口，可选择安装 VSIX；尚未对其逐一验证。
+在 VS Code 扩展面板右上角选择“从 VSIX 安装”（Install from VSIX），选中上面文件。或使用已安装的 `code --install-extension /tmp/moraine-language-0.100.0.vsix`。安装是使用者明确触发的本机操作，不修改系统或已有其他扩展。其他兼容编辑器如支持同一扩展宿主接口，可选择安装 VSIX；尚未对其逐一验证。
 
 在编辑器打开**一个可信本地工程目录**，命令面板依次选择 `Moraine: Select Local SDK / 选择本地 SDK`（选择 SDK 根目录）、`Moraine: Start Language Server / 启动语言服务`。打开 `.mor` / `.zh` 即可接收支持范围内的诊断。`Moraine: Stop Language Server / 停止语言服务` 断开。被拒绝的/未信任工作区仍可被动高亮；不自动启动、下载、编译、更新锁、执行项目或联网。SDK 路径只读取用户机器级设置，工程配置不能覆盖；远程/多根工作区暂不支持。
 

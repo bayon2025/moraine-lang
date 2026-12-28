@@ -467,6 +467,80 @@ pub fn member(b: borrow [u8], at: u32, end: u32, key: [u8]) -> u32 {
     return invalid();
 }
 
+// Explicit UTF-8 scalar comparison; no normalization or case folding.
+// Keep the older ASCII accessor above unchanged for existing schemas.
+fn key_equal_utf8(b:borrow [u8],at:u32,end:u32,key:borrow [u8])->bool {
+    var i:u32=at+1u32;
+    var j:u32=0u32;
+    while i<end-1u32 {
+        if j>=len(key) {return false;}
+        if b[i]==92u8 {
+            let v:u32=escape(borrow b,i,end);
+            if v==invalid() {return false;}
+            let n:u32=utf8.width(borrow key,j,len(key));
+            if n==0u32 {return false;}
+            // Decode an unsigned scalar using only integer operations, so
+            // existing freestanding users never acquire a floating-point ABI.
+            var scalar:u32=widen_u32(key[j]);
+            if n==2u32 {scalar=scalar-192u32;}
+            if n==3u32 {scalar=scalar-224u32;}
+            if n==4u32 {scalar=scalar-240u32;}
+            var k:u32=1u32;
+            while k<n {
+                scalar=scalar*64u32+widen_u32(key[j+k])-128u32;
+                k=k+1u32;
+            }
+            if scalar!=v {return false;}
+            i=i+escape_size(borrow b,i,v);
+            j=j+n;
+        } else {
+            let n:u32=utf8.width(borrow b,i,end-1u32);
+            if n==0u32 || n>len(key)-j {return false;}
+            var k:u32=0u32;
+            while k<n {
+                if b[i+k]!=key[j+k] {return false;}
+                k=k+1u32;
+            }
+            i=i+n;
+            j=j+n;
+        }
+    }
+    return j==len(key);
+}
+
+// Inspect one complete object value at the supplied offset. A malformed
+// lookup key or object is invalid; an absent key and a duplicate selected
+// key have the same distinct sentinels as member(). No allocation.
+pub fn member_utf8(b:borrow [u8],at:u32,end:u32,key:borrow [u8])->u32 {
+    if len(key)>65536u32 {return invalid();}
+    match utf8.count(borrow key,len(key)) {
+        ok(n) {}
+        err(e) {return invalid();}
+    }
+    let object_end:u32=value_end(borrow b,at,end);
+    if object_end==invalid() {return invalid();}
+    let first:u32=skip(borrow b,at,object_end);
+    if first>=object_end || b[first]!=123u8 {return invalid();}
+    var i:u32=skip(borrow b,first+1u32,object_end);
+    var found:u32=absent();
+    while i<object_end {
+        if b[i]==125u8 {return found;}
+        let key_stop:u32=string_end(borrow b,i,object_end);
+        let colon:u32=skip(borrow b,key_stop,object_end);
+        let start:u32=skip(borrow b,colon+1u32,object_end);
+        if key_equal_utf8(borrow b,i,key_stop,borrow key) {
+            if found!=absent() {return duplicate();}
+            found=start;
+        }
+        let stop:u32=value_end(borrow b,start,object_end);
+        i=skip(borrow b,stop,object_end);
+        if i>=object_end {return invalid();}
+        if b[i]==125u8 {return found;}
+        i=skip(borrow b,i+1u32,object_end);
+    }
+    return invalid();
+}
+
 pub fn integer(b: borrow [u8], at: u32, end: u32) -> outcome {
     let stop: u32 = value_end(borrow b, at, end);
     if stop == invalid() {

@@ -25,6 +25,12 @@ STARTERS = {**{name: path + "/app" for name, path in EXAMPLES.items()},
             **{"zh-" + name: path + "/zh-app" for name, path in EXAMPLES.items()},
             "zh-crud-dev": "record-crud/zh-dev-app",
             "zh-rest-dev": "record-crud/zh-rest-dev-app"}
+DIRECT_STARTERS = {
+    "zh-direct-codec": ("codec.zh", "directcodec", ["heap"]),
+    "zh-direct-http": ("http.zh", "directhttp", ["heap", "stdout", "stderr", "net.loopback"]),
+    "zh-direct-sqlite": ("sqlite.zh", "directdb", ["heap", "db.local"]),
+}
+TEMPLATES = sorted(set(STARTERS) | set(DIRECT_STARTERS))
 
 
 
@@ -87,7 +93,7 @@ def run(argv=None):
     p.add_argument("name", choices=sorted(PACKAGES))
     p.add_argument("directory", type=Path)
     p = commands.add_parser("create", help="create a new locked project; no native build or run")
-    p.add_argument("template", choices=sorted(STARTERS))
+    p.add_argument("template", choices=TEMPLATES)
     p.add_argument("directory", type=Path)
     p.add_argument("--port", type=int, help="listen port (0 or 1024–65535) for zh-crud-dev or zh-rest-dev")
     args = parser.parse_args(argv)
@@ -100,7 +106,7 @@ def run(argv=None):
         print("Extensions (name@version):")
         for name, path in PACKAGES.items():
             print(f"  {name}@{manifest(ROOT / 'examples' / path)['package_version']}")
-        print("Templates: " + ", ".join(sorted(STARTERS)))
+        print("Templates: " + ", ".join(TEMPLATES))
         return
     target = args.directory.parent.resolve(strict=True) / args.directory.name
     if target.exists() or target.is_symlink():
@@ -118,8 +124,15 @@ def run(argv=None):
             publish(archives, target)
         else:
             project = work / "project"
-            source = ROOT / "examples" / STARTERS[args.template]
-            shutil.copytree(source, project)
+            if args.template in DIRECT_STARTERS:
+                source, name, caps = DIRECT_STARTERS[args.template]
+                project.mkdir(mode=0o700)
+                shutil.copyfile(ROOT / "examples" / "zh-direct-stdlib" / source, project / "main.zh")
+                (project / "moraine.json").write_text(json.dumps({"version": 1, "name": name,
+                    "entry": "main.mor", "capabilities": caps})+"\n", encoding="utf-8")
+            else:
+                source = ROOT / "examples" / STARTERS[args.template]
+                shutil.copytree(source, project)
             if args.port is not None:
                 entry = project / "main.zh"
                 source_text = entry.read_text(encoding="utf-8")

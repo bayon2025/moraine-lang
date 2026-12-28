@@ -1,6 +1,15 @@
 # Validation ledger / 验证记录
 
-## Active developer preview (0.99.9, 2026-12-28)
+## Active developer preview (0.100.0, 2026-12-28)
+
+| Exact candidate target | Actual result, 437 tests in 95 modules |
+|---|---|
+| Intel macOS x86_64 / Python 3.11 / Clang | 429 passed, 8 platform skips |
+| Linux x86_64 / Python 3.12 / LLVM 19.1 / QEMU 10.0.13 + SeaBIOS | 431 passed, 6 platform skips |
+
+All 24 changed source and guide files match SHA-256 across independent candidates. The focused 17 tests pass on macOS (33.056 s) and Linux (74.016 s). Explicit locked Chinese prepare checks a private project snapshot and then refreshes the same-named entry and lock only; real archived-package edits retain exact dependency contents, and stale or tampered locks, insufficient capabilities, invalid source and concurrent prepare are refused. Injected failure of the second file replacement restores the original entry; a hard interruption between separately atomic replacements is detected by locked checks, not a two-file atomic transaction. Three direct no-package templates create locked source-only projects and actually run edited SQLite data and HTTP routes. The opt-in Unicode JSON accessor matches raw and escaped scalar keys, detects selected duplicates and rejects malformed UTF-8; previous ASCII API and no-FPU kernel profile remain unchanged. Ordinary Chinese helper functions can build owned text, propagate typed outcomes, use checked byte prefixes and return owned text through independent ordinary packages. Real JSON parse/serialize output contains Chinese keys, and invalid or >1 MiB append preserves text. Exact 0.99.8 and 0.99.9 sources passed all four hosted [CI #19](https://github.com/bayon2025/moraine-lang/actions/runs/52144481685) and [CI #20](https://github.com/bayon2025/moraine-lang/actions/runs/52147720864) matrix jobs; source tags v0.99.8 and v0.99.9 are public. 0.100.0 remote CI is separate. No production guarantees, expanded network authority or signed installer.
+
+## Previous verified developer preview (0.99.9, 2026-12-28)
 
 | Exact candidate target | Actual result, 425 tests in 92 modules |
 |---|---|

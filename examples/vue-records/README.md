@@ -35,7 +35,7 @@ dependencies are pinned by package-lock.json and installed separately;
 the SDK does not vendor their code or binary artifacts.
 
 ```sh
-SDK="$HOME/dev/moraine-0.99.9" # adjust to your actual SDK directory
+SDK="$HOME/dev/moraine-0.100.0" # adjust to your actual SDK directory
 cd "$SDK/examples/vue-records"
 npm ci --ignore-scripts
 npm run dev

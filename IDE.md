@@ -187,3 +187,5 @@ package interface ARCHIVE [--dependency ARCHIVE ...] 以及 package compare OLD 
 0.96 新 std:httpclient 与 modelclient API 为普通模块签名；无新 capability schema 或中文 flag。普通包版本 modelclient 1.1.0、petdemo 1.2.0；生成锁需显式安装，旧锁不改。无通用 async 关键字。
 
 0.97 blit_rgba/blit_png 是 std:desktop 普通函数，capability schema不变，当前SDL可选host增加既有zlib依赖，无自动安装。modelclient 1.2.0/petdemo 1.3.0 必须显式重锁，不改变旧SDK。中文入口与普通包同编译器；无新语法/IDE权限。
+
+0.100.0：用户显式 CLI 操作 zh prepare --project ROOT --locked SOURCE.zh 可验证并更新原锁定入口与锁；IDE/LSP 仍保持只读，不在保存或诊断时偷偷执行 prepare。

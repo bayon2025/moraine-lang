@@ -27,7 +27,7 @@ def result_owner(parts):
     if not match:return None
     good=match[1]
     return good if good in OWNERS.values() or good in VECTOR_NATIVE or re.fullmatch(r"zh_[0-9a-f]+\.[A-Za-z_][A-Za-z0-9_]*",good) else None
-WORDS=set(TYPES)|set(VECTORS)|{"文本","导入","借用","函数","模块","公开","可变","字节串","切片","设","常量","令","若","否则","当","返回","输出","真","假","参数数量","参数匹配","参数文本有效","结果","匹配","成功","失败","字节数","追加参数文本","移动","元素数","追加元素","取末元素","向量","转入文本","取出文本","情形","尝试","且","或","跳出","继续"}
+WORDS=set(TYPES)|set(VECTORS)|{"文本","导入","借用","函数","模块","公开","可变","字节串","切片","设","常量","令","若","否则","当","返回","输出","真","假","参数数量","参数匹配","参数文本有效","结果","匹配","成功","失败","字节数","追加文本","追加参数文本","移动","元素数","追加元素","取末元素","向量","转入文本","取出文本","情形","尝试","且","或","跳出","继续"}
 PUNCT=str.maketrans("（）［］，：＝＋－＊／％＜＞！；","()[],:=+-*/%<>!;")
 NUMBER=re.compile(r'[0-9]+\.[0-9]+(?:[eE][+-]?[0-9]+)?(?:f32|f64)?|[0-9]+(?:[iu](?:8|16|32|64))?')
 OPS=("&&","||","==","!=","<=",">=","+=","-=","*=","/=","%=","(",")",",",":",".","=","+","-","*","/","%","<",">","!")
@@ -206,6 +206,26 @@ class Line:
             if self.binding_kind(name.text)!="byte-literal":raise ZhError(name,"切片仅支持具名常量字节串")
             native=encoded(name.text)
             out=[("slice",t),("(",t),(native,name),(",",t),("0u32",t),(",",t),("len",t),("(",t),(native,name),(")",end),(")",end)]
+        elif t.text=="追加文本":
+            self.need("(");dest=self.name();comma=self.need(",")
+            if self.is_text(dest.text)!="owner":raise ZhError(dest,"追加文本需要具名拥有文本")
+            prefix=[("str_append",t),("(",t),(encoded(dest.text),dest),(",",comma)]
+            if self.peek().text.startswith('"'):
+                literal=self.literal()
+                out=prefix+[(literal.text,literal),(")",self.need(")"))]
+            else:
+                borrow=self.need("借用");source=self.name()
+                if source.text==dest.text:
+                    raise ZhError(source,"追加文本不能借用目标自身")
+                native=encoded(source.text)
+                args=prefix+[("borrow",borrow),(native,source)]
+                if self.binding_kind(source.text)=="vec_u8":
+                    count=self.need(",")
+                    out=args+[(",",count)]+self.expr(1,depth+1)+[(")",self.need(")"))]
+                elif self.is_text(source.text):
+                    end=self.need(")")
+                    out=args+[(",",comma),("len",t),("(",t),(native,source),(")",end),(")",end)]
+                else:raise ZhError(source,"追加文本需要另一个具名文本，或带明确字节数的拥有字节向量")
         elif t.text=="字节数":
             self.need("(");name=self.name();end=self.need(")")
             if not self.is_text or not self.is_text(name.text):raise ZhError(name,"字节数需要具名拥有文本或只读借用文本")
@@ -414,11 +434,20 @@ class Frontend:
                     continue
                 if line.peek().text=="文本":
                     text_type=line.take()
-                    if t.text!="设" or not self.in_main:raise ZhError(text_type,"文本目前仅支持主函数中通过设创建的拥有变量")
-                    line.need("=");literal=line.literal();line.done()
+                    if t.text!="设":raise ZhError(text_type,"拥有文本必须使用设")
+                    eq=line.need("=");attempt=line.accept("尝试")
+                    if attempt:
+                        value=line.expr();line.done()
+                        parts=[("using",t),(encoded(name.text),name),(":",colon),("string_utf8",text_type),("=",eq),("try",attempt)]+value+[(";",t)]
+                    elif line.peek().text=="文本":
+                        ctor=line.take();line.need("(");line.need(")");line.done()
+                        parts=[("using",t),(encoded(name.text),name),("=",eq),("string_utf8()",ctor),(";",t)]
+                    else:
+                        if not self.in_main:raise ZhError(text_type,"普通函数请用 文本() 创建，再显式追加文本并处理失败")
+                        literal=line.literal();line.done()
+                        self.out.emit(depth,[("using",t),(encoded(name.text),name),("=",colon),("string_utf8()",text_type),(";",t)])
+                        parts=self.append_text(t,name,literal)
                     self.has_text=True;self.frames[-1][name.text]="owner"
-                    self.out.emit(depth,[("using",t),(encoded(name.text),name),("=",colon),("string_utf8()",text_type),(";",t)])
-                    parts=self.append_text(t,name,literal)
                     if comment:parts.append((comment.text,comment))
                     self.out.emit(depth,parts);continue
                 if line.peek().text in VECTORS or line.peek().text=="向量":
@@ -698,6 +727,85 @@ def locked_snapshot(root,config,mor,destination,draft=False):
     resolve_project(destination/"moraine.json",config,locked=True)
     return destination/config["entry"]
 
+def prepare_locked(root,config,relative,data,out,compiler,source_path,source):
+    """Explicitly refresh a locked Chinese application's own entry and lock.
+    Never resolve new dependencies or widen capabilities; validate before writing.
+    Each replacement is atomic; a hard interruption between them fails locked
+    checks rather than running mismatched code. Ordinary I/O failures roll back.
+    """
+    import fcntl
+    from moraine_packages import (resolve_project,safe_read,open_directory,MAX_LOCK,
+                                  MAX_MANIFEST,MAX_SOURCE)
+    entry=Path(config["entry"])
+    if relative!=entry.with_suffix(".zh"):
+        raise ValueError("prepare 仅更新与 manifest 入口同目录同名的 .zh/.mor")
+    root_fd=open_directory(root,())
+    entry_fd=None
+    try:
+        try:fcntl.flock(root_fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:raise ValueError("已有中文 prepare 在此项目运行") from None
+        entry_fd=open_directory(root,entry.parts[:-1])
+        old_source=safe_read(root,entry,MAX_SOURCE)
+        old_lock=safe_read(root,"moraine.lock",MAX_LOCK)
+        old_manifest=safe_read(root,"moraine.json",MAX_MANIFEST)
+        # Validate the old lock and all exact archive-installed package contents.
+        with tempfile.TemporaryDirectory(prefix="moraine-zh-prepare-") as tmp:
+            stage=Path(tmp).resolve()
+            generated=out.source().encode("utf-8")
+            staged_entry=locked_snapshot(root,config,out.source(),stage,draft=True)
+            staged_entry.write_bytes(generated)
+            result=subprocess.run([sys.executable,str(compiler),"project","lock","--project",str(stage)],capture_output=True,text=True,timeout=30)
+            if result.returncode:
+                translate_diagnostic(result,source_path,source,staged_entry,out.spans);return 1
+            resolve_project(stage/"moraine.json",config,locked=True)
+            new_lock=safe_read(stage,"moraine.lock",MAX_LOCK)
+        # Reject any concurrent source, manifest, lock or dependency edit. File
+        # writes below use pinned directory descriptors and same-filesystem rename.
+        resolve_project(root/"moraine.json",config,locked=True)
+        if (safe_read(root,relative,65536)!=data or safe_read(root,entry,MAX_SOURCE)!=old_source
+            or safe_read(root,"moraine.lock",MAX_LOCK)!=old_lock
+            or safe_read(root,"moraine.json",MAX_MANIFEST)!=old_manifest):
+            raise ValueError("prepare 期间项目已变更，请重新执行")
+        if generated==old_source and new_lock==old_lock:
+            print("中文入口与锁已是最新");return 0
+        def mode(fd,name):
+            info=os.stat(name,dir_fd=fd,follow_symlinks=False)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1:
+                raise ValueError("prepare 文件必须是普通非链接文件")
+            return stat.S_IMODE(info.st_mode)&0o777
+        entry_mode=mode(entry_fd,entry.name);lock_mode=mode(root_fd,"moraine.lock")
+        with tempfile.TemporaryDirectory(prefix=".moraine-zh-prepare-",dir=root) as work:
+            stage_fd=open_directory(Path(work),())
+            try:
+                def saved(name,content,permissions):
+                    fd=os.open(name,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,permissions,dir_fd=stage_fd)
+                    with os.fdopen(fd,"wb") as stream:
+                        os.fchmod(stream.fileno(),permissions)
+                        stream.write(content);stream.flush();os.fsync(stream.fileno())
+                saved("new.mor",generated,entry_mode)
+                saved("old.mor",old_source,entry_mode)
+                saved("new.lock",new_lock,lock_mode)
+                # Ensure no intervening editor or package change while staging durable files.
+                resolve_project(root/"moraine.json",config,locked=True)
+                if (safe_read(root,relative,65536)!=data or safe_read(root,entry,MAX_SOURCE)!=old_source
+                    or safe_read(root,"moraine.lock",MAX_LOCK)!=old_lock
+                    or safe_read(root,"moraine.json",MAX_MANIFEST)!=old_manifest):
+                    raise ValueError("prepare 期间项目已变更，请重新执行")
+                os.replace("new.mor",entry.name,src_dir_fd=stage_fd,dst_dir_fd=entry_fd)
+                try:
+                    os.replace("new.lock","moraine.lock",src_dir_fd=stage_fd,dst_dir_fd=root_fd)
+                except OSError:
+                    # Do not roll over a fresh editor change.
+                    if safe_read(root,entry,MAX_SOURCE)==generated:
+                        os.replace("old.mor",entry.name,src_dir_fd=stage_fd,dst_dir_fd=entry_fd)
+                    raise
+            finally:os.close(stage_fd)
+        resolve_project(root/"moraine.json",config,locked=True)
+        print("已更新 "+entry.as_posix()+" 和 moraine.lock");return 0
+    finally:
+        if entry_fd is not None:os.close(entry_fd)
+        os.close(root_fd)
+
 def diagnose_overlay(source,path,project_root,target):
     """Check an unsaved Chinese draft without building, running or changing files."""
     from moraine import Compiler,Modules,Error
@@ -745,7 +853,7 @@ def diagnose_overlay(source,path,project_root,target):
 
 def main(argv=None):
     parser=argparse.ArgumentParser(prog="moraine zh",description="实验性确定性中文前端；无AI调用。")
-    parser.add_argument("command",choices=("check","transpile","map","run","lower","diagnose"));parser.add_argument("source",type=Path)
+    parser.add_argument("command",choices=("check","transpile","map","run","lower","diagnose","prepare"));parser.add_argument("source",type=Path)
     parser.add_argument("--project",type=Path);parser.add_argument("--locked",action="store_true")
     parser.add_argument("--serve",action="store_true",help="明确许可一次有时间上限的本机回环服务运行")
     parser.add_argument("--connect",action="store_true",help="明确许可一次有时间上限的本机HTTP(S)客户端运行")
@@ -792,7 +900,7 @@ def main(argv=None):
             if relative.suffix!=".zh":raise ValueError("中文项目源码需要项目内 .zh 文件")
             data=safe_read(root,relative,65536)
         else:
-            if args.locked or args.command in ("lower","diagnose"):raise ValueError("项目模式需要 --project")
+            if args.locked or args.command in ("lower","diagnose","prepare"):raise ValueError("项目模式需要 --project")
             fd=os.open(args.source,os.O_RDONLY|os.O_NONBLOCK|os.O_NOFOLLOW)
             with os.fdopen(fd,"rb") as f:
                 if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):raise ValueError("需要普通文件")
@@ -811,6 +919,9 @@ def main(argv=None):
             sys.stdout.write(mor);return 0
         if config is not None and not set(out.capabilities)<=set(config["capabilities"]):
             raise ValueError("中文源码需要额外能力："+", ".join(sorted(set(out.capabilities)-set(config["capabilities"]))))
+
+        if args.command=="prepare":
+            return prepare_locked(root,config,relative,data,out,compiler,args.source,source)
 
         with tempfile.TemporaryDirectory(prefix="moraine-zh-") as tmp:
             temporary=Path(tmp).resolve()

@@ -284,3 +284,6 @@ BIGINT/UNSIGNED，检查 NULL、列种类、范围和句柄；MAX/MIN
 typed error 1。原 i32 及仅本机的凭据、连接、权限、语法、事务策略
 不变；不连接任何用户生产数据库。MySQL native 测试需要已安装的
 Oracle 8.x 客户端和隔离服务端，其他环境如实跳过。
+
+### Unicode JSON 成员（0.100.0）
+std:json.member_utf8(borrow input, at, end, borrow key) 是显式的UTF-8成员查找，接受具名只读字节借用，最大65536字节，先校验完整对象和查找键；支持原始字符和JSON转义（包括surrogate pair），按Unicode scalar精确比较。与 member 相同区分 invalid、absent、duplicate（所查字段重复）；不做归一化/大小写规则，不改旧ASCII API，不分配、不使用浮点或宿主ABI。中文可用 owned 文本+借用，配合 decode_string、追加文本显式转换有效UTF-8字节前缀。
