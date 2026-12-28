@@ -15,16 +15,16 @@ cd moraine-lang
 ./moraine quickstart list
 ```
 
-- [从 GitHub 安装，中文接口、桌面与扩展快速开发](GETTING-STARTED.md)。
+- [安装与快速入门](GETTING-STARTED.md)。
 - [Offline setup (English)](INSTALL.en.md) · [中文安装与第一个程序](INSTALL.md) · [语言规范](SPEC.md) · [验证与平台支持](VALIDATION.md)。
-- [原生 CLI 文件工具](examples/morstat) · [本机HTTP + SQLite CRUD](examples/record-crud/README.md) · [本机MySQL](examples/mysql-records/README.md) · [中文/英文桌面与合成模型](examples/configured-desktop/README.md)。这些是可独立编译、明确锁包的验收样例，不是商用框架或真实百炼。
+- [原生 CLI 文件工具](examples/morstat) · [本机HTTP + SQLite CRUD](examples/record-crud/README.md) · [本机MySQL](examples/mysql-records/README.md) · [中文/英文桌面与合成模型](examples/configured-desktop/README.md)。这些示例可独立编译并显式锁定依赖，不代表生产级框架或公网模型接入能力。
 - [IDE/LSP 与本地语法配置](IDE.md) · [中文确定性语法](CHINESE.md) · [包生态与信任](PACKAGES.md)。不依赖 AI Token 才能写中文程序。
 - [公开预览和1.0余项](APP-VALIDATION.md) · [贡献](CONTRIBUTING.md) · [安全报告限制](SECURITY.md) · [许可和依赖出处](THIRD_PARTY_NOTICES.md)。当前没有公开或已签名的公共 SDK 安装服务；最新提交的 CI 状态应查看仓库 Actions。
 
 
 ## Release policy / 发布定位
 
-0.x 是开发者预览，当前源 SDK 本地验证、可重建并不意味着已经公开发布或具有1.0稳定兼容性。目标先使公开源码发布达到明确门槛（版本化规范与中文语义映射，module/ABI/capability/lock/trust 合同，测试与CI可复现，许可/出处/隐私审计，干净安装与平台矩阵、贡献及安全报告），再逐步稳定1.0核心兼容。应用样例是验收工程，领域能力应作为可选软件包提供，详见 [ROADMAP.md](ROADMAP.md) 和 [APP-VALIDATION.md](APP-VALIDATION.md)。当前不存在可承诺的公开发行或生产认证；本地验证与当前提交的远端CI应分开核验，不将历史结果推广到新版本。
+Moraine 0.x 以公开源代码和开发者预览形式分发，不保证 1.0 稳定兼容性或生产认证。发布验收涵盖版本化语言规范、中文语义映射、模块与 ABI、能力控制、依赖锁定与信任模型、可复现测试、许可及来源审核、干净安装与平台矩阵。领域能力通过可选软件包提供，而非编译器内置业务逻辑。具体范围与演进计划参见 [ROADMAP.md](ROADMAP.md)、[APP-VALIDATION.md](APP-VALIDATION.md) 和 [VALIDATION.md](VALIDATION.md)。每个提交的本地验证与远端 CI 独立记录；历史结果不自动适用于后续版本。
 
 In 0.21: hosted programs can print text, compare CLI arguments, and safely create a new output file without hand-written C declarations. See [morcopy](examples/morcopy/main.mor) and the [Chinese quick start](START.md).
 

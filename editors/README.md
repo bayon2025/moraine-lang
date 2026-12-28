@@ -12,7 +12,7 @@
 
 语言 ID `moraine` / `moraine-zh`，后缀 `.mor` / `.zh`。命令 `<SDK 绝对路径>/moraine`，参数 `lsp`，传输为 stdio，位置编码 UTF-16。把带 `moraine.json` 的目录设为工作区。手动运行服务器会等协议消息，不会打印操作提示。
 
-Neovim 0.10+ 的参考配置（本机没有打开 Neovim 或其它 IDE 验证；实际服务器已用真 stdio 客户端跑过）：
+Neovim 0.10+ 参考配置（已通过独立 stdio 客户端验证服务端协议，尚未进行 Neovim 集成验收）：
 
 ```lua
 vim.filetype.add({ extension = { mor = "moraine", zh = "moraine-zh" } })
@@ -32,7 +32,7 @@ vim.api.nvim_create_autocmd("FileType", {
 
 ## VS Code 本地语言扩展（0.99.7+）
 
-源码包含 TextMate 高亮、注释、括号与正式 stdio LSP 客户端。可安装本地 VSIX，无需 GitHub 登录、Marketplace 账号、系统权限或 AI Token。使用者需已有 SDK、Node.js 22+、npm 以及 VS Code 1.82+。在源码 SDK 目录执行：
+源码包含 TextMate 高亮、注释、括号与正式 stdio LSP 客户端。可安装本地 VSIX，无需 GitHub 登录、Marketplace 账号、系统权限或 AI Token。本地 VSIX 安装需要 SDK 和兼容编辑器；从源码构建还需要 Node.js 22+、npm。目标编辑器为 VS Code 1.82+。在源码 SDK 目录执行：
 
 ```sh
 SDK="$(pwd -P)"
@@ -57,3 +57,5 @@ npm run package:local -- --out /tmp/moraine-language-0.100.0.vsix
 0.99.8：增加 `模块` / `公开` 高亮，中文模块作者缓冲也实时诊断；普通包的最终锁定与权限仍由 project check 负责。
 
 0.99.9：增加 可变 / 字节串 / 切片 高亮，标准库的类型、能力及锁定检查继续由原生编译器诊断。
+
+0.100.0：增加 追加文本 语法高亮。实际 VS Code 语言服务与 TRAE VSIX 安装验收范围详见验证记录。

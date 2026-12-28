@@ -8,8 +8,9 @@ installed Python and native toolchain. See [verified platforms](VALIDATION.md).
 Use Python 3.11 or 3.12; the tested combinations are Intel macOS with Apple
 Clang, and x86-64 Linux with the configured LLVM C library and GNU C tools.
 QEMU and OpenSSL are optional for the kernel and signed registry examples,
-respectively. No global installer, public download service, official editor
-extension, bundled compiler, or signed SDK update is claimed.
+respectively. The SDK does not bundle a compiler or global installer, and signed
+SDK updates are not yet available. An optional local VSIX extension is documented
+in [Editor integration](editors/README.md); Marketplace publication is not claimed.
 
 1. Obtain the archive and its expected SHA-256 independently from a trusted
    distributor. Match the digest before extraction. The archive manifest is
