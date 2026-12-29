@@ -20,7 +20,7 @@ def build(root, template, name):
     project = root / name
     for args in (("new", project, "--template", template),
                  ("project", "build", "--locked", "--project", project)):
-        subprocess.run([sys.executable, ROOT / "moraine.py", *args], check=True, timeout=60)
+        subprocess.run([sys.executable, "-E","-s","-S","-B","-X","pycache_prefix=/dev/null", ROOT / "moraine.py", *args], check=True, timeout=60)
     return project / ".moraine" / name
 
 

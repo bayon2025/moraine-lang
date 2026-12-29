@@ -617,7 +617,7 @@ def demo():
     spec.loader.exec_module(fixture)
     require(fixture.installed(),"demo requires an existing Oracle MySQL 8 server and development tools")
     def run(*args):
-        subprocess.run([sys.executable,ROOT/"moraine.py",*args],check=True)
+        subprocess.run([sys.executable,"-E","-s","-S","-B","-X","pycache_prefix=/dev/null",ROOT/"moraine.py",*args],check=True)
     with tempfile.TemporaryDirectory() as tmp:
         app=Path(tmp)/"shop"
         run("new",app,"--template","zh-orm")
@@ -654,7 +654,7 @@ def main(argv):
             from moraine_archive import pack
             archive=project/"orm.morpkg"
             pack(project,archive)
-            subprocess.run([sys.executable,ROOT/"moraine.py","package","interface",archive],
+            subprocess.run([sys.executable,"-E","-s","-S","-B","-X","pycache_prefix=/dev/null",ROOT/"moraine.py","package","interface",archive],
                            check=True,stdout=subprocess.DEVNULL)
             dest.mkdir(mode=0o700)
             try:os.replace(project,dest)

@@ -16,9 +16,11 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 sys.path.insert(0,str(ROOT/"tests"))
 
-CORE=("test_release","test_capabilities","test_net","test_lsp","test_zh")
+CORE=("test_release","test_capabilities","test_net","test_lsp","test_zh",
+      "test_sdk_online.SignedSDKTests.test_normal_runtime_no_sdk_bytecode_cache")
 PROXY=("test_deploy.ProxyContractTests",)
-DATABASE=("test_mysql","test_admin","test_deploy.DeploymentTests")
+DATABASE=("test_mysql","test_admin","test_deploy.DeploymentTests",
+          "test_sdk_online.SignedSDKTests.test_first_backend_from_online_install")
 
 
 def require(condition,message):

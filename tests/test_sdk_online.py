@@ -248,6 +248,60 @@ class SignedSDKTests(unittest.TestCase):
         self.assertIn("digest",self.cmd("rollback","--root",self.root,"--version",self.v1,code=1))
         self.assertEqual(self.active(),self.v2)
 
+    def test_normal_runtime_no_sdk_bytecode_cache(self):
+        """Ordinary installed CLI and child commands do not populate Python caches."""
+        home=self.local/"clean-home";home.mkdir()
+        self.root=home/".local/share/moraine/sdk"
+        # Empty, ordinary interpreter configuration directories. No code,
+        # bytecode, import hooks or tampered SDK files are constructed here.
+        pythonpath=home/"python-libraries";pythonpath.mkdir()
+        configured_cache=home/"python-cache"
+        env=os.environ.copy()
+        env.update(HOME=str(home),PYTHONPATH=str(pythonpath),
+                   PYTHONUSERBASE=str(home/"python-user"),PYTHONPYCACHEPREFIX=str(configured_cache))
+        launch=[sys.executable,"-E","-s","-S","-B","-X","pycache_prefix=/dev/null"]
+        with self.server(self.r1) as (url,calls):
+            result=subprocess.run([*launch,self.bootstrap,"install","--root",self.root,"--url",url,
+                "--version",self.v1,"--public-key",self.pub,"--fingerprint",self.fp,"--ca-file",self.cert,
+                "--allow-loopback"],cwd=home,env=env,capture_output=True,text=True,timeout=180)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(len(calls),3)
+        installed=self.root/"current"
+        env["PATH"]=str(installed)+os.pathsep+env["PATH"]
+        self.assertEqual(shutil.which("moraine",path=env["PATH"]),str(installed/"moraine"))
+        def call(cwd,*args,data=None,text=True):
+            result=subprocess.run(["moraine",*args],cwd=cwd,env=env,input=data,capture_output=True,text=text,timeout=180)
+            self.assertEqual(result.returncode,0,result.stderr)
+            return result.stdout
+        self.assertEqual(call(home,"--version").strip(),"Moraine "+self.v1)
+        self.assertIn("zh .zh installed",call(home,"frontend","list"))
+        self.assertIn("zh-web",call(home,"quickstart","list"))
+        report=json.loads(call(home,"doctor","--json"))
+        self.assertEqual(report["capabilities"]["frontend"]["status"],"usable")
+        self.assertEqual(report["capabilities"]["lsp"]["status"],"usable")
+        workspace=home/"projects";workspace.mkdir()
+        call(workspace,"new","hello","--zh")
+        app=workspace/"hello"
+        call(app,"add","pricing")
+        (app/"main.zh").write_text('导入 定价 "pkg:pricing"\n\n函数 主() 返回 整数\n    输出 定价.合计(6, 7)\n    返回 0\n')
+        call(app,"zh","prepare","--project",".","--locked","main.zh")
+        call(app,"project","build","--locked")
+        self.assertEqual(call(app,"run").strip(),"42")
+        def rpc(message):
+            payload=json.dumps(message).encode()
+            return f"Content-Length: {len(payload)}\r\n\r\n".encode()+payload
+        messages=[{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"rootUri":app.as_uri(),"capabilities":{}}},
+                  {"jsonrpc":"2.0","id":2,"method":"shutdown"},{"jsonrpc":"2.0","method":"exit"}]
+        replies=call(app,"lsp",data=b"".join(map(rpc,messages)),text=False)
+        self.assertIn(b'"id":1',replies)
+        self.assertIn(b'"id":2',replies)
+        self.assertEqual(json.loads(call(home,"versions","--verify","--json"))["verified"],[self.v1])
+        # Restart another actual process and compare again.
+        self.assertEqual(call(home,"--version").strip(),"Moraine "+self.v1)
+        self.assertFalse(list((self.root/"versions").rglob("__pycache__")))
+        self.assertFalse(configured_cache.exists())
+        self.assertFalse(list((self.root/"versions").rglob("*.pyc")))
+
     def test_first_backend_from_online_install(self):
         """Fresh consumer HOME, PATH command, actual tutorial edits and signed extension fetch."""
         import re

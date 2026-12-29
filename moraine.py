@@ -2838,7 +2838,7 @@ def main(argv=None,package_graph=None,source_map=None):
         return package(argv[1:])
     if argv and argv[0]=='project':return project(argv[1:])
     if argv and argv[0]=='quickstart':
-        return subprocess.call([sys.executable, str(Path(__file__).resolve().parent / "tools/quickstart.py"), *argv[1:]])
+        return subprocess.call([sys.executable, "-E","-s","-S","-B","-X","pycache_prefix=/dev/null", str(Path(__file__).resolve().parent / "tools/quickstart.py"), *argv[1:]])
     if argv and argv[0]=='bare':
         from moraine_bare import main as bare_main
         return bare_main(argv[1:])

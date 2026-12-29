@@ -113,7 +113,7 @@ jobs:
           python --version
           clang --version
           openssl version
-          python moraine.py doctor
+          ./moraine doctor
           command -v mysqld
           mysqld --no-defaults --version
           mysql_config --version | grep -E '^8[.]'
@@ -134,9 +134,9 @@ jobs:
         run: |
           work="$(mktemp -d "${RUNNER_TEMP}/moraine-ci.XXXXXX")"
           trap 'rm -rf -- "$work"' EXIT
-          python moraine.py release build -o "$work/first.tar.gz"
-          python moraine.py release verify "$work/first.tar.gz"
-          python moraine.py release build -o "$work/second.tar.gz"
+          ./moraine release build -o "$work/first.tar.gz"
+          ./moraine release verify "$work/first.tar.gz"
+          ./moraine release build -o "$work/second.tar.gz"
           cmp "$work/first.tar.gz" "$work/second.tar.gz"
           tar -xzf "$work/first.tar.gz" -C "$work"
           python "$work"/moraine-*/tools/sdk_smoke.py

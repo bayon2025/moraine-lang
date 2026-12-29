@@ -254,7 +254,7 @@ def serve(args, sdk):
         port_available(port)
         # Check generated source and locked build without preparing or modifying
         # the caller's Chinese source, credentials or lock file.
-        command = [sys.executable, str(sdk / "moraine.py")]
+        command = [sys.executable, "-E","-s","-S","-B","-X","pycache_prefix=/dev/null", str(sdk / "moraine.py")]
         subprocess.run([*command, "web", "routes", "--project", str(project), "--check"],
                        check=True, stdout=subprocess.DEVNULL, timeout=60)
         generated = subprocess.run([*command, "zh", "lower", "--project", str(project), str(project / "main.zh")],

@@ -154,7 +154,7 @@ emit_object(sys.argv[2],Path(sys.argv[3]),Path(sys.argv[4]),sys.argv[5])
             results[label] = item("error", "No host target triple")
             continue
         out = cwd / ("llvm-" + label + ".o")
-        ok, _, _ = run([sys.executable, "-I", "-B", "-c", probe, ROOT, library, source, out, triple], cwd=cwd)
+        ok, _, _ = run([sys.executable, "-I", "-S", "-B", "-X", "pycache_prefix=/dev/null", "-c", probe, ROOT, library, source, out, triple], cwd=cwd)
         ok = ok and out.is_file() and out.stat().st_size > 0
         results[label] = item("usable" if ok else "error", "C API emitted object" if ok else "C API object probe failed",
                               triple=triple)
@@ -174,7 +174,7 @@ def lsp_probe(cwd):
         {"jsonrpc":"2.0","id":2,"method":"shutdown"},
         {"jsonrpc":"2.0","method":"exit"},
     ]
-    ok, _, stdout = run([sys.executable, "-B", ROOT/"moraine.py", "lsp"], cwd=cwd,
+    ok, _, stdout = run([sys.executable, "-E","-s","-S","-B","-X","pycache_prefix=/dev/null", ROOT/"moraine.py", "lsp"], cwd=cwd,
                          input=b"".join(map(rpc,messages)))
     replies = {}
     try:
@@ -266,7 +266,7 @@ def diagnose():
         qemu_name=next((name for name in ("qemu-system-i386","qemu-system-x86_64") if tools[name]["path"]),None)
         qemu=item("present_unverified" if qemu_name else "missing",
                   "Version probe only; emulator boot, KVM and guest runtime not tested", selected=qemu_name)
-        check=run([sys.executable,"-B",ROOT/"moraine.py","check",ROOT/"examples/freestanding.mor","--profile","core","--target","x86_64-unknown-none-elf"],cwd=cwd)[0]
+        check=run([sys.executable,"-E","-s","-S","-B","-X","pycache_prefix=/dev/null",ROOT/"moraine.py","check",ROOT/"examples/freestanding.mor","--profile","core","--target","x86_64-unknown-none-elf"],cwd=cwd)[0]
         front=item("usable" if check else "error","Built-in core fixture passed compiler check" if check else "Built-in core fixture failed check")
         def available(target):
             return selected.get(target,{}).get("status")=="usable"

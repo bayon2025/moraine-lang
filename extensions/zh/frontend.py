@@ -2564,7 +2564,7 @@ def prepare_locked(root,config,relative,data,out,compiler,source_path,source):
             generated=out.source().encode("utf-8")
             staged_entry=locked_snapshot(root,config,out.source(),stage,draft=True)
             staged_entry.write_bytes(generated)
-            result=subprocess.run([sys.executable,str(compiler),"project","lock","--project",str(stage)],capture_output=True,text=True,timeout=30)
+            result=subprocess.run([sys.executable,"-E","-s","-S","-B","-X","pycache_prefix=/dev/null",str(compiler),"project","lock","--project",str(stage)],capture_output=True,text=True,timeout=30)
             if result.returncode:
                 translate_diagnostic(result,source_path,source,staged_entry,out);return 1
             resolve_project(stage/"moraine.json",config,locked=True)
@@ -3205,21 +3205,21 @@ def main(argv=None):
                         result=SimpleNamespace(stderr=f"{shown}:{row}:{col}: error: {err.message}\n")
                         translate_diagnostic(result,args.source,source,path,out);return 1
                     return 0
-                check=subprocess.run([sys.executable,str(compiler),"project","check","--locked","--project",str(temporary)],capture_output=True,text=True,timeout=30)
+                check=subprocess.run([sys.executable,"-E","-s","-S","-B","-X","pycache_prefix=/dev/null",str(compiler),"project","check","--locked","--project",str(temporary)],capture_output=True,text=True,timeout=30)
                 if check.returncode:
                     translate_diagnostic(check,args.source,source,path,out);return 1
                 if args.command=="transpile":sys.stdout.write(mor);return 0
                 if args.command=="map":
                     print(json.dumps({"version":1,"coordinate":"1-based Unicode code points; end exclusive","spans":out.spans},ensure_ascii=False));return 0
                 if args.command=="check":return 0
-                build=subprocess.run([sys.executable,str(compiler),"project","build","--locked","--project",str(temporary)],capture_output=True,text=True,timeout=60)
+                build=subprocess.run([sys.executable,"-E","-s","-S","-B","-X","pycache_prefix=/dev/null",str(compiler),"project","build","--locked","--project",str(temporary)],capture_output=True,text=True,timeout=60)
                 if build.returncode:
                     translate_diagnostic(build,args.source,source,path,out);return 1
                 binary=temporary/".moraine"/config["name"]
                 if not binary.is_file() or binary.is_symlink():raise ValueError("项目生成的原生程序缺失")
                 return run_bounded(binary,temporary,service=args.serve,arguments=args.arg,workers="task.worker" in config["capabilities"])
             path=temporary/"generated.mor";path.write_text(mor,encoding="utf-8")
-            check=subprocess.run([sys.executable,str(compiler),"check",str(path)],capture_output=True,text=True,timeout=30)
+            check=subprocess.run([sys.executable,"-E","-s","-S","-B","-X","pycache_prefix=/dev/null",str(compiler),"check",str(path)],capture_output=True,text=True,timeout=30)
             if check.returncode:
                 translate_diagnostic(check,args.source,source,path,out);return 1
             # A fixed strict project contract is checked by the same capability
@@ -3227,7 +3227,7 @@ def main(argv=None):
             config={"version":1,"name":"zh-experiment","package_version":"0.1.0","entry":"generated.mor",
                     "capabilities":out.capabilities}
             (path.parent/"moraine.json").write_text(json.dumps(config),encoding="utf-8")
-            audit=subprocess.run([sys.executable,str(compiler),"project","check","--project",str(path.parent)],capture_output=True,text=True,timeout=30)
+            audit=subprocess.run([sys.executable,"-E","-s","-S","-B","-X","pycache_prefix=/dev/null",str(compiler),"project","check","--project",str(path.parent)],capture_output=True,text=True,timeout=30)
             if audit.returncode:
                 translate_diagnostic(audit,args.source,source,path,out);return 1
             if args.command=="transpile":sys.stdout.write(mor);return 0
@@ -3235,7 +3235,7 @@ def main(argv=None):
                 print(json.dumps({"version":1,"coordinate":"1-based Unicode code points; end exclusive","spans":out.spans},ensure_ascii=False));return 0
             if args.command=="check":return 0
             binary=path.with_name("program")
-            build=subprocess.run([sys.executable,str(compiler),"build",str(path),"-o",str(binary)],capture_output=True,text=True,timeout=60)
+            build=subprocess.run([sys.executable,"-E","-s","-S","-B","-X","pycache_prefix=/dev/null",str(compiler),"build",str(path),"-o",str(binary)],capture_output=True,text=True,timeout=60)
             if build.returncode:
                 translate_diagnostic(build,args.source,source,path,out);return 1
             return run_bounded(binary,path.parent,arguments=args.arg)

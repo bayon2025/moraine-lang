@@ -213,9 +213,14 @@ def verify_installed(root,version,state):
     if version_key(version)<(0,120,0):
         required={name for name in REQUIRED if not name.startswith("examples/web/admin/")
                   and name!="tests/test_admin.py"}
+    # The tutorial entered the SDK inventory in 0.125.0; do not require this path in earlier receipts.
+    if version_key(version)<(0,125,0):
+        required=required-{"BACKEND-TUTORIAL.md"}
     require(required<=files.keys() and manifest_for(version,files)==manifest,"installed SDK file digest mismatch")
-    # Runtime bytecode caches are benign generated data; all other files must
-    # belong to the verified inventory. The self-test uses a fresh cache path.
+    # Prior SDKs wrote Python caches; accept ordinary cache-shaped files for
+    # installation compatibility but do not claim their content was verified.
+    # Current official launchers and self-test never read these SDK caches.
+    # Every other SDK file must belong to the authenticated receipt inventory.
     allowed_dirs={str(parent) for name in files for parent in Path(name).parents if str(parent)!="."}
     def fail_walk(error):raise error
     for folder,dirs,names in os.walk(target,followlinks=False,onerror=fail_walk):
@@ -241,7 +246,11 @@ def selftest(target,version):
         for key in ("PYTHONPATH","PYTHONHOME","PYTHONSTARTUP","PYTHONPYCACHEPREFIX"):
             env.pop(key,None)
         env["PYTHONDONTWRITEBYTECODE"]="1"
-        cmd=[sys.executable,"-B","-X","pycache_prefix="+work,str(target/"moraine.py")]
+        # Previous releases may launch their own child interpreter without
+        # explicit flags; keep ordinary SDK cache paths disabled in self-test.
+        env["PYTHONPYCACHEPREFIX"]="/dev/null"
+        env["PYTHONNOUSERSITE"]="1"
+        cmd=[sys.executable,"-E","-s","-S","-B","-X","pycache_prefix=/dev/null",str(target/"moraine.py")]
         for args,expected in ((["--version"],"Moraine "+version),
                                (["zh","run",str(target/"examples/chinese/sum.zh")],"55")):
             probe=subprocess.run(cmd+args,cwd=work,env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=90)

@@ -1,6 +1,6 @@
 # Moraine 离线包管理
 
-0.125.0 对签名缓存支持 `moraine add 名称@版本 --cache DIR --trust TRUST [--dry-run]`（先 `registry fetch`），保留仓库身份与精确锁；不自动更改旧依赖或授予能力。已有普通本地 vendor 不能自动转成签名快照。见[后端教程](BACKEND-TUTORIAL.md#8-从可信-https-扩展仓库安装不使用-sdk-内置归档)。
+0.125.0 起对签名缓存支持 `moraine add 名称@版本 --cache DIR --trust TRUST [--dry-run]`（先 `registry fetch`），保留仓库身份与精确锁；不自动更改旧依赖或授予能力。已有普通本地 vendor 不能自动转成签名快照。见[后端教程](BACKEND-TUTORIAL.md#8-从可信-https-扩展仓库安装不使用-sdk-内置归档)。
 
 [完整开发者使用手册](USER-MANUAL.md#5-使用和发布扩展) · [独立签名仓库](REGISTRY.md)。SDK 签名索引与第三方包签名索引是不同信任域。
 

@@ -2,7 +2,7 @@
 
 **第一次开发后端？** 直接阅读[从零开发后端 API](BACKEND-TUTORIAL.md)：安装、中文接口、MySQL 模型、登录、分页、事务和本机 HTTPS。
 
-Moraine 是 Apache-2.0 开源、静态类型的系统编程语言及源码 SDK，当前仍为 0.125.0 开发者预览。英文核心、中文源码前端、标准库和第三方扩展是不同层次；中文前端没有 AI 模型、Token 或在线依赖。本文介绍当前源码具备的能力与使用方式，不代表发行候选已发布到公开下载站，也不代表稳定 1.0。
+Moraine 是 Apache-2.0 开源、静态类型的系统编程语言及源码 SDK，当前仍为 0.126.0 开发者预览。英文核心、中文源码前端、标准库和第三方扩展是不同层次；中文前端没有 AI 模型、Token 或在线依赖。本文介绍当前源码具备的能力与使用方式，不代表发行候选已发布到公开下载站，也不代表稳定 1.0。
 
 使用 `moraine web admin-demo` 运行本机 MySQL 团队管理 API，或用 `moraine new admin --template zh-admin` 创建项目。[多账号、多设备、角色权限和有界并行业务示例](examples/web/README.md#中文团队管理后台)
 
@@ -18,18 +18,20 @@ VS Code 启动语言服务后，在商城模板中输入 `设 数据 = 用户资
 
 ## 1. 安装工具链
 
-需要多版本管理时，请先核验离线安装包，再使用 `python3 moraine-0.125.0-install.pyz --managed` 并执行打印的 PATH 设置。通过 `moraine versions` 查看，`moraine use 版本号` 切换。[升级、卸载及目录说明](INSTALL.md#多版本安装与切换)
+需要多版本管理时，请先核验离线安装包，再使用 `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.126.0-install.pyz --managed` 并执行打印的 PATH 设置。通过 `moraine versions` 查看，`moraine use 版本号` 切换。[升级、卸载及目录说明](INSTALL.md#多版本安装与切换)
+
+0.126.0 起，正常使用受信 SDK 目录中的 `moraine` 启动器（也供 IDE/LSP 使用），它和 SDK 自己启动的 Python 子进程忽略 Python 专用环境变量、禁用 site 初始加载及 bytecode 缓存读写。支持 Unix macOS/Linux，使用不可作为目录访问的 /dev/null 路径作为 pycache prefix；不静默删除旧版安装缓存文件。 `moraine versions --verify` 验证已安装收据中的 SDK 清单文件与内容，不声称校验旧缓存内容；旧版缓存仅按文件形状允许兼容，0.126 启动路径不读取这些缓存。直接运行 `python3 moraine.py` 是源码开发者的解释器入口，并不自动获得官方启动器的保障。Python/操作系统/工具链必须受信；同一用户权限的进程仍能修改文件，不是权限沙箱或每次执行都重验签。用户程序和外部工具的正常环境不由此改写。
 
 ### 1.1 可执行的离线安装
 
 准备 Python 3.11/3.12 与本机 Clang/LLVM、C 工具链；macOS 若缺编译器，先由使用者从官方途径准备 Xcode Command Line Tools。Linux 可设置受信 LLVM 动态库 `MORAINE_LLVM_LIBRARY` 的绝对路径。当前测试矩阵及可选依赖见 [安装说明](INSTALL.md) 与 [验证记录](VALIDATION.md)。Windows 尚未验收。
 
-取得可信发布者提供的同版本 `moraine-0.125.0-install.pyz` 后，先核对独立可信渠道给出的 SHA-256，然后执行：
+取得可信发布者提供的同版本 `moraine-0.126.0-install.pyz` 后，先核对独立可信渠道给出的 SHA-256，然后执行：
 
 ~~~sh
-shasum -a 256 moraine-0.125.0-install.pyz
-python3 moraine-0.125.0-install.pyz
-export PATH="$HOME/.local/share/moraine/0.125.0:$PATH"
+shasum -a 256 moraine-0.126.0-install.pyz
+python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.126.0-install.pyz
+export PATH="$HOME/.local/share/moraine/0.126.0:$PATH"
 moraine --version
 moraine doctor
 ~~~
@@ -41,7 +43,7 @@ Linux 可用 `sha256sum`。安装器内含已校验的 SDK 源码归档与中文
 ~~~sh
 work="$(mktemp -d)"
 moraine release installer -o "$work/moraine-preview-install.pyz"
-python3 "$work/moraine-preview-install.pyz" --prefix "$work/installed"
+python3 -E -s -S -B -X pycache_prefix=/dev/null "$work/moraine-preview-install.pyz" --prefix "$work/installed"
 "$work/installed/moraine" --version
 ~~~
 
@@ -61,12 +63,12 @@ python3 "$work/moraine-preview-install.pyz" --prefix "$work/installed"
 # SDK_URL：实际获授权的 HTTPS SDK 索引目录
 # PUBLIC_KEY：独立渠道核对的 Ed25519 PEM 公钥
 # FINGERPRINT：公钥 SPKI DER 的 SHA-256（64 位小写十六进制）
-python3 "$BOOTSTRAP" install --url "$SDK_URL" --version "$VERSION" \
+python3 -E -s -S -B -X pycache_prefix=/dev/null "$BOOTSTRAP" install --url "$SDK_URL" --version "$VERSION" \
   --public-key "$PUBLIC_KEY" --fingerprint "$FINGERPRINT"
 export PATH="$HOME/.local/share/moraine/sdk/current:$PATH"
 moraine --version
-python3 "$BOOTSTRAP" status
-python3 "$BOOTSTRAP" rollback --version "$PREVIOUS_VERSION"
+python3 -E -s -S -B -X pycache_prefix=/dev/null "$BOOTSTRAP" status
+python3 -E -s -S -B -X pycache_prefix=/dev/null "$BOOTSTRAP" rollback --version "$PREVIOUS_VERSION"
 ~~~
 
 在线候选需本机 OpenSSL Ed25519 支持，Python 和原生编译器仍由使用者准备。网络访问显式触发；不使用代理、不接受重定向，仅 HTTPS 固定来源文件，默认拒绝回环/私网，IPv6 未支持。同一安装根固定公钥，当前 SDK bootstrap 不提供自动密钥轮换。已接受索引及版本历史保存在用户目录（最多 32 个已观察版本），普通回滚不会降低序号。首次访问未过期旧签名、系统时钟或本机状态被同权限程序篡改并非可保证防御；没有透明日志或自动安全更新。签名确认来源与字节一致性；自检是隔离工作目录，不是 OS 权限沙箱，只有可信发布者的 SDK 才应被执行。严格源码归档清单若随新 SDK 变化，需更新并独立核验 bootstrap。

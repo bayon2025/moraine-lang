@@ -10,7 +10,7 @@ import time
 from moraine_frontends import FRONTENDS
 from moraine_packages import read_json, valid_config
 
-CLI = [sys.executable, str(Path(__file__).resolve().with_name("moraine.py"))]
+CLI = [sys.executable, "-E","-s","-S","-B","-X","pycache_prefix=/dev/null", str(Path(__file__).resolve().with_name("moraine.py"))]
 FLAGS = {"serve": "net.loopback", "connect": "net.loopback.client",
          "private-read": "file.private.read", "mysql-tls": "db.mysql.tls",
          "desktop": "ui.desktop"}

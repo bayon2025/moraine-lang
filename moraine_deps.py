@@ -17,7 +17,7 @@ CLI = Path(__file__).resolve().with_name("moraine.py")
 
 
 def cli(*args):
-    result = subprocess.run([sys.executable, str(CLI), *map(str, args)],
+    result = subprocess.run([sys.executable, "-E","-s","-S","-B","-X","pycache_prefix=/dev/null", str(CLI), *map(str, args)],
                             capture_output=True, text=True, timeout=90)
     require(result.returncode == 0, result.stderr.strip() or "project check failed")
 

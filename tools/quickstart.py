@@ -41,7 +41,7 @@ TEMPLATES = sorted(set(STARTERS) | set(DIRECT_STARTERS) | {"starter", "zh-hello"
 
 
 def cli(*args):
-    return subprocess.run([sys.executable, str(ROOT / "moraine.py"), *map(str, args)],
+    return subprocess.run([sys.executable, "-E","-s","-S","-B","-X","pycache_prefix=/dev/null", str(ROOT / "moraine.py"), *map(str, args)],
                           cwd=ROOT, check=True, capture_output=True, timeout=60).stdout
 
 

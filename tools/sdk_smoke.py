@@ -11,7 +11,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI = [sys.executable, str(ROOT / "moraine.py")]
+CLI = [sys.executable, "-E","-s","-S","-B","-X","pycache_prefix=/dev/null", str(ROOT / "moraine.py")]
 SMOKE_ENV = None
 
 

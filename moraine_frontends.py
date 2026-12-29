@@ -63,7 +63,7 @@ def new_project(argv):
     parser.add_argument("--port", type=int, help="local server port for web, shop or development service templates")
     args = parser.parse_args(argv)
     port = [] if args.port is None else ["--port", str(args.port)]
-    return subprocess.call([sys.executable, str(ROOT.parent / "tools/quickstart.py"),
+    return subprocess.call([sys.executable, "-E","-s","-S","-B","-X","pycache_prefix=/dev/null", str(ROOT.parent / "tools/quickstart.py"),
                             "create", args.template or "starter", *port, "--", args.directory])
 
 

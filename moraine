@@ -1,3 +1,5 @@
 #!/bin/sh
 set -eu
-exec python3 "$(dirname "$0")/moraine.py" "$@"
+# Supported Unix hosts: no interpreter environment or site initialization;
+# the non-directory /dev/null prefix prevents reads of SDK bytecode caches.
+exec python3 -E -s -S -B -X pycache_prefix=/dev/null "$(dirname "$0")/moraine.py" "$@"
