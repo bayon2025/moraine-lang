@@ -1,12 +1,56 @@
 # Validation ledger / 验证记录
 
-## Active developer preview (0.126.0, 2026-12-29)
+## Active developer preview (0.127.0, 2026-12-29)
+
+Two distinct [backend business labs](examples/backend-labs/README.md) were created from an independent installed SDK: a Chinese ticket/queue state machine and an integer-cent project budget/expense ledger. They use separate actual Oracle MySQL 8 schemas and DML-only users, independent generated ORM packages, the existing Web/session extension, explicit routes and locked native builds. The new optional ORM compare_set property emits a single prepared CAS update (same assigned/condition column, id guard, non-reference i32). The existing ordinary UPDATE grammar, SQL field whitelist, default worker limit of two and other model output bytes are preserved for models without the opt-in. An eight-slot native PID table tracks all children; explicit 1–8 admission cap counts all live workers, disallows nesting/unclaimed streams and preserves parent single-threaded/no-DB checks, per-child FD isolation and bounded drain.
+
+Real business acceptance: same prior ticket state submitted simultaneously => one 200, one 409; invalid state transition, duplicate ticket, foreign key, reader write and malformed inputs rejected. Page, combination filter and relationship are verified against actual DB rows. In the budget ledger two simultaneous expenses exceeding the remaining budget => one 201, one 409; duplicate expense rolls back debit, wrong account cannot modify, exact integer amounts, SQL COUNT/SUM and related entries verified. Four database operations blocked simultaneously on a real private table metadata lock in four independent sessions; parent health/identity remained 200, additional business and readiness rejected 503 promptly (combined check under one second), release yielded four 200, connections returned to zero and readiness recovered. Actual CA-verified TLS and DB outage/recovery passed. Native socket harness proved invalid limits, child refusal, claimed FD isolation, default/explicit overflow, release and re-admission. First integrated installed labs + SQL grammar + old deployment cases passed 6/6 (105.287s); after configurable admission, final integrated lab + schema/SQL + native worker checks passed **5/5 (64.569s)**.
+
+### Local short-connection measurements
+
+Actual Intel macOS, Apple Clang 14.0.3, Oracle MySQL 8.0.41 (Homebrew), Nginx 1.19.8 (only local functional measurement; not a recommended production version). One process/app at a time; same 40 GETs, one new connection per request, same client script, 1.1s between bursts (64/s service admission), synthetic rows. Status 503 is an overload response, not a success. Successful requests per wall second and p50/p95 only measure successes; very few successes or short bursts are not steady-state capacity. The service still enforces at most 64 admitted requests per second per listener (including health/auth); the reported successful/wall-second burst ratios above that cap are not sustainable request rates.
+
+| App, route, worker cap | Client concurrency | HTTP 200 / 503 | Success/s | p50 ms | p95 ms |
+|---|---:|---:|---:|---:|---:|
+| tickets HTTP /health, 2 | 1 | 40 / 0 | 2867.51 | 0.254 | 0.492 |
+| tickets HTTP /health, 2 | 4 | 40 / 0 | 4117.58 | 0.790 | 1.482 |
+| tickets HTTP /health, 4 | 1 | 40 / 0 | 3275.67 | 0.261 | 0.350 |
+| tickets HTTP /health, 4 | 4 | 40 / 0 | 4386.61 | 0.777 | 1.131 |
+| tickets HTTP MySQL page, 2 | 1 | 40 / 0 | 104.16 | 9.413 | 10.777 |
+| tickets HTTP MySQL page, 2 | 4 | 3 / 37 | 150.47 | 10.147 | 10.367 |
+| tickets HTTP MySQL page, 4 | 1 | 40 / 0 | 89.99 | 10.159 | 17.317 |
+| tickets HTTP MySQL page, 4 | 4 | 40 / 0 | 363.90 | 10.787 | 11.825 |
+| budget HTTPS /health, 2 | 1 | 40 / 0 | 479.63 | 1.993 | 2.330 |
+| budget HTTPS /health, 2 | 4 | 40 / 0 | 945.54 | 4.093 | 4.601 |
+| budget HTTPS /health, 4 | 1 | 40 / 0 | 496.19 | 1.951 | 2.134 |
+| budget HTTPS /health, 4 | 4 | 40 / 0 | 933.58 | 4.179 | 4.782 |
+| budget HTTPS MySQL SUM, 2 | 1 | 40 / 0 | 89.49 | 11.109 | 11.632 |
+| budget HTTPS MySQL SUM, 2 | 4 | 10 / 30 | 159.26 | 13.178 | 14.406 |
+| budget HTTPS MySQL SUM, 4 | 1 | 40 / 0 | 74.11 | 11.331 | 20.883 |
+| budget HTTPS MySQL SUM, 4 | 4 | 40 / 0 | 287.60 | 13.909 | 14.343 |
+
+A second installed-SDK run repeated the worker=2→4 client-concurrency-four burst with 3/40→40/40 successful ticket requests and 8/40→40/40 successful budget requests, with no other failures at capacity 4. For a less misleading sustained-rate sample, the same client was paced at a planned 40 attempts/s for 240 new-connection requests (~6 seconds), with at most four client threads; latency includes time from scheduled arrival through response, including any client executor wait. No application retry was performed:
+
+| Actual MySQL route, explicit 4 workers | 200 / 429 / 503 | Elapsed (s) | Actual attempts/s | Actual success/s | p50 ms | p95 ms | p99 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| tickets HTTP /tickets?page=1&limit=10 | 240 / 0 / 0 | 5.9938 | 40.04 | 40.04 | 17.514 | 20.056 | 21.298 |
+| budget HTTPS /budgets/stats/1 | 240 / 0 / 0 | 5.9909 | 40.06 | 40.06 | 17.785 | 21.647 | 22.366 |
+
+Both labs' complete second test run passed **2/2 (88.334s)** including the paced samples; no transport/JSON errors. This is an actual six-second paced demonstration below the fixed 64/s admission gate, not a long-running load/availability test. Additional related existing network, MySQL, admin, deployment, ORM, capabilities, release, and Chinese stdlib regression passed **56/56 (298.537s)**. Independent actual managed 0.126.0 -> new 0.127.0 installer -> verification of both version receipts -> rollback -> reselect passed; the installed SDK explicit --workers 4 lab build succeeded and invalid 9 refused without creating a target.
+
+An available **Go 1.16.4 darwin/amd64** plain net/http health endpoint returned the same JSON payload, using the same local client and connection pattern in a separate small run: c1 40/40, 1828.72 success/s, p50 0.374ms, p95 0.543ms; c4 40/40, 4438.97 success/s, p50 0.794ms, p95 1.163ms. It had no application rate limiter, auth, DB or HTTPS; this is only an illustrative transport-level microbenchmark, not a modern Go/Rust comparison or a claim of outperforming them. No equivalent Go database application was measured. Modern Go/Rust, long-duration sustained load, realistic large data, concurrent 8-worker business load, connection reuse, memory/CPU under sustained production load and multi-host deployment remain unverified. Each business request still forks and opens its own DB connection; a persistent bounded worker/connection model and better overload behavior are important future work.
+
+Linux full validation, actual ARM64 run and public signed SDK/registry deployment remain pending; no production signing, publish, or user business database was involved. Previous 0.126.0 exact clean commit c960e17 validation below is historical, not a 0.127.0 full-suite result.
+
+## Previous developer preview (0.126.0, 2026-12-29)
 
 The installed Unix `moraine` launcher and all SDK-owned Python subprocesses explicitly ignore Python interpreter environment options, skip site initialization, disable bytecode writes, and use the non-directory /dev/null cache prefix so the normal entry point does not consume SDK bytecode caches. This is defensive normal execution, not a system sandbox or a claim that same-user processes cannot change program files. `versions --verify` checks installed receipt inventory/digests; cache-shaped files left by older installations are accepted for compatibility, not authenticated. Direct developer invocation with a raw Python interpreter is distinct from the protected official launcher; verified installer/bootstrap instructions include explicit interpreter flags.
 
 Actual Intel macOS with Python 3.11.9: fresh signed HTTPS install into a clean HOME, ordinary empty Python library and cache configuration paths, PATH launch, package add, Chinese prepare/build/run, LSP initialize/shutdown, doctor, repeated process launch and all-version receipt verification passed with no bytecode/cache entries generated in the SDK or configured Python cache directory (**1/1, 17.653s**). Signed installation/update/rollback, managed offline installer, complete first-backend network/Oracle MySQL/Nginx TLS verification, doctor and SDK smoke passed **7/7 (129.349s)**. Actual local Python 3.12.13 selected via isolated PATH passed normal no-cache runtime, signed install/upgrade/rollback and doctor (**3/3, 72.249s**). An additional isolated actual 0.125.0 installer -> 0.126.0 managed installer -> both receipt verification -> rollback -> reselect passed. No modified bytecode or import hooks were constructed or executed. Release archive/installer integrity, development restart, quickstart native Web/desktop/CRUD and dependency lifecycle regression additionally passed **21/21 (202.460s)**.
 
 The strict Linux gate now includes the normal installed-runtime test in CORE and complete first-backend acceptance in the database/deployment scope; missing dependencies or any skipped selected test remain failures. CI release commands use the official launcher and verified bootstrap flags; workflow syntax checked but no remote CI run or additional Linux/ARM64 execution is claimed. There is no new SDK inventory path, no public SDK/registry endpoint, no published release and no production deployment. Historical Linux/ARM cross-build evidence follows.
+
+Additional historical 0.126.0 evidence, exact clean commit `c960e17`: full 105 modules / 532 selected tests run from clean git archive and two fresh HOME shards (307 and 225 cases, 1269.932s and 1084.402s respectively); **524 passed, 8 platform-specific GNU Linux assembler/QEMU kernel skips, 0 failures, 0 errors**. Tracked inventory 627, clean; stale read-only implicit-borrow test was corrected to prove equivalent lowering, actual native output and retained negative safety checks. No full 0.127.0 result is inferred from this run.
 
 ## Previous developer preview (0.125.0, 2026-12-29)
 

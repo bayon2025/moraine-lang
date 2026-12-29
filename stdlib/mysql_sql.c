@@ -95,6 +95,14 @@ int moraine_mysql_sql_params(const char *sql,size_t len){
                !KW(&s,"AND")||!kw(&s,name,column.n)||!take(&s,GE)||!take(&s,'?'))return -1;
             return s.kind==END?3:-1;
         }
+        // Opt-in compare-and-set: only one assigned field, id equality and
+        // equality of that exact same field, all three values bound.
+        struct scan guard=s;
+        if(take(&guard,'?') && KW(&guard,"WHERE") &&
+           KW(&guard,"id") && take(&guard,'=') && take(&guard,'?') &&
+           KW(&guard,"AND") && kw(&guard,sql+column.start,column.n) &&
+           take(&guard,'=') && take(&guard,'?') && guard.kind==END &&
+           !(column.n==2 && !strncasecmp(sql+column.start,"id",2)))return 3;
         s=column;
         do{if(++params>=8||!take(&s,IDENT)||!take(&s,'=')||!take(&s,'?'))return -1;}while(take(&s,','));
         if(!where(&s))return -1;

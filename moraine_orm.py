@@ -33,7 +33,7 @@ def validate(schema):
     require(isinstance(models,list) and 1<=len(models)<=8, "expected 1..8 models")
     seen, tables, labels = {}, set(), set()
     for m in models:
-        require(isinstance(m,dict) and set(m)-{"decrement","find_json","queries","summary","relations","objects","indexes","belongs_to"}=={"name","zh","table","fields"}, "invalid model")
+        require(isinstance(m,dict) and set(m)-{"decrement","find_json","queries","summary","relations","objects","indexes","belongs_to","compare_set"}=={"name","zh","table","fields"}, "invalid model")
         check_name(m["name"],r"[A-Z][a-zA-Z0-9]{0,30}")
         check_name(m["zh"],r"[一-鿿]{1,12}")
         check_name(m["table"],r"[a-z][a-z0-9_]{0,62}")
@@ -106,6 +106,10 @@ def validate(schema):
         if "decrement" in m:
             require(any(f["name"]==m["decrement"] and f["type"]=="i32" and "references" not in f
                         for f in fields), "decrement needs a non-reference i32 field")
+        if "compare_set" in m:
+            require(isinstance(m["compare_set"],str) and
+                    any(f["name"]==m["compare_set"] and f["type"]=="i32" and "references" not in f
+                        for f in fields), "compare_set needs a non-reference i32 field")
         require(any(f["type"]=="text" for f in fields), "owned models require a text field")
         seen[m["name"]]=m;tables.add(m["table"]);labels.add(m["zh"])
     return seen
@@ -329,6 +333,15 @@ def generate_model(m, models):
         body="if id<=0 || quantity<=0 {return -1;}\n    "+prepare(sql,"return -1;")
         body+="\n    "+bind([params[1],params[0],params[1]])+"\n    return finish(stmt,status);"
         yield public(name+"_decrement_"+key,"扣减"+zh+label,conn+params,"i32",body)
+
+    if "compare_set" in m:
+        key=m["compare_set"]
+        label=next(f["zh"] for f in fields if f["name"]==key)
+        sql=f"UPDATE {table} SET {key}=? WHERE id=? AND {key}=?"
+        params=[("id","i32"),("previous","i32"),("next_value","i32")]
+        body="if id<=0 || previous==next_value {return -1;}\n    "+prepare(sql,"return -1;")
+        body+="\n    "+bind([params[2],params[0],params[1]])+"\n    return finish(stmt,status);"
+        yield public(name+"_compare_set_"+key,"比较更新"+zh+label,conn+params,"i32",body)
 
     read=[];values=[];render=["using out=string_utf8();"]
     for i,f in enumerate(fields):

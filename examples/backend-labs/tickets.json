@@ -1,0 +1,16 @@
+{
+  "version": "0.20.0",
+  "models": [
+    {"name":"Queue","zh":"队列","table":"support_queues","objects":true,"fields":[
+      {"name":"name","zh":"名称","type":"text"}
+    ]},
+    {"name":"Ticket","zh":"工单","table":"support_tickets","objects":true,
+     "compare_set":"status","relations":["queue_id"],"belongs_to":["queue_id"],
+     "indexes":{"idx_queue_state":["queue_id","status","id"]},"fields":[
+      {"name":"queue_id","zh":"队列编号","type":"i32","references":"Queue"},
+      {"name":"title","zh":"标题","type":"text"},
+      {"name":"status","zh":"状态","type":"i32"},
+      {"name":"priority","zh":"优先级","type":"i32"}
+    ]}
+  ]
+}

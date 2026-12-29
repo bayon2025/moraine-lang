@@ -216,6 +216,8 @@ def verify_installed(root,version,state):
     # The tutorial entered the SDK inventory in 0.125.0; do not require this path in earlier receipts.
     if version_key(version)<(0,125,0):
         required=required-{"BACKEND-TUTORIAL.md"}
+    if version_key(version)<(0,127,0):
+        required={path for path in required if not path.startswith("examples/backend-labs/") and path!="tests/test_backend_labs.py"}
     require(required<=files.keys() and manifest_for(version,files)==manifest,"installed SDK file digest mismatch")
     # Prior SDKs wrote Python caches; accept ordinary cache-shaped files for
     # installation compatibility but do not claim their content was verified.

@@ -1,0 +1,149 @@
+# 中文后端业务实验：工单流转与项目预算
+
+两套独立练习项目使用中文路由、已锁定 Web 扩展、各自生成的 ORM 扩展、独立模型和原生 MySQL。共享的 service.zh 只负责认证、服务生命周期、数据库就绪与工作进程边界；tickets.zh 和 budget.zh 是不同业务代码。生成器不访问网络或数据库，不覆盖已有目录。
+
+## 新建项目
+
+已核验并安装 Moraine 0.127.0（安装及可信源见[后端入门](../../BACKEND-TUTORIAL.md)）。准备 Python 3.11/3.12、原生编译工具链、Oracle MySQL 8.x 开发库和服务端、OpenSSL；HTTPS 另需受维护的 Nginx。无需 clone SDK 或编辑 SDK 文件。
+
+在独立工作目录中执行，确保 PATH 上 `moraine` 是刚核验的安装版本：
+
+```sh
+moraine --version
+moraine doctor
+SDK="$(dirname "$(command -v moraine)")"
+mkdir -p "$HOME/moraine-work"
+cd "$HOME/moraine-work"
+python3 -E -s -S -B -X pycache_prefix=/dev/null "$SDK/examples/backend-labs/create.py" tickets ./tickets
+python3 -E -s -S -B -X pycache_prefix=/dev/null "$SDK/examples/backend-labs/create.py" budget ./budget --workers 4
+cd tickets
+moraine list
+moraine web routes --list
+moraine project build --locked
+```
+
+生成器通过真实 CLI 导出 Web 0.10.0、生成项目自己的 ORM（tickets 0.20.0 / budget 0.21.0），验包安装、依赖锁、中文路由和源码检查。两份项目各有 main.zh、models.json、schema.sql、routes.json、moraine.json 和 moraine.lock；SDK 不会被修改。ORM 版本号是本项目的数据模型包版本，不是公共包市场的发行号，两个不同内容不要合用一个包名+精确版本的公共归档。
+
+在每个项目目录按[私有练习 MySQL 与配置](../../BACKEND-TUTORIAL.md#5-专用数据库与私有配置)启动**各自独立**的练习数据库并导入自己的 schema.sql。使用不同私有 socket、账号/密码与私有配置文件。不要将两个实验接到业务数据库。用 `moraine web account-token` 分别创建 admin/reader 的高熵登录凭据，配置仅保存 account 摘要，登录凭据不入 Git。运行示例：
+
+```sh
+./.moraine/tickets "$HOME/.config/moraine-tickets/admin.json"
+# budget 项目用 ./.moraine/budget 和该项目自己的配置
+```
+
+首行是本机监听端口。另一终端设 `base=http://127.0.0.1:实际端口`，按[登录验收方法](../../BACKEND-TUTORIAL.md#6-运行登录与验收)取得会话 SESSION，所有业务请求使用会话而非原始登录令牌。以下示例发出的均是合成数据；不要在共享系统暴露真实凭据。
+
+## 工单队列与状态流转
+
+| 方法与路径 | 作用 |
+|---|---|
+| POST /queues | 管理员创建队列，id、name |
+| POST /tickets | 管理员创建工单，id、queue_id、title、status=1、priority 1..5 |
+| GET /tickets?page=1&limit=10 | 统一分页 |
+| GET /tickets/:id | 详情 |
+| PUT /tickets/:id | 管理员流转，from、to，必须 1→2 或 2→3 |
+| GET /tickets/open?queue_id=1&min_priority=2&limit=10&offset=0 | 同队列、状态1或2、优先级下限，优先级降序后id稳定排序 |
+| GET /queues/tickets/:id | 关联工单（有界分页，offset） |
+
+```sh
+curl --noproxy '*' -H "Authorization: Bearer $SESSION" -H 'Content-Type: application/json' -d '{"id":1,"name":"开发支持"}' "$base/queues"
+curl --noproxy '*' -H "Authorization: Bearer $SESSION" -H 'Content-Type: application/json' -d '{"id":1,"queue_id":1,"title":"登录问题","status":1,"priority":5}' "$base/tickets"
+curl --noproxy '*' -X PUT -H "Authorization: Bearer $SESSION" -H 'Content-Type: application/json' -d '{"from":1,"to":2}' "$base/tickets/1"
+curl --noproxy '*' -H "Authorization: Bearer $SESSION" "$base/tickets/open?queue_id=1&min_priority=2&limit=10&offset=0"
+```
+
+状态 1 待处理、2 处理中、3 已完成。重复或陈旧旧状态提交 409，非法跳转 400；当前实现将未匹配记录和陈旧状态都作为 409，由客户端随后读取详情区分。只有管理员可修改，reader 403；非法外键/重复主键 409，校验失败 400。
+
+模型显式 opt-in `"compare_set":"status"`（非外键 i32 字段），生成 ORM 公开函数 `模型.比较更新工单状态(连接, 编号, 旧状态, 新状态)`。单条 prepared SQL 形态为 `UPDATE support_tickets SET status=? WHERE id=? AND status=?`；值全部绑定，SQL 守卫只允许这个同列条件形态，不放宽任意 WHERE、OR、表达式或多列条件更新。1 表示确实修改，0 表示没有匹配旧状态。业务允许的流转仍由应用判断；普通更新接口未暴露给用户。并发相同旧状态最多一条成功。现不支持 LIKE、全文检索或按工单所有人行级授权；组合筛选不是模糊搜索。
+
+## 预算与支出记账
+
+金额一律为整数分，初始预算 0..100000000 分，单笔支出 1..100000000 分，不使用二进制浮点来表示人民币。没有涉及真实支付；这是合成内部账目练习。
+
+| 方法与路径 | 作用 |
+|---|---|
+| POST /budgets | 管理员创建预算，id、name、balance |
+| GET /budgets/:id | 预算详情（剩余余额） |
+| GET /budgets?page=1&limit=10 | 统一分页 |
+| POST /expenses | 管理员记支出，id、budget_id、title、amount |
+| GET /expenses?page=1&limit=10 | 统一分页 |
+| GET /expenses/:id | 支出详情 |
+| GET /budgets/stats/:id | 实际 SQL COUNT/SUM 聚合 |
+| GET /budgets/expenses/:id | 关联支出列表（offset） |
+
+```sh
+curl --noproxy '*' -H "Authorization: Bearer $SESSION" -H 'Content-Type: application/json' -d '{"id":1,"name":"研发预算","balance":1000}' "$base/budgets"
+curl --noproxy '*' -H "Authorization: Bearer $SESSION" -H 'Content-Type: application/json' -d '{"id":1,"budget_id":1,"title":"测试设备","amount":300}' "$base/expenses"
+curl --noproxy '*' -H "Authorization: Bearer $SESSION" "$base/budgets/1"
+curl --noproxy '*' -H "Authorization: Bearer $SESSION" "$base/budgets/stats/1"
+```
+
+剩余余额 700、聚合 count=1,sum=300。重发 id=1（即使改变金额）返回409并回滚该次扣减；余额不足返回409；两个并发支出不能超扣。这里提供数据库原子性与冲突检查，不承诺自动 HTTP 幂等重放、审计、财务合规或可直接实际记账。
+
+## 运行和修改
+
+应用源 `main.zh` 可直接修改，新增路由：
+
+```sh
+moraine web routes --write
+moraine zh prepare --project . --locked main.zh
+moraine project build --locked
+```
+
+生成时 `--workers` 可选 1..8，默认 2。它只决定编译生成的 `网络.worker_start_bounded(服务, 客户, n)` 中的 n；修改源码后重新 prepare/build/restart 即生效。不要将它当无限线程池或自动扩容。在已验证单线程父进程模型中每个业务请求独立工作子进程、连接到自己的 MySQL 连接、拥有自己的事务。父进程不连接数据库、不保留子 socket。工作槽已满立即返回 503；健康和认证不会被慢 SQL 阻塞，/ready 需业务工作槽，满载快速 503。旧 `worker_start` 仍限 2。全局认证前请求限速与会话边界不变。需要按数据库最大连接数和内存选择有界配额；当前没有请求排队、跨进程持久连接池、异步 I/O 数据库驱动或 TLS 负载平衡。
+
+服务仍可通过 `moraine web serve` 本机 HTTPS 反向代理运行，参见[HTTPS 章节](../../BACKEND-TUTORIAL.md#7-本机-https-和故障诊断)。用真实证书链、CA 和独立配置，禁止跳过证书验证；仅测试回环，无公网承诺。修改 worker 数也必须重新编译和重启服务。
+
+## 性能测量方式
+
+同一脚本、每次新 HTTP 连接、固定 40 次 GET，分别并发 1 与 4；使用真实 lab 数据及合法会话。请求前允许现有 64/s 全局限速窗口清空。每次失败状态（含503）单独计数，不计作成功吞吐。p50/p95/p99 只基于200且可解析 JSON 的响应；成功样本很少时百分位没有代表性。命令：
+
+```sh
+# 无数据库工作槽：纯 health
+python3 -E -s -S -B -X pycache_prefix=/dev/null "$SDK/examples/backend-labs/measure.py" "$base" /health --count 40 --concurrency 1
+# 真实分页：设置仅本次进程临时环境变量，避免在命令行写原始令牌
+MOR_BENCH_TOKEN="$SESSION" python3 -E -s -S -B -X pycache_prefix=/dev/null "$SDK/examples/backend-labs/measure.py" "$base" '/tickets?page=1&limit=10' --token-env MOR_BENCH_TOKEN --count 40 --concurrency 4
+```
+
+使用预算 HTTPS 地址时改路径为 /budgets/stats/1，另加 `--ca "$CA"`，不得忽略 CA。
+
+可用固定速率进行更具解释性的短持续负载：`--count 240 --concurrency 4 --rate 40`，计划每25ms发出一个请求，总约6秒。结果报告计划速率、实际尝试/成功速率、全部状态及成功 p50/p95/p99；从计划到完成计延迟（含客户端排队），不隐藏排队等待。若服务已到达容量或速率上限，429/503 单独统计，不自动重试。此入口限制最多512请求、1..16 客户线程和1..64/s定速，仅适用于本机授权测试。测量只允许回环地址，固定 GET，避免写入或真实服务压力。测试记录见 [VALIDATION](../../VALIDATION.md)。这些短连数据用于定位瓶颈：每批40次可能短于一秒，短时成功数除以耗时可高于64/s，但监听器仍执行全局64/s入场限制（含健康/鉴权），绝不能把短时比率称为持续吞吐。也不等于长期高负荷、外部网络、集群或生产容量认证。
+
+独立验收命令（需要真实 Oracle MySQL 8/Nginx，隔离测试机）：
+
+```sh
+PYTHONPATH=tests python3 -B -m unittest -v test_backend_labs
+```
+
+缺少实际依赖会显示跳过，严格 Linux full gate 则明确失败，不能把跳过算成完整验证。测试从独立安装器安装新SDK，生成两个不同工程、两个数据库及各自权限，完成真实性能、状态流转和回滚验证并清理。
+
+
+### Optional Go health baseline (transport only)
+
+If an already installed Go toolchain is available, save this tiny loopback server as main.go in a fresh temporary directory, then build with the locally installed standard library (no dependency downloads). It intentionally has no auth, SQL, worker cap or TLS:
+
+```go
+package main
+import ("fmt"; "net"; "net/http")
+func main() {
+  l, err := net.Listen("tcp", "127.0.0.1:0")
+  if err != nil { panic(err) }
+  fmt.Println(l.Addr().(*net.TCPAddr).Port)
+  mux := http.NewServeMux()
+  mux.HandleFunc("/health", func(w http.ResponseWriter,r *http.Request) {
+    if r.Method != "GET" { w.WriteHeader(405); return }
+    w.Header().Set("Content-Type","application/json")
+    w.Header().Set("Connection","close")
+    w.Write([]byte("{\"ok\":true}"))
+  })
+  if err = http.Serve(l,mux); err != nil { panic(err) }
+}
+```
+
+```sh
+mkdir -p cache
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GO111MODULE=off GOCACHE="$PWD/cache" go build -o go-health main.go
+./go-health
+```
+
+Use printed port and the same measure.py /health commands. Stop Ctrl+C, remove only the temporary directory created for this comparison. The historical sample used the already installed Go 1.16.4. It cannot substitute for matching MySQL workload or modern Go/Rust production benchmarking.

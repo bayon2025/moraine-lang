@@ -20,7 +20,7 @@ CORE=("test_release","test_capabilities","test_net","test_lsp","test_zh",
       "test_sdk_online.SignedSDKTests.test_normal_runtime_no_sdk_bytecode_cache")
 PROXY=("test_deploy.ProxyContractTests",)
 DATABASE=("test_mysql","test_admin","test_deploy.DeploymentTests",
-          "test_sdk_online.SignedSDKTests.test_first_backend_from_online_install")
+          "test_sdk_online.SignedSDKTests.test_first_backend_from_online_install","test_backend_labs")
 
 
 def require(condition,message):

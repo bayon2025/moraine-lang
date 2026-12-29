@@ -212,10 +212,13 @@ pub fn random_word()->outcome<u32,u8> {
 // Single-threaded service parent only: after request parsing/authentication,
 // before opening a database or client. Child exclusively owns the stream.
 extern "C" fn moraine_net_worker_start(listener:i32,token:i32)->i32;
+extern "C" fn moraine_net_worker_start_bounded(listener:i32,token:i32,limit:i32)->i32;
 extern "C" fn moraine_net_worker_log(method:i32,status:i32)->i32;
 extern "C" fn moraine_net_worker_finish(method:i32,status:i32)->i32;
 extern "C" fn moraine_net_worker_drain()->i32;
 pub fn worker_start(listener:i32,token:i32)->i32 {unsafe {return moraine_net_worker_start(listener,token);}}
+// Explicit admission capacity 1..8; the caller owns this process-wide limit.
+pub fn worker_start_bounded(listener:i32,token:i32,limit:i32)->i32 {unsafe {return moraine_net_worker_start_bounded(listener,token,limit);}}
 pub fn worker_log(method:i32,status:i32)->i32 {unsafe {return moraine_net_worker_log(method,status);}}
 pub fn worker_finish(method:i32,status:i32)->i32 {unsafe {return moraine_net_worker_finish(method,status);}}
 pub fn worker_drain()->i32 {unsafe {return moraine_net_worker_drain();}}

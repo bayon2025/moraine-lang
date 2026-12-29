@@ -56,6 +56,15 @@ examples/web/shop/moraine.json
 examples/web/README.md
 tests/test_web.py
 tests/test_admin.py
+tests/test_backend_labs.py
+examples/backend-labs/create.py
+examples/backend-labs/measure.py
+examples/backend-labs/service.zh
+examples/backend-labs/tickets.zh
+examples/backend-labs/tickets.json
+examples/backend-labs/budget.zh
+examples/backend-labs/budget.json
+examples/backend-labs/README.md
 tests/test_deploy.py
 moraine_orm.py
 examples/orm/models.json

@@ -133,3 +133,6 @@ migration.sql 只比较两份模型文件，不检测线上表结构，不记录
 在父、子模型都设置 `"objects":true`，并在子模型的 `relations` 列表中声明已验证的外键，例如 Order 的 `user_id`。重新生成并安装即可，无需修改已有表结构。
 
 生成的普通原生包公开 `User_relation_Order_user_id(conn,id,sort,descending,pagesize,offset)`，返回 `outcome<Order_Page,u8>`；同时提供 `User_include_Order_user_id(conn,id)` 返回有界 JSON 数组。两者都使用参数绑定，不接受任意 SQL。包含按主键升序，每个父记录最多 127 个子记录，超限失败（第 128 条为单次查询溢出哨兵）。中文前端只识别生成包真正声明的关联，支持 `用户.关联查询(订单资料)` 及 `用户资料.查询().包含(订单资料).获取全部()`。详情与限制见 [中文 ORM 关联说明](../../CHINESE.md#orm-一对多关联与包含)。
+
+
+0.127.0 模型可显式声明 `"compare_set":"status"`，字段须为非外键 i32。生成 `Model_compare_set_status(conn,id,previous,next_value)` 及中文 `比较更新模型状态`；只执行同一列旧值匹配和 id 匹配的参数化 UPDATE，成功返回1、无匹配返回0、数据库错误保留负值。拒绝同旧新值；不提供通用任意 WHERE 更新。业务状态机仍由应用校验。见[工单实际例程](../backend-labs/README.md)。

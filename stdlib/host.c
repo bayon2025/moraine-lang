@@ -733,8 +733,8 @@ int32_t moraine_net_accept(int32_t token, uint64_t deadline) {
  * remain single threaded and must not initialize DB/client state in the
  * parent. No worker can fork another worker; only its claimed stream survives.
  * Parent owns exact child PIDs, not arbitrary process groups. */
-enum { WORKER_LIMIT=2 };
-static pid_t workers[WORKER_LIMIT];
+enum { WORKER_DEFAULT=2, WORKER_MAX=8 };
+static pid_t workers[WORKER_MAX];
 static int worker_child;
 static int worker_db_initialized;
 void moraine_host_db_initialized(void) {worker_db_initialized=1;}
@@ -747,7 +747,7 @@ static void worker_event(int method,int status) {
     }
 }
 static void reap_workers(void) {
-    for (int i=0;i<WORKER_LIMIT;i++) {
+    for (int i=0;i<WORKER_MAX;i++) {
         if (!workers[i]) continue;
         int status;
         pid_t done;
@@ -755,8 +755,8 @@ static void reap_workers(void) {
         if (done==workers[i] || (done<0 && errno==ECHILD)) workers[i]=0;
     }
 }
-int32_t moraine_net_worker_start(int32_t listener,int32_t token) {
-    if(worker_child || stop_requested) return NET_INVALID;
+int32_t moraine_net_worker_start_bounded(int32_t listener,int32_t token,int32_t limit) {
+    if(worker_child || stop_requested || limit<1 || limit>WORKER_MAX) return NET_INVALID;
     if(worker_db_initialized) return NET_INVALID;
     struct net_slot *l=net_lookup(listener,NET_LISTENER),*s=net_lookup(token,NET_STREAM);
     if(!l || !s || s->parent || s->event || s->claimed!=listener) return NET_INVALID;
@@ -764,9 +764,12 @@ int32_t moraine_net_worker_start(int32_t listener,int32_t token) {
     for(int i=0;i<DIR_SLOTS;i++) if(dirs[i].dir) return NET_INVALID;
     for(int i=0;i<ATOMIC_SLOTS;i++) if(atomics[i].active) return NET_INVALID;
     reap_workers();
-    int free_slot=0;
-    while(free_slot<WORKER_LIMIT && workers[free_slot]) ++free_slot;
-    if(free_slot==WORKER_LIMIT) return NET_LIMIT;
+    int free_slot=-1, live=0;
+    for(int i=0;i<WORKER_MAX;i++) {
+        if(workers[i]) ++live;
+        else if(free_slot<0) free_slot=i;
+    }
+    if(live>=limit || free_slot<0) return NET_LIMIT;
     if(fflush(stdout) || fflush(stderr)) return NET_IO;
     pid_t pid=fork();
     if(pid<0) return NET_IO;
@@ -788,6 +791,9 @@ int32_t moraine_net_worker_start(int32_t listener,int32_t token) {
     s->kind=0;
     return 1;
 }
+int32_t moraine_net_worker_start(int32_t listener,int32_t token) {
+    return moraine_net_worker_start_bounded(listener,token,WORKER_DEFAULT);
+}
 int32_t moraine_net_worker_log(int32_t method,int32_t status) {
     worker_event(method,status);
     return 0;
@@ -805,13 +811,13 @@ int32_t moraine_net_worker_drain(void) {
     for (;;) {
         reap_workers();
         int live=0;
-        for(int i=0;i<WORKER_LIMIT;i++) if(workers[i]) ++live;
+        for(int i=0;i<WORKER_MAX;i++) if(workers[i]) ++live;
         if(!live) return 0;
         if(monotonic_ms()>=end) break;
         struct timespec wait={0,20000000};
         nanosleep(&wait,NULL);
     }
-    for(int i=0;i<WORKER_LIMIT;i++) {
+    for(int i=0;i<WORKER_MAX;i++) {
         if(!workers[i]) continue;
         kill(workers[i],SIGKILL);
         pid_t done;

@@ -1,0 +1,16 @@
+{
+  "version": "0.21.0",
+  "models": [
+    {"name":"Budget","zh":"预算","table":"project_budgets","objects":true,"decrement":"balance","fields":[
+      {"name":"name","zh":"名称","type":"text"},
+      {"name":"balance","zh":"余额","type":"i32"}
+    ]},
+    {"name":"Expense","zh":"支出","table":"project_expenses","objects":true,
+     "relations":["budget_id"],"belongs_to":["budget_id"],"summary":{"by":"budget_id","sum":"amount"},
+     "indexes":{"idx_budget_expense":["budget_id","id"]},"fields":[
+      {"name":"budget_id","zh":"预算编号","type":"i32","references":"Budget"},
+      {"name":"title","zh":"用途","type":"text"},
+      {"name":"amount","zh":"金额","type":"i32"}
+    ]}
+  ]
+}

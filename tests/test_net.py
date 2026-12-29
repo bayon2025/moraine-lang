@@ -575,3 +575,75 @@ int32_t moraine_main(int32_t argc){
         self.command("cc",ROOT/"stdlib/host.c",fixture,"-o",binary)
         result=self.command(binary)
         self.assertEqual(json.loads(result.stdout),{"method_code":1,"status":200})
+
+    def test_explicit_worker_bounded_admission_and_recovery(self):
+        fixture=self.root/"bounded_worker.c"
+        fixture.write_text(r'''
+#include <stdint.h>
+#include <stdio.h>
+uint64_t moraine_net_deadline(int32_t);
+int32_t moraine_net_listen(int32_t);
+int32_t moraine_net_port(int32_t);
+int32_t moraine_net_connect(int32_t,uint64_t);
+int32_t moraine_net_next(int32_t,int32_t,int32_t);
+int32_t moraine_net_claim(int32_t,int32_t,int32_t);
+int32_t moraine_net_close(int32_t);
+int32_t moraine_net_write_text(int32_t,const char *,uint64_t);
+uint64_t moraine_net_read_byte(int32_t,uint64_t);
+int32_t moraine_net_worker_start(int32_t,int32_t);
+int32_t moraine_net_worker_start_bounded(int32_t,int32_t,int32_t);
+int32_t moraine_net_worker_finish(int32_t,int32_t);
+int32_t moraine_net_worker_drain(void);
+
+static int accept_pair(int a,int *client) {
+    *client=moraine_net_connect(moraine_net_port(a),moraine_net_deadline(1000));
+    if(*client<=0||moraine_net_write_text(*client,"g",moraine_net_deadline(1000)))return -1;
+    int stream=moraine_net_next(a,2000,4);
+    if(stream<=0||moraine_net_claim(a,stream,64))return -1;
+    return stream;
+}
+static int child(int listener,int stream,int client) {
+    if(moraine_net_port(listener)!=-2||moraine_net_close(client)!=-2)return 31;
+    if(moraine_net_worker_start_bounded(listener,stream,4)!=-2)return 32;
+    if(moraine_net_read_byte(stream,moraine_net_deadline(3000))!='g')return 33;
+    if(moraine_net_read_byte(stream,moraine_net_deadline(3000))!='x')return 34;
+    if(moraine_net_write_text(stream,"k",moraine_net_deadline(1000)))return 35;
+    if(moraine_net_close(stream))return 36;
+    return moraine_net_worker_finish(1,200);
+}
+int32_t moraine_main(int32_t argc){
+    (void)argc;
+    int a=moraine_net_listen(0),clients[5];
+    if(a<=0)return 1;
+    for(int i=0;i<4;i++){
+        int s=accept_pair(a,&clients[i]);if(s<=0)return 2;
+        if(moraine_net_worker_start_bounded(a,s,0)!=-2||
+           moraine_net_worker_start_bounded(a,s,9)!=-2)return 3;
+        int work=moraine_net_worker_start_bounded(a,s,4);
+        if(work==0)return child(a,s,clients[i]);
+        if(work!=1||moraine_net_close(s)!=-2)return 4;
+    }
+    int s=accept_pair(a,&clients[4]);if(s<=0)return 5;
+    if(moraine_net_worker_start(a,s)!=-3||
+       moraine_net_worker_start_bounded(a,s,4)!=-3)return 6;
+    for(int i=0;i<4;i++)if(moraine_net_write_text(clients[i],"x",moraine_net_deadline(1000)))return 7;
+    for(int i=0;i<4;i++){
+        if(moraine_net_read_byte(clients[i],moraine_net_deadline(3000))!='k'||
+           moraine_net_close(clients[i]))return 8;
+    }
+    if(moraine_net_worker_drain())return 9;
+    /* Existing claim remains unconsumed after capacity refusal. */
+    int work=moraine_net_worker_start_bounded(a,s,1);
+    if(work==0)return child(a,s,clients[4]);
+    if(work!=1)return 10;
+    if(moraine_net_write_text(clients[4],"x",moraine_net_deadline(1000))||
+       moraine_net_read_byte(clients[4],moraine_net_deadline(3000))!='k'||
+       moraine_net_close(clients[4])||moraine_net_worker_drain()||moraine_net_close(a))return 11;
+    return 0;
+}
+''')
+        binary=self.root/"bounded_worker"
+        self.command("cc",ROOT/"stdlib/host.c",fixture,"-o",binary)
+        result=self.command(binary)
+        self.assertEqual([json.loads(line) for line in result.stdout.splitlines()],
+                         [{"method_code":1,"status":200}]*5)

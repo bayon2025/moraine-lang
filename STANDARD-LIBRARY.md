@@ -293,3 +293,6 @@ std:json.member_utf8(borrow input, at, end, borrow key) 是显式的UTF-8成员�
 
 
 `std:http.bearer_value(header,size,borrow mut output)` 在已通过 REST 解析的请求头中提取唯一、长度 32–128 字节的 Bearer 值；重复 Authorization、语法不符、容量不足返回错误且不写入输出。现有 bearer_matches/bearer_range 共用相同的解析边界。该函数不自行认证、不解码或记录凭据；登录和会话摘要的验证属于独立 Web 扩展。
+
+
+0.127.0 的 `std:net.worker_start_bounded(listener,token,limit)` 为已授权、已接纳本机请求选择 1..8 个总在途工作进程上限；旧 `worker_start` 沿用 2。始终统计并回收全部活跃子进程，降低上限仅阻止新增工作、不强制杀掉已接纳业务。父进程单线程且不可预先初始化 MySQL、不得保留其它文件/目录/原子写句柄，子进程不得再派生；能力仍为 `task.worker`。满载返回负值 NET_LIMIT，应用映射503。无无限等待；停止时 drain 全部已跟踪子进程，不能推断已提交 SQL 回滚。

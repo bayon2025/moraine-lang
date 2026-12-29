@@ -34,7 +34,7 @@ class MysqlContractTests(Base):
             ('SELECT id FROM t WHERE x>? AND x<? LIMIT 5',2),
             ('SELECT a FROM t WHERE id=? AND value=? ORDER BY id LIMIT 20 OFFSET ?',3),
             ('SELECT a,b FROM items LIMIT 128',0),(' select a FROM t WHERE id=? ORDER BY id DESC LIMIT 1 ',1),
-            ('INSERT INTO t(a,b,c) VALUES(?,?,?)',3),('UPDATE t SET x=?,y=? WHERE id=?',3),('UPDATE t SET x=x-? WHERE id=? AND x>=?',3),('DELETE FROM t WHERE id=?',1)]
+            ('INSERT INTO t(a,b,c) VALUES(?,?,?)',3),('UPDATE t SET x=?,y=? WHERE id=?',3),('UPDATE t SET x=x-? WHERE id=? AND x>=?',3),('UPDATE t SET status=? WHERE id=? AND status=?',3),('DELETE FROM t WHERE id=?',1)]
         invalid=['SELECT id FROM t WHERE (x=? OR y=? LIMIT 1',
             'SELECT id FROM t WHERE x=? OR y=? LIMIT 1',
             'SELECT id FROM t WHERE (x=? OR y=?) AND (z=?) LIMIT 1',
@@ -52,7 +52,7 @@ class MysqlContractTests(Base):
             'INSERT INTO t(a) VALUES(1)','INSERT INTO t(a,b) VALUES(?)','INSERT INTO t(a) VALUES(?) ON DUPLICATE KEY UPDATE a=?',
             'UPDATE t SET x=y-? WHERE id=? AND x>=?', 'UPDATE t SET x=x-? WHERE id=?',
             'UPDATE t SET x=x-? WHERE id=? AND y>=?', 'UPDATE t SET x=x-1 WHERE id=? AND x>=?',
-            'UPDATE t SET a=?','UPDATE t SET a=? WHERE x=? OR y=?','DELETE FROM t','DELETE FROM t WHERE id=1',
+            'UPDATE t SET a=?','UPDATE t SET a=? WHERE x=? OR y=?','UPDATE t SET status=? WHERE id=? AND wrong=?','UPDATE t SET status=? WHERE id=? AND status>=?','UPDATE t SET status=? WHERE owner=? AND status=?','UPDATE t SET id=? WHERE id=? AND id=?','UPDATE t SET status=?,name=? WHERE id=? AND status=?','DELETE FROM t','DELETE FROM t WHERE id=1',
             'ATTACH foo','CREATE TABLE t(a int)','DROP TABLE t','CALL p()','SELECT a FROM t LIMIT 1\x00','SELECT é FROM t LIMIT 1',
             'SELECT a,b,c,d,e,f,g,h,i FROM t LIMIT 1','INSERT INTO t(a,b,c,d,e,f,g,h,i) VALUES(?,?,?,?,?,?,?,?,?)',
             'UPDATE t SET a=?,b=?,c=?,d=?,e=?,f=?,g=?,h=? WHERE i=?']
