@@ -2,7 +2,7 @@
 from pathlib import Path
 
 CAPABILITIES = frozenset(('stdout','stderr','file.read','file.private.read','file.write','fs.directory',
-                          'net.loopback','net.loopback.client','db.local','db.mysql.local','db.mysql.tls','ui.desktop','task.parallel','ffi','unsafe','heap','args','clock.read'))
+                          'net.loopback','net.loopback.client','db.local','db.mysql.local','db.mysql.tls','ui.desktop','task.parallel','task.worker','ffi','unsafe','heap','args','clock.read'))
 IO = {
     'moraine_os_arg_byte': ('args',), 'moraine_os_arg_equal': ('args',),
     'moraine_os_open_arg': ('args','file.read'), 'moraine_os_open_private_arg': ('args','file.read','file.private.read'), 'moraine_os_read': ('file.read',),
@@ -81,6 +81,7 @@ def report(graph, parsed, project):
                     if name=='moraine_fs_atomic_update_begin':mark('file.read',t)
                 elif name.startswith('moraine_net_') and t.origin==STD_MODULES['std:net']:
                     mark('net.loopback',t)
+                    if name.startswith('moraine_net_worker_'):mark('task.worker',t)
                 elif name.startswith('moraine_client_') and t.origin==STD_MODULES['std:httpclient']:
                     mark('net.loopback.client',t)
                 elif name.startswith('moraine_desktoptext_') and t.origin==STD_MODULES['std:desktoptext']:
@@ -137,6 +138,8 @@ def enforce(graph, parsed, project):
     if 'capabilities' not in project.project.config:
         from moraine import STD_MODULES
         private=report(graph,parsed,project)
+        if 'task.worker' in private['required']:
+            raise ValueError('service workers require explicit capabilities including task.worker')
         if 'file.private.read' in private['required']:
             raise ValueError('private file access requires explicit capabilities including file.private.read')
         if STD_MODULES['std:httpclient'] in graph.modules:
@@ -149,6 +152,10 @@ def enforce(graph, parsed, project):
             raise ValueError('std:sqlite project requires explicit capabilities including db.local')
         return
     result=report(graph,parsed,project)
+    if 'task.worker' in result['required']:
+        forbidden=set(result['required'])&{'task.parallel','ffi','unsafe','ui.desktop','net.loopback.client','db.local','db.mysql.tls'}
+        if forbidden:
+            raise ValueError('service worker project cannot combine with: '+', '.join(sorted(forbidden)))
     if result['missing']:
         missing=set(result['missing'])
         evidence=next(e for e in result['evidence'] if e['capability'] in missing)

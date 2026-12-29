@@ -957,3 +957,10 @@ check; MySQL uses signed/unsigned MYSQL_TYPE_LONGLONG bindings and explicit
 validity checks separate from value bits, including signed MIN and unsigned
 MAX. Existing i32 behavior, database capabilities, isolated local connection
 policy and prepared statements are preserved. No new network/DDL permissions.
+
+
+### Hosted 本机受限服务工作进程
+
+`std:net.worker_start(listener, token)` 需要显式 `net.loopback` 和 `task.worker`，仅接受通过 claim 的本机流。1 表示父端移交完成（不得继续使用 token），0 表示子端独占流，负值表示失败、原流仍属父端。固定两个工作进程；不得嵌套派发。调用项目不得混合线程并行、任意 FFI/unsafe、桌面、外部客户端、SQLite 或远程 MySQL TLS。父端必须保持单线程、在初始化 MySQL 客户端前派发，且不能带打开的标准文件、目录或原子写入句柄。此为项目内能力审计与受限 Unix 进程机制，不是 OS 安全沙箱。
+
+`worker_finish(method,status)` 仅子进程使用：输出一条不含请求或凭据的访问日志后结束本进程；父程序不得使用它代替普通返回。`worker_log` 输出同结构日志，`worker_drain` 等待至多 5 秒并回收自身工作进程。父端负责会话与接纳决策；子进程拥有独立 MySQL 客户端和事务，不共享数据库句柄。调用者负责请求、权限和事务逻辑。参见 [中文后台示例](examples/web/README.md#有界并行业务处理)。

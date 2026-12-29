@@ -2433,20 +2433,26 @@ def translate_diagnostic(result,path,source,generated,out):
 
 class StopRun(Exception):pass
 
-def run_bounded(binary,cwd,service=False,arguments=()):
+def run_bounded(binary,cwd,service=False,arguments=(),workers=False):
     # A normal user stop must unwind the child even if the launcher gets SIGTERM.
     def stop(_signum,_frame):raise StopRun()
     old=signal.signal(signal.SIGTERM,stop)
-    try:return _run_bounded(binary,cwd,service,arguments)
+    try:return _run_bounded(binary,cwd,service,arguments,workers)
     except StopRun:return 143
     finally:signal.signal(signal.SIGTERM,old)
 
-def _run_bounded(binary,cwd,service=False,arguments=()):
+def _run_bounded(binary,cwd,service=False,arguments=(),workers=False):
     # Only this pure/explicit-output program runs. Drain both pipes so an infinite
     # printer cannot block forever or retain unbounded bytes in memory.
     seconds=30 if service else 5
     deadline=time.monotonic()+seconds
-    with subprocess.Popen([str(binary),*arguments],cwd=cwd,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE) as proc:
+    with subprocess.Popen([str(binary),*arguments],cwd=cwd,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,start_new_session=workers) as proc:
+        def kill_owned():
+            if workers:
+                try:os.killpg(proc.pid,signal.SIGKILL)
+                except ProcessLookupError:pass
+            elif proc.poll() is None:proc.kill()
+            proc.wait()
         selector=selectors.DefaultSelector()
         collected={proc.stdout:bytearray(),proc.stderr:bytearray()}
         try:
@@ -2461,7 +2467,7 @@ def _run_bounded(binary,cwd,service=False,arguments=()):
                     if not block:selector.unregister(key.fileobj);continue
                     total+=len(block)
                     if total>65536:
-                        proc.kill();proc.wait()
+                        kill_owned()
                         print("中文程序输出超过64 KiB，已停止",file=sys.stderr)
                         return 125
                     if service:
@@ -2474,7 +2480,12 @@ def _run_bounded(binary,cwd,service=False,arguments=()):
             return status if status>=0 else 128-status
         finally:
             selector.close()
-            if proc.poll() is None:proc.kill();proc.wait()
+            if proc.poll() is None:
+                if workers:
+                    proc.terminate()
+                    try:proc.wait(timeout=7)
+                    except subprocess.TimeoutExpired:kill_owned()
+                else:kill_owned()
 
 def load_project(root):
     from moraine_packages import read_json,valid_config,VERSION
@@ -2484,8 +2495,8 @@ def load_project(root):
     deps=valid_config(config)
     if any(not VERSION.fullmatch(dep["version"]) for dep in deps.values()):
         raise ValueError("中文实验项目要求依赖使用精确版本，不接受版本范围")
-    if "capabilities" not in config or not set(config["capabilities"])<={"stdout","stderr","heap","net.loopback","args","task.parallel","db.local","net.loopback.client","db.mysql.local","db.mysql.tls","ui.desktop","file.read","file.private.read","clock.read"}:
-        raise ValueError("中文实验项目必须显式声明 capabilities，只允许 stdout/stderr/heap/net.loopback/args/task.parallel/db.local/net.loopback.client/db.mysql.local/db.mysql.tls/ui.desktop/file.read/file.private.read/clock.read")
+    if "capabilities" not in config or not set(config["capabilities"])<={"stdout","stderr","heap","net.loopback","args","task.parallel","task.worker","db.local","net.loopback.client","db.mysql.local","db.mysql.tls","ui.desktop","file.read","file.private.read","clock.read"}:
+        raise ValueError("中文实验项目必须显式声明 capabilities，只允许 stdout/stderr/heap/net.loopback/args/task.parallel/task.worker/db.local/net.loopback.client/db.mysql.local/db.mysql.tls/ui.desktop/file.read/file.private.read/clock.read")
     if "file.read" in config["capabilities"] and "file.private.read" not in config["capabilities"]:
         raise ValueError("中文预览只允许明确 file.private.read 与运行时 --private-read 的私有输入")
     return root,config
@@ -3206,7 +3217,7 @@ def main(argv=None):
                     translate_diagnostic(build,args.source,source,path,out);return 1
                 binary=temporary/".moraine"/config["name"]
                 if not binary.is_file() or binary.is_symlink():raise ValueError("项目生成的原生程序缺失")
-                return run_bounded(binary,temporary,service=args.serve,arguments=args.arg)
+                return run_bounded(binary,temporary,service=args.serve,arguments=args.arg,workers="task.worker" in config["capabilities"])
             path=temporary/"generated.mor";path.write_text(mor,encoding="utf-8")
             check=subprocess.run([sys.executable,str(compiler),"check",str(path)],capture_output=True,text=True,timeout=30)
             if check.returncode:

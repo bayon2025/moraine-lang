@@ -526,3 +526,52 @@ export fn moraine_main(argc: i32) -> i32 {
         source.write_text('import net "std:net"; export fn moraine_main(argc: i32) -> i32 { return net.write_text(0, 1, 0u64); }')
         got = self.command(CLI, "check", source, status=1)
         self.assertIn(b"expected a string literal", got.stderr)
+
+    def test_worker_claim_listener_and_reap(self):
+        fixture=self.root/"worker.c"
+        fixture.write_text(r'''
+#include <stdint.h>
+#include <stdio.h>
+#include <unistd.h>
+uint64_t moraine_net_deadline(int32_t);
+int32_t moraine_net_listen(int32_t);
+int32_t moraine_net_port(int32_t);
+int32_t moraine_net_connect(int32_t,uint64_t);
+int32_t moraine_net_next(int32_t,int32_t,int32_t);
+int32_t moraine_net_claim(int32_t,int32_t,int32_t);
+int32_t moraine_net_close(int32_t);
+int32_t moraine_net_write_text(int32_t,const char *,uint64_t);
+int32_t moraine_net_worker_start(int32_t,int32_t);
+int32_t moraine_net_worker_finish(int32_t,int32_t);
+int32_t moraine_net_worker_drain(void);
+int32_t moraine_main(int32_t argc){
+    (void)argc;
+    int a=moraine_net_listen(0), b=moraine_net_listen(0);
+    if(a<=0||b<=0)return 1;
+    int client=moraine_net_connect(moraine_net_port(a),moraine_net_deadline(500));
+    if(client<=0)return 2;
+    if(moraine_net_write_text(client,"go",moraine_net_deadline(500)))return 3;
+    int stream=moraine_net_next(a,1000,4);
+    if(stream<=0||stream==client)return 4;
+    if(moraine_net_worker_start(a,stream)!=-2)return 5;
+    if(moraine_net_claim(a,stream,64))return 6;
+    if(moraine_net_worker_start(b,stream)!=-2)return 7;
+    int work=moraine_net_worker_start(a,stream);
+    if(work==0){
+        if(moraine_net_port(a)!=-2||moraine_net_port(b)!=-2||moraine_net_close(client)!=-2)return 8;
+        if(moraine_net_worker_start(a,stream)!=-2)return 9;
+        if(moraine_net_write_text(stream,"ok",moraine_net_deadline(500)))return 10;
+        if(moraine_net_close(stream))return 11;
+        return moraine_net_worker_finish(1,200);
+    }
+    if(work!=1)return 12;
+    if(moraine_net_worker_start(a,stream)!=-2||moraine_net_close(stream)!=-2)return 13;
+    if(moraine_net_worker_drain())return 14;
+    if(moraine_net_close(client)||moraine_net_close(a)||moraine_net_close(b))return 15;
+    return 0;
+}
+''')
+        binary=self.root/"worker"
+        self.command("cc",ROOT/"stdlib/host.c",fixture,"-o",binary)
+        result=self.command(binary)
+        self.assertEqual(json.loads(result.stdout),{"method_code":1,"status":200})

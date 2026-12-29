@@ -37,13 +37,17 @@ def snapshot(root):
     return files
 
 
-def stop(child):
+def stop(child, workers=False):
     if child is not None and child.poll() is None:
         child.terminate()
         try:
-            child.wait(timeout=3)
+            child.wait(timeout=7 if workers else 3)
         except subprocess.TimeoutExpired:
-            child.kill()
+            if workers:
+                # watch() starts an isolated process group; never leave owned worker descendants.
+                try:os.killpg(child.pid,signal.SIGKILL)
+                except ProcessLookupError:pass
+            else:child.kill()
             child.wait()
 
 
@@ -52,6 +56,7 @@ def watch(root, config, frontend, program_args):
     binary = root / ".moraine" / config["name"]
     options = ["--locked", "--project", str(root)]
     child = None
+    workers = "task.worker" in config.get("capabilities", [])
     closing = False
 
     def shutdown(*_):
@@ -97,7 +102,7 @@ def watch(root, config, frontend, program_args):
                     continue
                 if result.stdout.splitlines()[-1:] != [os.fsencode(binary)] or binary.is_symlink():
                     raise ValueError("构建输出路径不符")
-                stop(child)
+                stop(child, workers)
                 if closing:
                     break
                 child = subprocess.Popen([str(binary), *program_args], start_new_session=True)
@@ -107,7 +112,7 @@ def watch(root, config, frontend, program_args):
                     log(str(exc))
                 log("更新失败，等待修正后保存")
     finally:
-        stop(child)
+        stop(child, workers)
         for sig, handler in previous.items():
             signal.signal(sig, handler)
     return 0

@@ -67,3 +67,18 @@ class Capabilities(unittest.TestCase):
         self.assertEqual(self.report()["missing"],["args","file.write","net.loopback"])
         self.manifest(["typo"])
         self.cmd("capabilities",status=1)
+
+    def test_worker_explicit_capability(self):
+        src=self.root/"main.mor"
+        src.write_text('import n "std:net"; export fn moraine_main(argc:i32)->i32{return n.worker_drain();}')
+        self.manifest(["net.loopback"])
+        self.assertEqual(self.report()["missing"],["task.worker"])
+        self.assertIn("task.worker",self.cmd("check",status=1).stderr)
+        self.manifest()
+        self.assertIn("explicit capabilities",self.cmd("check",status=1).stderr)
+        self.manifest(["net.loopback","task.worker"])
+        self.cmd("lock")
+        self.cmd("run","--locked")
+        src.write_text('import n "std:net"; extern "C" fn getpid()->i32; export fn moraine_main(argc:i32)->i32{return n.worker_drain();}')
+        self.manifest(["net.loopback","task.worker","ffi"])
+        self.assertIn("cannot combine with: ffi",self.cmd("check",status=1).stderr)

@@ -42,6 +42,8 @@ struct connection {
 };
 static struct connection slots[SLOTS];
 static int32_t pools[SLOTS], generation;
+/* A service admission parent must never initialize the native client. */
+extern void moraine_host_db_initialized(void);
 static int32_t fresh(void){
     return generation==INT32_MAX ? LIMIT : ++generation;
 }
@@ -121,6 +123,7 @@ static int32_t connect_one(struct connection *c,int32_t pool,int32_t port){
     unsigned int timeout=2,local_infile=0,mode=SSL_MODE_VERIFY_IDENTITY;
     unsigned long packet=1024*1024;
     bool cleartext=false;
+    moraine_host_db_initialized();
     MYSQL *db=mysql_init(NULL);
     if(!db)return LIMIT;
     if(mysql_options(db,MYSQL_OPT_PROTOCOL,&protocol)||

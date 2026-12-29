@@ -1,6 +1,11 @@
 """Exercise Chinese admin routes, checked migrations and actual loopback sessions."""
 import json
+import os
+import signal
 import secrets
+import time
+import select
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import subprocess
 import shutil
@@ -177,3 +182,134 @@ class AdminTests(unittest.TestCase):
             with server(binary,config) as port:
                 self.assertEqual(request(port,"GET","/teams",fresh)[0],401)
                 self.assertEqual(request(port,"GET","/teams",b)[0],401)
+
+
+    @unittest.skipUnless(fixture.installed(),"Oracle MySQL 8 required")
+    def test_bounded_parallel_business(self):
+        with shop("zh-admin") as (binary,config,secret,db):
+            base=json.loads(config.read_text())
+            del base["token"]
+            reader=secrets.token_urlsafe(32)
+            config.write_text(json.dumps(dict(base,accounts=[
+                dict(id=1,role="admin",token=secret),dict(id=2,role="reader",token=reader)])))
+            with server(binary,config) as port:
+                a=request(port,"POST","/auth/login",secret,{})[1]["token"]
+                r=request(port,"POST","/auth/login",reader,{})[1]["token"]
+                # No parent DB connection before or after a request.
+                count="SELECT COUNT(*) FROM information_schema.processlist WHERE USER='moraine_fixture';"
+                self.assertEqual(db.query(count),b"0\n")
+                team=dict(id=1,name="并发",seats=2)
+                self.assertEqual(request(port,"POST","/teams",a,team)[0],201)
+                # Own, isolated MySQL client holds a write lock; both HTTP queries
+                # must reach actual MySQL before it is released.
+                argv=[str(db.mysql),"--no-defaults","--protocol=SOCKET",f"--socket={db.sock}",
+                      "--user=root","--skip-password","--batch","--raw","--skip-column-names","--unbuffered"]
+                with subprocess.Popen(argv,cwd=db.root,env=db.env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE,text=True) as lock:
+                    try:
+                        lock.stdin.write("LOCK TABLES moraine_fixture.teams WRITE; SELECT 'locked';\n")
+                        lock.stdin.flush()
+                        self.assertTrue(select.select([lock.stdout],[],[],3)[0])
+                        self.assertEqual(lock.stdout.readline().strip(),"locked")
+                        with ThreadPoolExecutor(max_workers=2) as pool:
+                            # One write and one read run in independent database sessions.
+                            first=pool.submit(request,port,"POST","/teams",a,dict(team,id=2))
+                            second=pool.submit(request,port,"GET","/teams",r)
+                            try:
+                                deadline=time.monotonic()+1.2
+                                while time.monotonic()<deadline:
+                                    blocked=db.query("SELECT COUNT(*) FROM information_schema.processlist WHERE USER='moraine_fixture' AND COMMAND!='Sleep';")
+                                    if blocked==b"2\n":break
+                                    time.sleep(.02)
+                                self.assertEqual(blocked,b"2\n","both admitted SQL operations must overlap")
+                                self.assertFalse(first.done() or second.done())
+                                self.assertEqual(request(port,"GET","/health")[0],200)
+                                self.assertEqual(request(port,"GET","/auth/me",r)[1]["account_id"],2)
+                                self.assertEqual(request(port,"GET","/teams",a)[0],503)
+                                self.assertEqual(request(port,"POST","/auth/logout-all",a,{})[0],200)
+                                self.assertEqual(request(port,"GET","/teams",a)[0],401)
+                            finally:
+                                lock.stdin.write("UNLOCK TABLES; SELECT 'released';\n")
+                                lock.stdin.flush()
+                            self.assertEqual(first.result(timeout=5)[0],201)
+                            self.assertEqual(second.result(timeout=5)[0],200)
+                        self.assertTrue(select.select([lock.stdout],[],[],3)[0])
+                        self.assertEqual(lock.stdout.readline().strip(),"released")
+                    finally:
+                        lock.stdin.close()
+                        lock.wait(timeout=5)
+                deadline=time.monotonic()+3
+                while time.monotonic()<deadline and db.query(count)!=b"0\n":time.sleep(.03)
+                self.assertEqual(db.query(count),b"0\n")
+                self.assertEqual(request(port,"POST","/teams",r,dict(team,id=3))[0],403)
+                self.assertEqual(request(port,"GET","/teams",r)[1]["total"],2)
+                self.assertEqual(request(port,"GET","/teams",a)[0],401)
+                fresh=request(port,"POST","/auth/login",secret,{})[1]["token"]
+                # SQL conflict only rolls back its own request.
+                self.assertEqual(request(port,"POST","/members",fresh,dict(id=7,team_id=1,name="甲"))[0],201)
+                self.assertEqual(request(port,"POST","/members",fresh,dict(id=7,team_id=1,name="乙"))[0],409)
+                self.assertEqual(db.query("SELECT seats FROM moraine_fixture.teams WHERE id=1;"),b"1\n")
+
+
+    @unittest.skipUnless(fixture.installed(),"Oracle MySQL 8 required")
+    def test_worker_database_offline_start(self):
+        with shop("zh-admin") as (binary,config,secret,db):
+            db.stop()
+            with server(binary,config) as port:
+                self.assertEqual(request(port,"GET","/health"),(200,{"ok":True}))
+                token=request(port,"POST","/auth/login",secret,{})[1]["token"]
+                self.assertEqual(request(port,"POST","/teams",token,dict(id=9,name="不重试",seats=1)),
+                                 (503,{"ok":False,"error":503}))
+                db.start()
+                self.assertEqual(request(port,"GET","/teams",token)[1]["total"],0)
+                self.assertEqual(request(port,"POST","/teams",token,dict(id=9,name="恢复",seats=1))[0],201)
+
+
+    @unittest.skipUnless(fixture.installed(),"Oracle MySQL 8 required")
+    def test_worker_shutdown_drains(self):
+        with shop("zh-admin") as (binary,config,secret,db):
+            with subprocess.Popen([binary,config],stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+                                  start_new_session=True) as proc:
+                try:
+                    self.assertTrue(select.select([proc.stdout],[],[],5)[0])
+                    port=int(proc.stdout.readline())
+                    token=request(port,"POST","/auth/login",secret,{})[1]["token"]
+                    argv=[str(db.mysql),"--no-defaults","--protocol=SOCKET",f"--socket={db.sock}",
+                          "--user=root","--skip-password","--batch","--raw","--skip-column-names","--unbuffered"]
+                    with subprocess.Popen(argv,cwd=db.root,env=db.env,stdin=subprocess.PIPE,
+                                          stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) as lock:
+                        try:
+                            lock.stdin.write("LOCK TABLES moraine_fixture.teams WRITE; SELECT 'locked';\n")
+                            lock.stdin.flush()
+                            self.assertTrue(select.select([lock.stdout],[],[],3)[0])
+                            self.assertEqual(lock.stdout.readline().strip(),"locked")
+                            with ThreadPoolExecutor(max_workers=1) as pool:
+                                active=pool.submit(request,port,"POST","/teams",token,dict(id=1,name="停机",seats=1))
+                                try:
+                                    deadline=time.monotonic()+1.2
+                                    while time.monotonic()<deadline:
+                                        clients=db.query("SELECT COUNT(*) FROM information_schema.processlist WHERE USER='moraine_fixture' AND COMMAND!='Sleep';")
+                                        if clients==b"1\n":break
+                                        time.sleep(.02)
+                                    self.assertEqual(clients,b"1\n")
+                                    rows=subprocess.check_output(["ps","-axo","pid=,ppid="],text=True).splitlines()
+                                    children=[int(row.split()[0]) for row in rows if len(row.split())==2 and int(row.split()[1])==proc.pid]
+                                    self.assertEqual(len(children),1)
+                                    proc.terminate()
+                                    self.assertIsNone(proc.poll())
+                                finally:
+                                    lock.stdin.write("UNLOCK TABLES;\n")
+                                    lock.stdin.flush()
+                                self.assertEqual(active.result(timeout=5)[0],201)
+                        finally:
+                            lock.stdin.close()
+                            lock.wait(timeout=5)
+                    self.assertEqual(proc.wait(timeout=7),0,proc.stderr.read())
+                    for child in children:
+                        with self.assertRaises(ProcessLookupError):os.kill(child,0)
+                    self.assertEqual(db.query("SELECT COUNT(*) FROM moraine_fixture.teams;"),b"1\n")
+                    self.assertEqual(db.query("SELECT COUNT(*) FROM information_schema.processlist WHERE USER='moraine_fixture';"),b"0\n")
+                finally:
+                    if proc.poll() is None:
+                        os.killpg(proc.pid,signal.SIGKILL)
+                        proc.wait()
