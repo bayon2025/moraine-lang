@@ -1,6 +1,48 @@
 # Validation ledger / 验证记录
 
-## Active developer preview (0.127.0, 2026-12-29)
+## Active developer preview (0.128.0, 2026-12-29)
+
+This batch adds the reproducible [disposable sustained workload](examples/backend-labs/README.md#持续读写混合基准01280) to the authenticated SDK inventory, not a claim of a new database engine or persistent-worker architecture. The copied 0.127.0 source baseline matched every tracked file of formal commit `baa6ea3`; the underlying compiler, HTTP/ORM and worker runtime behavior is unchanged. A newly installed 0.128.0 preview on actual Intel macOS executed four independent private Oracle MySQL 8.0.41 schemas with 3,000 initial ticket/expense rows each, dedicated DML-only users, 80% deterministic read mixture (detail, page, relation, filter/aggregate), 20% distinct atomic ticket transitions or budget transaction writes. One application at a time, 8 client threads, one new TCP/TLS connection per request, smooth planned 48 arrivals/s, 60 seconds per phase, lower scheduling priority nice +5, no retry. Budget ran via real isolated Nginx 1.19.8 and certificate-verified HTTPS (functional local test, not a recommended production proxy). Tests did not use pre-existing databases, actual user credentials or public listeners.
+
+| Actual smooth mixed load | Workers | Attempts / successes | 429 / 503 | Actual successes/s | All p50 / p95 / p99 ms | Read p99 / write p99 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Tickets, HTTP | 4 | 2880 / 2880 | 0 / 0 | 48.00 | 16.102 / 21.042 / 35.295 | 22.549 / 78.457 |
+| Tickets, HTTP | 8 | 2880 / 2880 | 0 / 0 | 48.00 | 16.317 / 21.181 / 32.604 | 22.602 / 83.149 |
+| Budget, HTTPS | 4 | 2880 / 2880 | 0 / 0 | 48.00 | 18.009 / 23.362 / 52.871 | 24.763 / 121.723 |
+| Budget, HTTPS | 8 | 2880 / 2880 | 0 / 0 | 48.00 | 17.817 / 22.914 / 24.640 | 24.708 / 23.031 |
+
+No transport errors. Every phase actually lasted 60.000–60.003 seconds and confirmed 2,304 reads / 576 writes; verified actual terminal ticket state counts, budget expense rows and sum of committed amounts, and conservation of budget balance plus all expenses. All four phases ended with zero application DB connections, readiness recovering, clean service termination and loopback port closure. Totals: 11,520 real requests / 11,520 successes; 2,304 confirmed writes. Successful latency includes scheduling/client wait. This is a one-minute measured 48/s workload below the existing per-listener 64/s admission bound, not an extrapolation from a burst or proof of long-term production capacity.
+
+Approximate resource samples (56 samples per phase, about 1Hz): below is before / peak **during** load / after workload, while the service remains up; RSS is KiB, summed service tree includes shared pages (Python supervisor and Nginx for HTTPS), not PSS; CPU is sampled ps process-tree percent, may miss short-lived workers. MySQL runs in an isolated fixture with 32MiB buffer pool; four phases use distinct schemas in the same fixture, so cache warming and host scheduling prevent treating differences as controlled CPU/memory comparisons of the worker limit.
+
+| Phase | Service tree RSS KiB | Service CPU % | Private MySQL RSS KiB | MySQL CPU % | App DB connections |
+|---|---:|---:|---:|---:|---:|
+| Tickets 4 | 1876 / 7804 / 2208 | 0 / 3.4 / 2.5 | 192388 / 194772 / 194772 | 0.1 / 4.9 / 4.3 | 0 / 1 / 0 |
+| Tickets 8 | 1940 / 6976 / 2268 | 0 / 4.0 / 2.4 | 195112 / 196188 / 196188 | 0.1 / 5.0 / 3.9 | 0 / 1 / 0 |
+| Budget 4 | 69176 / 73784 / 71084 | 0 / 12.4 / 9.9 | 197360 / 198384 / 198384 | 0.1 / 5.2 / 4.1 | 0 / 2 / 0 |
+| Budget 8 | 64384 / 68880 / 66072 | 0 / 11.7 / 10.5 | 199104 / 199680 / 199692 | 0 / 5.3 / 4.3 | 0 / 1 / 0 |
+
+### Same average rate, microbursts of eight simultaneous arrivals
+
+An independent second install of the benchmark with enhanced process identity verification ran tickets again on two newly seeded 3,000-row schemas, same 20% planned writes, 60-second phase and 48/s planned average, but eight arrivals simultaneously every 1/6 second. These are deliberately bursty arrivals (actual elapsed 59.862s per phase because the last group arrives before the end of the nominal window), not equivalent to the smooth test above.
+
+| Workers | Attempts / successes | 429 / 503 | Actual successes/s | All p50 / p95 / p99 ms | Confirmed writes |
+|---|---:|---:|---:|---:|---:|
+| 4 | 2880 / 1440 | 0 / 1440 | 24.06 | 19.889 / 24.501 / 26.815 | 299 / 576 planned |
+| 8 | 2880 / 2877 | 0 / 3 | 48.06 | 23.276 / 28.189 / 29.931 | 576 / 576 planned |
+
+| Workers | Service tree RSS before / peak / after (KiB) | Service CPU % before / peak / after | MySQL RSS before / peak / after (KiB) | MySQL CPU seconds delta | Connections before / peak / after |
+|---|---:|---:|---:|---:|---:|
+| 4 | 1860 / 12480 / 2228 | 0 / 4.2 / 2.1 | 191168 / 194864 / 194864 | 2.03 | 0 / 2 / 0 |
+| 8 | 1928 / 21220 / 2248 | 0 / 3.6 / 2.7 | 194964 / 198716 / 198732 | 3.51 | 0 / 3 / 0 |
+
+The 8-slot setting provides measured admission improvement for this burst shape, with greater observed peak aggregate RSS and database work (more requests actually processed). The three 503 responses at 8 slots are measured failures, not counted as success; their specific origin was not established (admission vs another transient service error). No claim of perfect burst handling or production capacity. All confirmed writes exactly matched actual DB rows, each service regained readiness and zero connections, sampled identities at stop were checked by PID and start time and no survivors remained (one owned identity present at stop in each run); loopback ports closed. Cumulative CPU delta is the private MySQL process's ps CPU time from before to after, including monitor SQL. These snapshots do not capture every short-lived worker and are not a whole-system CPU cost per request.
+
+Final tool checks: deterministic workload and CPU-format contract plus release suite **9/9 passed (12.703s)**. Actual managed 0.127.0 installer -> 0.128.0 installer -> verify both version receipts -> rollback -> reselect succeeded despite the new allowlisted tool path. Short final-tool installed HTTPS smoke (internal three-second validation, not capacity evidence): 24/24 successful real requests, five confirmed writes, resource sampler captured two snapshots, four exact owned shutdown process identities were checked with zero survivors, connection count zero, port closed. The four long smooth phases and two long microburst phases above are the measured load evidence; this final short run is only for installation/recycling confirmation.
+
+In smooth load the observed DB concurrency never approached 4, so the 8-worker cap did not improve actual success rate. Do not attribute the variable write p99 to a worker count change; each admitted request still forks and opens a fresh database connection, and transaction durability, disk/host scheduling and SQL all contribute. Instrument phase-specific timings before assigning causality. The near-term production design should benchmark a supervised bounded process pool with child-owned persistent connections (not share parent MySQL handles), transaction cleanup and FD handoff, queue deadline/backpressure, bounded cancellation and explicit connection/worker/session lifetimes. This is a substantial change, not implemented merely to improve numbers. Further data sizes, longer workloads, multiple application clients, modern equal MySQL Go/Rust comparisons, actual ARM/Linux complete deployment, public distribution and production resilience remain unverified.
+
+## Previous developer preview (0.127.0, 2026-12-29)
 
 Two distinct [backend business labs](examples/backend-labs/README.md) were created from an independent installed SDK: a Chinese ticket/queue state machine and an integer-cent project budget/expense ledger. They use separate actual Oracle MySQL 8 schemas and DML-only users, independent generated ORM packages, the existing Web/session extension, explicit routes and locked native builds. The new optional ORM compare_set property emits a single prepared CAS update (same assigned/condition column, id guard, non-reference i32). The existing ordinary UPDATE grammar, SQL field whitelist, default worker limit of two and other model output bytes are preserved for models without the opt-in. An eight-slot native PID table tracks all children; explicit 1–8 admission cap counts all live workers, disallows nesting/unclaimed streams and preserves parent single-threaded/no-DB checks, per-child FD isolation and bounded drain.
 

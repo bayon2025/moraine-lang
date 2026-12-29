@@ -30,6 +30,25 @@ class LabContracts(unittest.TestCase):
             with self.subTest(invalid=invalid),self.assertRaisesRegex(ValueError,"compare_set"):
                 validate(doc)
 
+    def test_sustained_deterministic_mixed_workload_contract(self):
+        spec=importlib.util.spec_from_file_location("sustained_lab",ROOT/"examples/backend-labs/sustained.py")
+        load=importlib.util.module_from_spec(spec);spec.loader.exec_module(load)
+        for lab in ("tickets","budget"):
+            plans=list(load.workload(lab,3000,2880))
+            writes=[p for p in plans if p[0]!="GET"]
+            self.assertEqual((len(plans),len(writes)),(2880,576))
+            self.assertEqual([p[4] for p in writes],list(range(1,577)))
+            self.assertTrue(all(p[1].startswith("/") for p in plans))
+            self.assertTrue(all(p[3]==200 for p in plans if p[0]=="GET"))
+            if lab=="tickets":
+                self.assertTrue(all(p[0]=="PUT" and p[2]=={"from":1,"to":2} and p[3]==200 for p in writes))
+            else:
+                self.assertTrue(all(p[0]=="POST" and p[2]["id"]==100000+p[4] and p[2]["amount"]==p[5] and p[3]==201 for p in writes))
+        self.assertEqual(load.percentile([1,2,3,4],.95),4)
+        self.assertIsNone(load.percentile([], .5))
+        self.assertEqual(load.cpu_seconds("1:02.34"),62.34)
+        self.assertEqual(load.cpu_seconds("1-01:00:00"),90000)
+
 
 @unittest.skipUnless(fixture.installed() and shutil.which("nginx") and shutil.which("openssl"),
                      "real Oracle MySQL 8 and Nginx TLS required")

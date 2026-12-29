@@ -59,6 +59,7 @@ tests/test_admin.py
 tests/test_backend_labs.py
 examples/backend-labs/create.py
 examples/backend-labs/measure.py
+examples/backend-labs/sustained.py
 examples/backend-labs/service.zh
 examples/backend-labs/tickets.zh
 examples/backend-labs/tickets.json

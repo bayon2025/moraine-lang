@@ -218,6 +218,8 @@ def verify_installed(root,version,state):
         required=required-{"BACKEND-TUTORIAL.md"}
     if version_key(version)<(0,127,0):
         required={path for path in required if not path.startswith("examples/backend-labs/") and path!="tests/test_backend_labs.py"}
+    if version_key(version)<(0,128,0):
+        required=required-{"examples/backend-labs/sustained.py"}
     require(required<=files.keys() and manifest_for(version,files)==manifest,"installed SDK file digest mismatch")
     # Prior SDKs wrote Python caches; accept ordinary cache-shaped files for
     # installation compatibility but do not claim their content was verified.

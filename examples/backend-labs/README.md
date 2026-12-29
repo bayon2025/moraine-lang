@@ -4,7 +4,7 @@
 
 ## 新建项目
 
-已核验并安装 Moraine 0.127.0（安装及可信源见[后端入门](../../BACKEND-TUTORIAL.md)）。准备 Python 3.11/3.12、原生编译工具链、Oracle MySQL 8.x 开发库和服务端、OpenSSL；HTTPS 另需受维护的 Nginx。无需 clone SDK 或编辑 SDK 文件。
+已核验并安装 Moraine 0.128.0（安装及可信源见[后端入门](../../BACKEND-TUTORIAL.md)）。准备 Python 3.11/3.12、原生编译工具链、Oracle MySQL 8.x 开发库和服务端、OpenSSL；HTTPS 另需受维护的 Nginx。无需 clone SDK 或编辑 SDK 文件。
 
 在独立工作目录中执行，确保 PATH 上 `moraine` 是刚核验的安装版本：
 
@@ -147,3 +147,38 @@ GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GO111MODULE=off GOCACHE="$PWD/cache" g
 ```
 
 Use printed port and the same measure.py /health commands. Stop Ctrl+C, remove only the temporary directory created for this comparison. The historical sample used the already installed Go 1.16.4. It cannot substitute for matching MySQL workload or modern Go/Rust production benchmarking.
+
+## 持续读写混合基准（0.128.0）
+
+`sustained.py` 是专门的验收工具，而不是对已有服务发送写请求的通用压测器。它不接收数据库连接参数，不探测既有数据库，不使用已有业务记录。普通用户运行时，工具自己启动无 TCP 的私有 Oracle MySQL 8 fixture、生成临时项目、独立数据库和随机账号，使用刚核验过的 SDK 编译并启动真实回环服务，以及临时 CA 的已验证 HTTPS。每个阶段用自己的数据库和初始数据，结束关闭自己创建的服务、数据库和临时目录。
+
+```sh
+SDK="$(dirname "$(command -v moraine)")"
+# 两项目分别对比 4/8 workers，共4阶段各60秒；默认48次/s计划到达、20%写。
+nice -n 5 python3 -E -s -S -B -X pycache_prefix=/dev/null \
+  "$SDK/examples/backend-labs/sustained.py" \
+  --lab both --workers both --duration 60 --rate 48 --rows 3000 --batch 1
+```
+
+需要真实 Oracle MySQL 8 服务端和开发库、可用 Nginx TLS、OpenSSL 与 SDK 原生编译工具链。每次完整实验约4分钟再加安装/生成/编译准备，不启动系统默认 Nginx 或 MySQL，无公网、不使用生产证书。可以仅指定 `--lab tickets` 或 `--lab budget`、`--workers 4` 或 `--workers 8`；单阶段 60–180 秒、1–48次/s、2000–5000条初始记录、最多8客户端线程。可选 `--batch 8` 每组8个同时按同平均速率到达（microburst）；默认 `--batch 1` 是平滑定速。两种不能混为相同负载形态。服务原有 64/s 限速不变。
+
+实际工作负载是确定性的：80% 读（详情、分页、组合筛选/聚合和关联），20% 写（工单真实原子状态流转，或预算真实事务支出）。工单每个写操作使用不同的已存在开放工单；预算初期的账目与预算余额一致，每笔新支出不同ID。所有响应状态都记录，429/503 不重试、不计入成功率，异常状态则标记验收失败。结束时实际查询数据库确认状态流转数或支出行数、金额总和与成功响应完全对账，并确认预算余额+全部支出守恒。
+
+逐阶段 JSON 报告：
+
+- 真实请求数、成功/429/503、实测耗时、计划与实际成功速率；所有成功、读、写分别报告 p50/p95/p99（从计划到应答，含客户端等待）。
+- 每秒采样本次服务进程树（TLS 含本次代理）的合计 RSS（KiB）和 ps CPU百分比；同时采样本次私有 MySQL RSS/CPU，以及本应用账号的真实连接数。前、后、中位和峰值均保留。RSS 合计可能重复计算共享页；1Hz 采样不能捕获所有短命 fork worker 或瞬时CPU；CPU百分比是采样快照而非精确累计CPU时数。另外报告私有MySQL进程在本阶段的累计CPU时间差（含监控查询）。
+- 负载后应用连接归零、/ready 恢复，关闭服务核对当时仍在本次进程树中的PID与启动时间身份均已退出，确认回环端口不再监听，随后清理私有 DB。异常中止不会自动重放可能已提交的写入。
+
+这不是高可用、生产容量认证或长时间稳定性保证。数据与结论见 [验证记录](../../VALIDATION.md)；低优先级同机实验避免过度占用日常开发机器。
+
+### 后端性能下一步（尚未实现）
+
+平滑负载和分组突发应分别观察；加大工作数并不会让低于现有容量的平滑负载更快。当前每个业务请求都会 fork 并建立独立 MySQL 连接；读取与写入的长尾差异只能先量化，不能不经分阶段剖析便归因。保持当前会话父进程、权限快照与事务安全不变，下一阶段可以按独立验收推进：
+
+1. 添加不含请求正文/令牌的分阶段耗时和有限工作槽、连接和拒绝计数，区分等待、fork、连接、SQL及提交。
+2. 设计受监督的固定子进程池，每个子进程独占持久连接，连接归还前验证事务/会话状态。父进程始终不初始化 MySQL；已认证请求的受限结构与独占流必须安全交接，而不是共享父进程现有 DB 句柄。
+3. 有界待处理队列和明确 deadline，过载仍快速且可观察地拒绝，不自动重放可能已提交的写。测试异常子进程、断开、队列到期、会话注销、停机与回收。
+4. 使用相同数据和读写比例，做更大的长时间负载、真实CPU累计和RSS/PSS/连接数测量，再与采用明确相同连接/耐久/权限策略的 Go/Rust 服务公平比较。
+
+上述均为下一阶段规划，不是已经具备的生产连接池或吞吐能力。
