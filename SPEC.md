@@ -964,3 +964,7 @@ policy and prepared statements are preserved. No new network/DDL permissions.
 `std:net.worker_start(listener, token)` 需要显式 `net.loopback` 和 `task.worker`，仅接受通过 claim 的本机流。1 表示父端移交完成（不得继续使用 token），0 表示子端独占流，负值表示失败、原流仍属父端。固定两个工作进程；不得嵌套派发。调用项目不得混合线程并行、任意 FFI/unsafe、桌面、外部客户端、SQLite 或远程 MySQL TLS。父端必须保持单线程、在初始化 MySQL 客户端前派发，且不能带打开的标准文件、目录或原子写入句柄。此为项目内能力审计与受限 Unix 进程机制，不是 OS 安全沙箱。
 
 `worker_finish(method,status)` 仅子进程使用：输出一条不含请求或凭据的访问日志后结束本进程；父程序不得使用它代替普通返回。`worker_log` 输出同结构日志，`worker_drain` 等待至多 5 秒并回收自身工作进程。父端负责会话与接纳决策；子进程拥有独立 MySQL 客户端和事务，不共享数据库句柄。调用者负责请求、权限和事务逻辑。参见 [中文后台示例](examples/web/README.md#有界并行业务处理)。
+
+### 本机 TLS 部署与 readiness
+
+`moraine web serve` 属于 SDK 运维层，不增加语言语法，不改变原生网络边界。受信外部 Nginx 在独立临时前缀内仅绑定 127.0.0.1；后端保持 loopback，配置与证书私钥输入经过显式文件权限校验、私有快照，HTTPS 启动探针严格验证证书链与目标主机名。代理只传必要头，拒绝 chunked 与超过既有 8192B 请求体，禁止失败重放。管理员模板的 `/health` 是父端 liveness，`/ready` 是有界子进程实际数据库表探针，失败或满载为503。两个路径为运维保留，不得作为业务路由重定义。详见 [部署手册](examples/web/README.md#https-本机安全部署)。不承诺公网、多租户、ACME 续期或生产安全认证。

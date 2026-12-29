@@ -78,6 +78,34 @@ moraine project build --locked
 
 `task.worker` 是显式能力，不是通用语言线程接口。限制为已接纳本机 HTTP 连接，必须在父进程从未初始化 MySQL 原生客户端、没有打开的文件/目录/原子写句柄、没有后台多线程的条件下使用；子进程不可再派生。普通 Web/商城模板保留原串行执行方式；这里没有提供跨进程连接池、分布式会话、跨主机部署、持久队列或公网生产级承诺。新项目用 `moraine new admin --template zh-admin` 生成。
 
+### HTTPS 本机安全部署
+
+使用已安装、受维护且启用 TLS 的 Nginx（运行 `nginx -V` 检查当前系统版本）。部署入口不安装 Nginx、不会启动系统默认 Nginx、不会修改其配置，也不会创建公网服务。macOS 与 Unix 源码模型；本批在 macOS 隔离环境使用 Nginx 1.19.8 和 OpenSSL 1.1.1k 仅作功能验证，不代表旧版本适合生产；其他平台需独立验收。
+
+以新建的 `zh-admin` 项目、已检查的业务路由和已准备、锁定的源码为基础。准备私有数据库配置、受信 CA 签发的匹配主机名的完整服务器证书链和未加密的服务器私钥。配置文件与私钥必须由当前用户拥有、对组和其他用户无访问权限（建议 0600）；证书及 CA 同样要求当前用户拥有的普通文件，不允许组或他人写入；输入文件不能是符号链接。不要把这些文件放进 Git。
+
+```sh
+moraine web serve --project ./admin \
+  --config /absolute/private/admin.json \
+  --cert /absolute/private/server-chain.pem \
+  --key /absolute/private/server-key.pem \
+  --hostname localhost --port 8443 \
+  --ca /absolute/private/test-ca.pem
+```
+
+`--ca` 只指定部署启动探针信任的 CA；使用系统已信任的正式证书时可省略。启动探针始终进行证书链和 hostname/SNI 验证，无不安全选项。客户端也需独立信任同一 CA，例如：
+
+```sh
+curl --cacert /absolute/private/test-ca.pem https://localhost:8443/health
+curl --cacert /absolute/private/test-ca.pem https://localhost:8443/ready
+```
+
+`GET /health` 是父进程存活检查，不接触数据库。 `GET /ready` 在一个独立的有界工作进程内连接 MySQL，并对 teams 与 team_members 各执行一次限制为一行的真实 SELECT；空表可用，数据库不可用、表不可读或工作进程满载返回 503，仅返回通用状态，不返回数据或凭据。这两条路径由模板保留，不能注册为业务路由。
+
+TLS 代理只监听 127.0.0.1，后端也只监听 127.0.0.1；前者验证 Host 并使用 TLS 1.2/1.3，向后者只传固定 Host: localhost、Authorization、内容类型和长度等必要头，客户端提供的 Forwarded / X-Forwarded-* 等不信任、不用于授权。请求体最多 8192 字节，拒绝 chunked 输入、有限连接/超时，不自动重试任何上游请求。服务只输出方法号和状态码，不写入含请求 URL、Authorization、私有配置内容的访问日志。配置及 TLS 输入在独立私有临时目录建立受限快照，正常停止或失败退出均清理。Ctrl+C 或 SIGTERM 前台停止时先排空代理再停止后端；如需强制终止，仅回收自己启动的进程组。更新配置/证书需重启，不自动使用新的文件。若后端崩溃或请求中断，数据库已收到的 SQL 可能仍提交，客户端不能据此假定未写入；请先查业务状态，再考虑显式重试。
+
+启动出现端口冲突、文件权限不安全、证书链/名称不符或后端无法启动时，命令失败并关闭已启动的组件。数据库暂不可用期间可启动，但 readiness 不通过，业务 503，恢复后新请求可执行。后端回环端口并非本机多用户隔离边界，不能把该示例直接部署为共享主机上的公网服务。代理直接生成的 400/413/502 等错误不保证 JSON。公网代理、ACME/证书续期、系统级用户隔离、防火墙、持久审计和跨主机运维仍需独立安全配置及验收。
+
 ### 扩展后台
 
 [中文入口](admin/main.zh)定义了八条业务路由。[模型](admin/models.json)使用 relations 从团队查成员，使用 belongs_to 从成员查团队。indexes 支持至多八个以 idx_ 开头的索引，每个包含一至四个不同的整数列。执行 `moraine orm generate models.json --from-schema 旧模型.json -o 迁移目录` 可生成增量 SQL。需提高模型版本，修改或删除既有索引会被拒绝。命令不连接数据库，也不会自动执行 DDL。

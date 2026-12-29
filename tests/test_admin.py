@@ -38,6 +38,12 @@ class AdminTests(unittest.TestCase):
         self.cli("web","routes","--project","api","--check")
         routes=json.loads(self.cli("web","routes","--project","api","--list").stdout)
         self.assertEqual(len(routes),8)
+        route_file=self.root/"api/routes.json"
+        original_routes=route_file.read_bytes()
+        declared=json.loads(original_routes)
+        route_file.write_text(json.dumps(declared+[["GET","/ready","团队列表"]]))
+        self.assertIn("/ready 已保留",self.cli("web","routes","--project","api","--check",code=1).stderr)
+        route_file.write_bytes(original_routes)
         for row in routes:
             self.assertEqual(row["guards"],["登录验证",'权限验证("团队查看")' if row["method"]=="GET" else "管理员验证"])
         for old,new,error in [

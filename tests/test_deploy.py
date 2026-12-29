@@ -1,0 +1,253 @@
+"""Real local HTTPS deployment with synthetic certificate authority and MySQL."""
+import contextlib
+from concurrent.futures import ThreadPoolExecutor
+import http.client
+import json
+import os
+from pathlib import Path
+import select
+import shutil
+import signal
+import socket
+import ssl
+import subprocess
+import tempfile
+import time
+import unittest
+
+from moraine_web import ROOT, shop
+from test_mysql import fixture
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def certs(root):
+    ca, ca_key = root/"ca.pem", root/"ca-key.pem"
+    key, cert, csr = root/"key.pem", root/"cert.pem", root/"cert.csr"
+    def run(*args):
+        subprocess.run(["openssl",*args],check=True,capture_output=True,timeout=30)
+    run("req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=Test-only Moraine CA",
+        "-addext","basicConstraints=critical,CA:TRUE","-keyout",str(ca_key),"-out",str(ca))
+    run("req","-newkey","rsa:2048","-nodes","-subj","/CN=localhost","-keyout",str(key),"-out",str(csr))
+    ext=root/"ext.cnf"
+    ext.write_text("subjectAltName=DNS:localhost\nbasicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n")
+    run("x509","-req","-in",str(csr),"-CA",str(ca),"-CAkey",str(ca_key),"-CAcreateserial",
+        "-out",str(cert),"-days","1","-extfile",str(ext))
+    key.chmod(0o600)
+    return ca,cert,key
+
+
+def request(port, trust, method, path, token=None, data=None, host="localhost", extra=None):
+    with socket.create_connection(("127.0.0.1",port),timeout=5) as raw:
+        with trust.wrap_socket(raw,server_hostname=host) as sock:
+            body=b"" if data is None else (data if isinstance(data,bytes) else json.dumps(data).encode())
+            headers={"Host":host,"Connection":"close"}
+            if token:headers["Authorization"]="Bearer "+token
+            if data is not None:headers.update({"Content-Type":"application/json","Content-Length":str(len(body))})
+            if extra:headers.update(extra)
+            wire=f"{method} {path} HTTP/1.1\r\n"+"".join(f"{k}: {v}\r\n" for k,v in headers.items())+"\r\n"
+            sock.sendall(wire.encode()+body)
+            response=http.client.HTTPResponse(sock);response.begin()
+            payload=response.read()
+            try:value=json.loads(payload)
+            except ValueError:value=None
+            return response.status,value
+
+
+@unittest.skipUnless(shutil.which("nginx") and shutil.which("openssl") and fixture.installed(),
+                     "nginx TLS, OpenSSL and Oracle MySQL 8 required")
+class DeploymentTests(unittest.TestCase):
+    def args(self, project, config, cert, key, ca, port):
+        return [ROOT/"moraine","web","serve","--project",project,"--config",config,
+                "--cert",cert,"--key",key,"--ca",ca,"--port",str(port)]
+
+    @contextlib.contextmanager
+    def deployment(self, argv, port):
+        with subprocess.Popen(argv,stdout=subprocess.PIPE,stderr=subprocess.PIPE,start_new_session=True) as proc:
+            try:
+                self.assertTrue(select.select([proc.stdout],[],[],90)[0])
+                line=proc.stdout.readline()
+                if not line:
+                    self.fail(proc.stderr.read().decode(errors="replace"))
+                self.assertIn(b"HTTPS ready:",line)
+                yield proc
+            finally:
+                if proc.poll() is None:proc.terminate()
+                try:out,err=proc.communicate(timeout=20)
+                except subprocess.TimeoutExpired:
+                    os.killpg(proc.pid,signal.SIGKILL);proc.communicate()
+                    raise
+                self.assertEqual(proc.returncode,0,err.decode(errors="replace"))
+                self.logs=out
+            with self.assertRaises(OSError):
+                socket.create_connection(("127.0.0.1",port),timeout=.5)
+
+    def test_real_https_admin(self):
+        with tempfile.TemporaryDirectory() as tmp,shop("zh-admin") as (binary,config,secret,db):
+            ca,cert,key=certs(Path(tmp))
+            port=free_port()
+            trust=ssl.create_default_context(cafile=str(ca))
+            argv=self.args(binary.parent.parent,config,cert,key,ca,port)
+            original=config.read_bytes()
+            with self.deployment(argv,port):
+                self.assertEqual(request(port,trust,"GET","/health"),(200,{"ok":True}))
+                self.assertEqual(request(port,trust,"GET","/ready"),(200,{"ok":True}))
+                with self.assertRaises(ssl.SSLCertVerificationError):
+                    request(port,ssl.create_default_context(),"GET","/health")
+                with self.assertRaises(ssl.SSLCertVerificationError):
+                    request(port,trust,"GET","/health",host="different.invalid")
+                self.assertEqual(request(port,trust,"POST","/auth/login",secret,{})[0],200)
+                session=request(port,trust,"POST","/auth/login",secret,{})[1]["token"]
+                self.assertEqual(request(port,trust,"GET","/teams",secret)[0],401)
+                self.assertEqual(request(port,trust,"GET","/teams",extra={"X-Forwarded-User":"admin",
+                    "X-Forwarded-Proto":"https","Forwarded":"for=1.2.3.4;proto=https"})[0],401)
+                self.assertEqual(request(port,trust,"GET","/health",extra={"Host":"unknown.invalid"})[0],421)
+                self.assertEqual(request(port,trust,"POST","/teams",session,b"x"*8193)[0],413)
+                # Duplicate authorization and chunked framing must not become an
+                # authenticated request after the proxy normalizes headers.
+                for wire in (
+                    f"GET /teams HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {session}\r\nAuthorization: Bearer bogus\r\nConnection: close\r\n\r\n",
+                    "POST /auth/login HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\n{}\r\n0\r\n\r\n"):
+                    with socket.create_connection(("127.0.0.1",port),timeout=3) as raw:
+                        with trust.wrap_socket(raw,server_hostname="localhost") as sock:
+                            sock.sendall(wire.encode())
+                            response=http.client.HTTPResponse(sock);response.begin()
+                            self.assertEqual(response.status,400)
+                            response.read()
+                team={"id":1,"name":"HTTPS测试","seats":2}
+                self.assertEqual(request(port,trust,"POST","/teams",session,team)[0],201)
+                self.assertEqual(request(port,trust,"GET","/teams",session)[1]["items"],[team])
+                lockargs=[str(db.mysql),"--no-defaults","--protocol=SOCKET",f"--socket={db.sock}",
+                    "--user=root","--skip-password","--batch","--raw","--skip-column-names","--unbuffered"]
+                with subprocess.Popen(lockargs,cwd=db.root,env=db.env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE,text=True) as lock:
+                    try:
+                        lock.stdin.write("LOCK TABLES moraine_fixture.teams WRITE; SELECT 'locked';\n");lock.stdin.flush()
+                        self.assertTrue(select.select([lock.stdout],[],[],3)[0])
+                        self.assertEqual(lock.stdout.readline().strip(),"locked")
+                        with ThreadPoolExecutor(max_workers=2) as pool:
+                            reads=[pool.submit(request,port,trust,"GET","/teams",session) for _ in range(2)]
+                            try:
+                                until=time.monotonic()+1.2
+                                while time.monotonic()<until:
+                                    count=db.query("SELECT COUNT(*) FROM information_schema.processlist WHERE USER='moraine_fixture' AND STATE LIKE '%lock%';")
+                                    if count==b"2\n":break
+                                    time.sleep(.02)
+                                self.assertEqual(count,b"2\n")
+                                self.assertEqual(request(port,trust,"GET","/health")[0],200)
+                                self.assertEqual(request(port,trust,"GET","/ready")[0],503)
+                                self.assertEqual(request(port,trust,"POST","/teams",session,dict(team,id=2))[0],503)
+                            finally:
+                                lock.stdin.write("UNLOCK TABLES;\n");lock.stdin.flush()
+                            self.assertTrue(all(f.result(timeout=6)[0]==200 for f in reads))
+                    finally:
+                        lock.stdin.close();lock.wait(timeout=5)
+                db.stop()
+                self.assertEqual(request(port,trust,"GET","/health")[0],200)
+                self.assertEqual(request(port,trust,"GET","/ready")[0],503)
+                self.assertEqual(request(port,trust,"POST","/teams",session,dict(team,id=3))[0],503)
+                db.start()
+                self.assertEqual(request(port,trust,"GET","/ready")[0],200)
+                self.assertEqual(request(port,trust,"GET","/teams",session)[1]["total"],1)
+                self.assertEqual(request(port,trust,"POST","/auth/logout",session,{})[0],200)
+                self.assertEqual(request(port,trust,"GET","/teams",session)[0],401)
+            self.assertEqual(config.read_bytes(),original)
+            self.assertNotIn(secret.encode(),self.logs)
+            self.assertNotIn(session.encode(),self.logs)
+            self.assertNotIn(b"/teams",self.logs)
+            self.assertEqual(db.query("SELECT COUNT(*) FROM information_schema.processlist WHERE USER='moraine_fixture';"),b"0\n")
+
+    def test_reject_unsafe_key_and_bind_conflict(self):
+        with tempfile.TemporaryDirectory() as tmp,shop("zh-admin") as (binary,config,secret,db):
+            ca,cert,key=certs(Path(tmp))
+            port=free_port()
+            argv=self.args(binary.parent.parent,config,cert,key,ca,port)
+            key.chmod(0o644)
+            proc=subprocess.run(argv,capture_output=True,timeout=30)
+            self.assertEqual(proc.returncode,1)
+            self.assertIn(b"permissions",proc.stderr)
+            key.chmod(0o600)
+            with socket.socket() as conflict:
+                conflict.bind(("127.0.0.1",port));conflict.listen(1)
+                proc=subprocess.run(argv,capture_output=True,timeout=30)
+                self.assertEqual(proc.returncode,1)
+                self.assertNotIn(b"HTTPS ready",proc.stdout)
+            other_key=Path(tmp)/"ca-key.pem"
+            other_key.chmod(0o600)
+            proc=subprocess.run([*argv,"--key",other_key],capture_output=True,timeout=30)
+            self.assertEqual(proc.returncode,1)
+            self.assertIn(b"invalid TLS certificate",proc.stderr)
+            proc=subprocess.run([*argv,"--ca",cert],capture_output=True,timeout=90)
+            self.assertEqual(proc.returncode,1)
+            self.assertIn(b"hostname verification failed",proc.stderr)
+            proc=subprocess.run([*argv,"--hostname","wrong.invalid"],capture_output=True,timeout=60)
+            self.assertEqual(proc.returncode,1)
+            self.assertIn(b"hostname verification failed",proc.stderr)
+            with self.assertRaises(OSError):
+                socket.create_connection(("127.0.0.1",port),timeout=.5)
+
+
+    def test_backend_crash_reaps_owned_worker(self):
+        with tempfile.TemporaryDirectory() as tmp,shop("zh-admin") as (binary,config,secret,db):
+            ca,cert,key=certs(Path(tmp));port=free_port()
+            trust=ssl.create_default_context(cafile=str(ca))
+            argv=self.args(binary.parent.parent,config,cert,key,ca,port)
+            with subprocess.Popen(argv,stdout=subprocess.PIPE,stderr=subprocess.PIPE,start_new_session=True) as proc:
+                try:
+                    self.assertTrue(select.select([proc.stdout],[],[],90)[0])
+                    self.assertIn(b"HTTPS ready",proc.stdout.readline())
+                    token=request(port,trust,"POST","/auth/login",secret,{})[1]["token"]
+                    rows=subprocess.check_output(["ps","-axo","pid=,ppid=,command="],text=True).splitlines()
+                    native=[int(row.split(None,2)[0]) for row in rows if len(row.split(None,2))==3
+                            and int(row.split(None,2)[1])==proc.pid and str(binary) in row.split(None,2)[2]]
+                    self.assertEqual(len(native),1)
+                    lockargs=[str(db.mysql),"--no-defaults","--protocol=SOCKET",f"--socket={db.sock}",
+                        "--user=root","--skip-password","--batch","--raw","--skip-column-names","--unbuffered"]
+                    with subprocess.Popen(lockargs,cwd=db.root,env=db.env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                                          stderr=subprocess.PIPE,text=True) as lock:
+                        try:
+                            lock.stdin.write("LOCK TABLES moraine_fixture.teams WRITE; SELECT 'locked';\n");lock.stdin.flush()
+                            self.assertTrue(select.select([lock.stdout],[],[],3)[0])
+                            self.assertEqual(lock.stdout.readline().strip(),"locked")
+                            with ThreadPoolExecutor(max_workers=1) as pool:
+                                work=pool.submit(request,port,trust,"POST","/teams",token,dict(id=1,name="不重试",seats=1))
+                                until=time.monotonic()+1.2
+                                while time.monotonic()<until:
+                                    count=db.query("SELECT COUNT(*) FROM information_schema.processlist WHERE USER='moraine_fixture' AND STATE LIKE '%lock%';")
+                                    if count==b"1\n":break
+                                    time.sleep(.02)
+                                self.assertEqual(count,b"1\n")
+                                rows=subprocess.check_output(["ps","-axo","pid=,ppid="],text=True).splitlines()
+                                children=[int(row.split()[0]) for row in rows if len(row.split())==2 and int(row.split()[1])==native[0]]
+                                self.assertEqual(len(children),1)
+                                os.kill(native[0],signal.SIGKILL)
+                                out,err=proc.communicate(timeout=20)
+                                self.assertEqual(proc.returncode,1)
+                                self.assertIn(b"deployment process exited unexpectedly",err)
+                                self.assertNotIn(token.encode(),out+err)
+                                # The orphaned native worker cannot remain alive,
+                                # even though a query already accepted by MySQL
+                                # may finish independently of its connection.
+                                for child in children:
+                                    state=subprocess.run(["ps","-p",str(child),"-o","stat="],capture_output=True,text=True).stdout.strip()
+                                    self.assertTrue(not state or state.startswith("Z"),state)
+                                try:result=work.result(timeout=10)
+                                except (OSError,http.client.HTTPException):pass
+                                else:self.assertGreaterEqual(result[0],500)
+                        finally:
+                            lock.stdin.close();lock.wait(timeout=5)
+                    deadline=time.monotonic()+3
+                    while time.monotonic()<deadline and db.query("SELECT COUNT(*) FROM information_schema.processlist WHERE USER='moraine_fixture';")!=b"0\n":time.sleep(.05)
+                    self.assertEqual(db.query("SELECT COUNT(*) FROM information_schema.processlist WHERE USER='moraine_fixture';"),b"0\n")
+                    # A lost connection during an already submitted write has
+                    # an ambiguous commit result. Never assert rollback.
+                    self.assertIn(db.query("SELECT COUNT(*) FROM moraine_fixture.teams;"),(b"0\n",b"1\n"))
+                    with self.assertRaises(OSError):socket.create_connection(("127.0.0.1",port),timeout=.5)
+                finally:
+                    if proc.poll() is None:
+                        proc.terminate()
+                        proc.communicate(timeout=20)

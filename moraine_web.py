@@ -100,8 +100,8 @@ def generate_routes(rows):
         method, path, handler = row
         if method not in METHODS or len(path) > 128 or not re.fullmatch(r"/|(?:/[a-zA-Z0-9_-]+)+(?:/:id)?", path):
             raise ValueError(f"第 {index} 条路由的方法或路径无效")
-        if path == "/health":
-            raise ValueError("/health 已保留给公开健康检查")
+        if path in ("/health", "/ready"):
+            raise ValueError(path+" 已保留给健康或就绪检查")
         if not zh.ident(handler) or handler in zh.WORDS or handler in ("主", "业务", "路由") or len(handler)>64:
             raise ValueError(f"第 {index} 条路由的处理函数名无效")
         handlers = groups.setdefault(path, {})
@@ -288,6 +288,14 @@ def main(argv):
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("admin-demo",help="exercise the isolated Chinese admin API")
     commands.add_parser("demo", help="run the isolated MySQL shop")
+    deploy = commands.add_parser("serve", help="run a locked admin project behind a verified loopback HTTPS proxy")
+    deploy.add_argument("--project", type=Path, default=Path("."))
+    deploy.add_argument("--config", type=Path, required=True)
+    deploy.add_argument("--cert", type=Path, required=True)
+    deploy.add_argument("--key", type=Path, required=True)
+    deploy.add_argument("--ca", type=Path, help="optional explicitly trusted CA for the startup HTTPS probe")
+    deploy.add_argument("--hostname", default="localhost")
+    deploy.add_argument("--port", type=int, default=8443)
     generate = commands.add_parser("routes", help="preview or validate static Chinese shop routes")
     generate.add_argument("--project", type=Path, default=Path("."))
     mode = generate.add_mutually_exclusive_group()
@@ -297,6 +305,9 @@ def main(argv):
     args = parser.parse_args(argv)
     try:
         if args.action == "admin-demo":return admin_demo()
+        if args.action == "serve":
+            from moraine_deploy import serve
+            return serve(args,ROOT)
         if args.action == "routes":
             return routes(args)
         with shop() as (binary, config, token, _), server(binary, config) as port:
