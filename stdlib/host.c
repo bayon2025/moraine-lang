@@ -737,13 +737,68 @@ enum { WORKER_DEFAULT=2, WORKER_MAX=8 };
 static pid_t workers[WORKER_MAX];
 static int worker_child;
 static int worker_db_initialized;
+/* Optional diagnostic events, only on a drained pipe. In this explicit mode
+ * access/metric writes are best effort, nonblocking, each <= PIPE_BUF.
+ * No paths, SQL, credentials, rows, or native error strings are recorded. */
+static int metrics_enabled=-1;
+static uint64_t worker_started;
+enum { DB_CONNECT, DB_PREPARE, DB_STEP, DB_COMMIT, DB_ROLLBACK, DB_ACQUIRE, DB_RELEASE, DB_PHASES };
+static struct { uint64_t count, errors, elapsed; } db_phases[DB_PHASES];
+static int metrics_active(void) {
+    if(metrics_enabled<0) {
+        const char *setting=getenv("MORAINE_WORKER_METRICS");
+        struct stat st;
+        metrics_enabled=0;
+        if(setting && !strcmp(setting,"1") && !fstat(STDOUT_FILENO,&st) && S_ISFIFO(st.st_mode)) {
+            int flags=fcntl(STDOUT_FILENO,F_GETFL);
+            if(flags>=0 && !fcntl(STDOUT_FILENO,F_SETFL,flags|O_NONBLOCK)) metrics_enabled=1;
+        }
+    }
+    return metrics_enabled;
+}
+static uint64_t metric_clock(void) {
+    struct timespec t;
+    if(clock_gettime(CLOCK_MONOTONIC,&t)) return 0;
+    return (uint64_t)t.tv_sec*1000000u+(uint64_t)t.tv_nsec/1000u;
+}
+static void metric_event(const char *name,uint64_t count,uint64_t errors,uint64_t elapsed) {
+    if(!metrics_active())return;
+    char line[192];
+    int n=snprintf(line,sizeof line,"{\"metric\":\"%s\",\"count\":%" PRIu64 ",\"errors\":%" PRIu64 ",\"elapsed_us\":%" PRIu64 "}\n",
+                   name,count,errors,elapsed);
+    if(n>0 && n<(int)sizeof line) {
+        /* One atomic best-effort write; no retry on a congested sink. */
+        ssize_t ignored=write(STDOUT_FILENO,line,(size_t)n);(void)ignored;
+    }
+}
+uint64_t moraine_host_db_metric_start(void) {
+    return worker_child && metrics_active()?metric_clock():0;
+}
+void moraine_host_db_metric_end(int phase,uint64_t start,int failed) {
+    if(!start || phase<0 || phase>=DB_PHASES)return;
+    uint64_t end=metric_clock();
+    if(end<start)return;
+    ++db_phases[phase].count;
+    db_phases[phase].errors+=failed!=0;
+    db_phases[phase].elapsed+=end-start;
+}
+static void finish_metrics(int status) {
+    if(!metrics_active())return;
+    uint64_t end=metric_clock();
+    if(worker_started && end>=worker_started)metric_event("worker_total",1,status>=500,end-worker_started);
+    static const char *names[DB_PHASES]={"db_connect","db_prepare","db_step","db_commit","db_rollback","db_acquire","db_release"};
+    for(int i=0;i<DB_PHASES;i++)
+        if(db_phases[i].count)metric_event(names[i],db_phases[i].count,db_phases[i].errors,db_phases[i].elapsed);
+}
+
 void moraine_host_db_initialized(void) {worker_db_initialized=1;}
 static void worker_event(int method,int status) {
+    int best_effort=metrics_active();
     char line[96];
     int n=snprintf(line,sizeof line,"{\"method_code\":%d,\"status\":%d}\n",method,status);
     if(n>0 && n<(int)sizeof line) {
         ssize_t ignored;
-        do {ignored=write(STDOUT_FILENO,line,(size_t)n);} while(ignored<0 && errno==EINTR);
+        do {ignored=write(STDOUT_FILENO,line,(size_t)n);} while(ignored<0 && errno==EINTR && !best_effort);
     }
 }
 static void reap_workers(void) {
@@ -752,29 +807,36 @@ static void reap_workers(void) {
         int status;
         pid_t done;
         do {done=waitpid(workers[i],&status,WNOHANG);} while(done<0 && errno==EINTR);
-        if (done==workers[i] || (done<0 && errno==ECHILD)) workers[i]=0;
+        if (done==workers[i]) {
+            if(!WIFEXITED(status) || WEXITSTATUS(status))metric_event("worker_abnormal_exit",1,1,0);
+            workers[i]=0;
+        } else if(done<0 && errno==ECHILD) {
+            metric_event("worker_reap_missing",1,1,0);
+            workers[i]=0;
+        }
     }
 }
 int32_t moraine_net_worker_start_bounded(int32_t listener,int32_t token,int32_t limit) {
-    if(worker_child || stop_requested || limit<1 || limit>WORKER_MAX) return NET_INVALID;
-    if(worker_db_initialized) return NET_INVALID;
+    if(worker_child || stop_requested || limit<1 || limit>WORKER_MAX) {metric_event("worker_invalid",1,1,0);return NET_INVALID;}
+    if(worker_db_initialized) {metric_event("worker_invalid",1,1,0);return NET_INVALID;}
     struct net_slot *l=net_lookup(listener,NET_LISTENER),*s=net_lookup(token,NET_STREAM);
-    if(!l || !s || s->parent || s->event || s->claimed!=listener) return NET_INVALID;
-    for(int i=0;i<SLOTS;i++) if(slots[i].file) return NET_INVALID;
-    for(int i=0;i<DIR_SLOTS;i++) if(dirs[i].dir) return NET_INVALID;
-    for(int i=0;i<ATOMIC_SLOTS;i++) if(atomics[i].active) return NET_INVALID;
+    if(!l || !s || s->parent || s->event || s->claimed!=listener) {metric_event("worker_invalid",1,1,0);return NET_INVALID;}
+    for(int i=0;i<SLOTS;i++) if(slots[i].file) {metric_event("worker_invalid",1,1,0);return NET_INVALID;}
+    for(int i=0;i<DIR_SLOTS;i++) if(dirs[i].dir) {metric_event("worker_invalid",1,1,0);return NET_INVALID;}
+    for(int i=0;i<ATOMIC_SLOTS;i++) if(atomics[i].active) {metric_event("worker_invalid",1,1,0);return NET_INVALID;}
     reap_workers();
     int free_slot=-1, live=0;
     for(int i=0;i<WORKER_MAX;i++) {
         if(workers[i]) ++live;
         else if(free_slot<0) free_slot=i;
     }
-    if(live>=limit || free_slot<0) return NET_LIMIT;
-    if(fflush(stdout) || fflush(stderr)) return NET_IO;
+    if(live>=limit || free_slot<0) {metric_event("worker_capacity",1,1,0);return NET_LIMIT;}
+    if(fflush(stdout) || fflush(stderr)) {metric_event("worker_flush_failed",1,1,0);return NET_IO;}
     pid_t pid=fork();
-    if(pid<0) return NET_IO;
+    if(pid<0) {metric_event("worker_fork_failed",1,1,0);return NET_IO;}
     if(!pid) {
         worker_child=1;
+        worker_started=metrics_active()?metric_clock():0;
         memset(workers,0,sizeof workers);
         /* Shutdown in parent drains; forced child termination uses default. */
         if (signal(SIGTERM,SIG_DFL)==SIG_ERR || signal(SIGINT,SIG_IGN)==SIG_ERR) _exit(6);
@@ -800,6 +862,7 @@ int32_t moraine_net_worker_log(int32_t method,int32_t status) {
 }
 int32_t moraine_net_worker_finish(int32_t method,int32_t status) {
     if(!worker_child) return NET_INVALID;
+    finish_metrics(status);
     worker_event(method,status);
     _exit(0);
 }
@@ -819,6 +882,7 @@ int32_t moraine_net_worker_drain(void) {
     }
     for(int i=0;i<WORKER_MAX;i++) {
         if(!workers[i]) continue;
+        metric_event("worker_forced_stop",1,1,0);
         kill(workers[i],SIGKILL);
         pid_t done;
         do {done=waitpid(workers[i],NULL,0);} while(done<0 && errno==EINTR);
@@ -837,6 +901,7 @@ static uint32_t pending_streams(int32_t listener) {
 int32_t moraine_net_next(int32_t listener, int32_t timeout, int32_t limit) {
     struct net_slot *l=net_lookup(listener,NET_LISTENER);
     if (!l || timeout<1 || timeout>NET_MAX_MS || limit<1 || limit>NET_SLOTS-2) return NET_INVALID;
+    (void)metrics_active();
     while (!stop_requested) {
         reap_workers();
         uint64_t now=monotonic_ms();
@@ -865,7 +930,7 @@ int32_t moraine_net_next(int32_t listener, int32_t timeout, int32_t limit) {
             l->cursor=(i+1)%NET_SLOTS;
             int token=s->generation*NET_SLOTS+i;
             if (monotonic_ms()>=s->expires) {s->event=NET_TIMEOUT;return token;}
-            if (s->length==sizeof(s->input)) {s->event=NET_LIMIT;return token;}
+            if (s->length==sizeof(s->input)) {s->event=NET_LIMIT;metric_event("frame_capacity",1,1,0);return token;}
             ssize_t r=recv(s->fd,s->input+s->length,sizeof(s->input)-s->length,0);
             if (r<0 && (errno==EINTR || errno==EAGAIN || errno==EWOULDBLOCK)) continue;
             if (r<=0) {s->event=NET_IO;return token;}
@@ -884,6 +949,7 @@ int32_t moraine_net_next(int32_t listener, int32_t timeout, int32_t limit) {
                 ssize_t r=recv(s->fd,s->input,sizeof(s->input),0);
                 if (r>0) s->length=(size_t)r;
                 s->event=NET_LIMIT;
+                metric_event("pending_capacity",1,1,0);
                 return token;
             }
         }
@@ -910,7 +976,7 @@ int32_t moraine_net_claim(int32_t listener,int32_t token,int32_t per_second) {
     if (!now) return NET_IO;
     s->parent=0;
     if (now>=l->expires) {l->expires=now+1000;l->used=0;}
-    if (l->used>=per_second) return NET_LIMIT;
+    if (l->used>=per_second) {metric_event("rate_limit",1,1,0);return NET_LIMIT;}
     l->used++;
     s->claimed=listener;
     return 0;

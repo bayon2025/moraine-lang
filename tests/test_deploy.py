@@ -18,6 +18,7 @@ import time
 import unittest
 
 from moraine_web import ROOT, shop
+from moraine_deploy import safe_metric
 from test_mysql import fixture
 
 
@@ -63,6 +64,14 @@ def request(port, trust, method, path, token=None, data=None, host="localhost", 
 @unittest.skipUnless(shutil.which("nginx") and shutil.which("openssl"), "nginx TLS and OpenSSL required")
 class ProxyContractTests(unittest.TestCase):
     """Native loopback service + production TLS proxy, without claiming database coverage."""
+    def test_metric_allowlist(self):
+        good={"metric":"db_connect","count":1,"errors":0,"elapsed_us":42}
+        self.assertTrue(safe_metric(good))
+        for bad in ({**good,"metric":"private data"},{**good,"url":"/private"},
+                    {**good,"errors":2},{**good,"count":True},{**good,"elapsed_us":-1},
+                    {**good,"elapsed_us":1<<64},{**good,"count":0}):
+            self.assertFalse(safe_metric(bad))
+
     def test_native_https_proxy(self):
         from moraine_web import build, server
         from moraine_deploy import TEMP_PATHS, nginx_config, verify_proxy, stop_group

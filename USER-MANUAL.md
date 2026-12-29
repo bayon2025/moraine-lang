@@ -2,13 +2,13 @@
 
 **第一次开发后端？** 直接阅读[从零开发后端 API](BACKEND-TUTORIAL.md)：安装、中文接口、MySQL 模型、登录、分页、事务和本机 HTTPS。
 
-Moraine 是 Apache-2.0 开源、静态类型的系统编程语言及源码 SDK，当前仍为 0.128.0 开发者预览。英文核心、中文源码前端、标准库和第三方扩展是不同层次；中文前端没有 AI 模型、Token 或在线依赖。本文介绍当前源码具备的能力与使用方式，不代表发行候选已发布到公开下载站，也不代表稳定 1.0。
+Moraine 是 Apache-2.0 开源、静态类型的系统编程语言及源码 SDK，当前仍为 0.129.0 开发者预览。英文核心、中文源码前端、标准库和第三方扩展是不同层次；中文前端没有 AI 模型、Token 或在线依赖。本文介绍当前源码具备的能力与使用方式，不代表发行候选已发布到公开下载站，也不代表稳定 1.0。
 
 使用 `moraine web admin-demo` 运行本机 MySQL 团队管理 API，或用 `moraine new admin --template zh-admin` 创建项目。[多账号、多设备、角色权限和有界并行业务示例](examples/web/README.md#中文团队管理后台)
 
 使用 `moraine web account-token --id 1 --role admin` 可显式签发随机登录令牌及配置摘要，推荐不在服务配置保存原始长期登录令牌。[凭据说明与迁移](examples/web/README.md#生成摘要型登录凭据)。
 
-使用 `moraine web serve` 可启动独立的本机 HTTPS 代理和后台服务，带真实数据库 readiness、证书链与主机名校验及启停回收。[HTTPS 部署手册](examples/web/README.md#https-本机安全部署)；不是公网生产部署。Linux 验收使用 `python3 tools/linux_validate.py`，[完整与分范围验收说明](examples/web/README.md#linux-部署验收)。
+使用 `moraine web serve` 可启动独立的本机 HTTPS 代理和后台服务，带真实数据库 readiness、证书链与主机名校验及启停回收。[HTTPS 部署手册](examples/web/README.md#https-本机安全部署)；不是公网生产部署。可选 [Web 阶段诊断](examples/web/README.md#可选阶段诊断) 帮助辨别 429、收包/worker 容量与数据库耗时。Linux 验收使用 `python3 tools/linux_validate.py`，[完整与分范围验收说明](examples/web/README.md#linux-部署验收)。
 
 用 `moraine new api --template zh-web --port 8765` 创建中文 API，再运行 `moraine dev --project api --serve`。保存源码并编译成功后自动重启。[开发模式与商城参数](examples/web/README.md)
 
@@ -18,7 +18,7 @@ VS Code 启动语言服务后，在商城模板中输入 `设 数据 = 用户资
 
 ## 1. 安装工具链
 
-需要多版本管理时，请先核验离线安装包，再使用 `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.128.0-install.pyz --managed` 并执行打印的 PATH 设置。通过 `moraine versions` 查看，`moraine use 版本号` 切换。[升级、卸载及目录说明](INSTALL.md#多版本安装与切换)
+需要多版本管理时，请先核验离线安装包，再使用 `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.129.0-install.pyz --managed` 并执行打印的 PATH 设置。通过 `moraine versions` 查看，`moraine use 版本号` 切换。[升级、卸载及目录说明](INSTALL.md#多版本安装与切换)
 
 0.126.0 起，正常使用受信 SDK 目录中的 `moraine` 启动器（也供 IDE/LSP 使用），它和 SDK 自己启动的 Python 子进程忽略 Python 专用环境变量、禁用 site 初始加载及 bytecode 缓存读写。支持 Unix macOS/Linux，使用不可作为目录访问的 /dev/null 路径作为 pycache prefix；不静默删除旧版安装缓存文件。 `moraine versions --verify` 验证已安装收据中的 SDK 清单文件与内容，不声称校验旧缓存内容；旧版缓存仅按文件形状允许兼容，0.126 启动路径不读取这些缓存。直接运行 `python3 moraine.py` 是源码开发者的解释器入口，并不自动获得官方启动器的保障。Python/操作系统/工具链必须受信；同一用户权限的进程仍能修改文件，不是权限沙箱或每次执行都重验签。用户程序和外部工具的正常环境不由此改写。
 
@@ -26,12 +26,12 @@ VS Code 启动语言服务后，在商城模板中输入 `设 数据 = 用户资
 
 准备 Python 3.11/3.12 与本机 Clang/LLVM、C 工具链；macOS 若缺编译器，先由使用者从官方途径准备 Xcode Command Line Tools。Linux 可设置受信 LLVM 动态库 `MORAINE_LLVM_LIBRARY` 的绝对路径。当前测试矩阵及可选依赖见 [安装说明](INSTALL.md) 与 [验证记录](VALIDATION.md)。Windows 尚未验收。
 
-取得可信发布者提供的同版本 `moraine-0.128.0-install.pyz` 后，先核对独立可信渠道给出的 SHA-256，然后执行：
+取得可信发布者提供的同版本 `moraine-0.129.0-install.pyz` 后，先核对独立可信渠道给出的 SHA-256，然后执行：
 
 ~~~sh
-shasum -a 256 moraine-0.128.0-install.pyz
-python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.128.0-install.pyz
-export PATH="$HOME/.local/share/moraine/0.128.0:$PATH"
+shasum -a 256 moraine-0.129.0-install.pyz
+python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.129.0-install.pyz
+export PATH="$HOME/.local/share/moraine/0.129.0:$PATH"
 moraine --version
 moraine doctor
 ~~~

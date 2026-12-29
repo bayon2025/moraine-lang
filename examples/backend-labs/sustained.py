@@ -85,8 +85,9 @@ def service(project,config,tls=None):
     else:
         argv=[project/".moraine"/project.name,config];context=None;port=None
     with subprocess.Popen(argv,cwd=project,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL,start_new_session=True) as proc:
-        logs=[0,0,0];thread=None
+                          stderr=subprocess.DEVNULL,start_new_session=True,
+                          env={**os.environ,"MORAINE_WORKER_METRICS":"1"}) as proc:
+        logs=[0,0,0,{}];thread=None
         try:
             if not select.select([proc.stdout],[],[],120)[0]:raise RuntimeError("service startup timeout")
             line=proc.stdout.readline().strip()
@@ -97,7 +98,14 @@ def service(project,config,tls=None):
                 port=int(line)
             # Keep log sink flowing, without retaining request bodies or logs.
             def drain():
-                for line in proc.stdout:logs[0]+=1
+                for line in proc.stdout:
+                    logs[0]+=1
+                    try:row=json.loads(line)
+                    except (ValueError,UnicodeError):continue
+                    if isinstance(row,dict) and set(row)=={"metric","count","errors","elapsed_us"}:
+                        rec=logs[3].setdefault(row["metric"],{"observed_events":0,"count":0,"errors":0,"elapsed_us":0})
+                        rec["observed_events"]+=1
+                        for key in ("count","errors","elapsed_us"):rec[key]+=row[key]
             thread=threading.Thread(target=drain,daemon=True);thread.start()
             yield proc,port,context,logs
         finally:
@@ -303,6 +311,10 @@ def load(project,lab,schema,user,db,config,secret,tls,duration,rate,rows,batch):
     report["observed_log_lines"]=logs[0]
     report["shutdown_process_identities_checked"]=logs[1]
     report["shutdown_survivors"]=logs[2]
+    report["observed_stage_metrics"]=logs[3]
+    report["stage_metrics_scope"]="best-effort startup/health/readiness/load/shutdown; not a complete audit log"
+    if not logs[3].get("worker_total",{}).get("count"):
+        raise RuntimeError("no worker diagnostics observed")
     return report
 
 def main():

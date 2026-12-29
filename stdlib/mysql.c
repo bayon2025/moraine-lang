@@ -44,6 +44,10 @@ static struct connection slots[SLOTS];
 static int32_t pools[SLOTS], generation;
 /* A service admission parent must never initialize the native client. */
 extern void moraine_host_db_initialized(void);
+extern uint64_t moraine_host_db_metric_start(void);
+extern void moraine_host_db_metric_end(int phase,uint64_t start,int failed);
+enum { DB_CONNECT, DB_PREPARE, DB_STEP, DB_COMMIT, DB_ROLLBACK, DB_ACQUIRE, DB_RELEASE };
+
 static int32_t fresh(void){
     return generation==INT32_MAX ? LIMIT : ++generation;
 }
@@ -163,7 +167,7 @@ int32_t moraine_mysql_pool_close(int32_t pool){
 }
 // count=0 is reserved for a standalone connection. Never retain credentials
 // for implicit reconnects or retries of a possibly committed transaction.
-static int32_t open_group(int32_t port,int32_t count){
+static int32_t open_group_impl(int32_t port,int32_t count){
     if(count<0||count>SLOTS||!name(user,nu)||!name(database,nd)||!np)return INVALID;
     for(size_t i=0;i<np;i++)if((unsigned char)password[i]<32||(unsigned char)password[i]>126)return INVALID;
     if(port?!valid_endpoint(port):!private_socket())return PATH;
@@ -190,6 +194,12 @@ static int32_t open_group(int32_t port,int32_t count){
     }
     return token;
 }
+static int32_t open_group(int32_t port,int32_t count){
+    uint64_t start=moraine_host_db_metric_start();
+    int32_t rc=open_group_impl(port,count);
+    moraine_host_db_metric_end(DB_CONNECT,start,rc<=0);
+    return rc;
+}
 int32_t moraine_mysql_open(void){return open_group(0,0);}
 int32_t moraine_mysql_pool_open(int32_t count){return count>0?open_group(0,count):INVALID;}
 int32_t moraine_mysql_open_tls(int32_t port,int32_t count){
@@ -208,7 +218,7 @@ int32_t moraine_mysql_pool_idle(int32_t pool){
     for(int i=0;i<SLOTS;i++)if(slots[i].pool==pool&&!slots[i].db_token)count++;
     return count;
 }
-int32_t moraine_mysql_acquire(int32_t pool){
+static int32_t acquire_impl(int32_t pool){
     if(pool<=0||!pool_slot(pool))return INVALID;
     int32_t error=BUSY;
     for(int i=0;i<SLOTS;i++){
@@ -222,7 +232,13 @@ int32_t moraine_mysql_acquire(int32_t pool){
     }
     return error;
 }
-int32_t moraine_mysql_release(int32_t pool,int32_t token){
+int32_t moraine_mysql_acquire(int32_t pool){
+    uint64_t start=moraine_host_db_metric_start();
+    int32_t rc=acquire_impl(pool);
+    moraine_host_db_metric_end(DB_ACQUIRE,start,rc<=0);
+    return rc;
+}
+static int32_t release_impl(int32_t pool,int32_t token){
     struct connection *c=lookup(token,false);
     if(!c||pool<=0||c->pool!=pool)return INVALID;
     if(c->stmt)return BUSY;
@@ -235,6 +251,12 @@ int32_t moraine_mysql_release(int32_t pool,int32_t token){
     c->transaction=0;
     c->db_token=0;
     return 0;
+}
+int32_t moraine_mysql_release(int32_t pool,int32_t token){
+    uint64_t start=moraine_host_db_metric_start();
+    int32_t rc=release_impl(pool,token);
+    moraine_host_db_metric_end(DB_RELEASE,start,rc!=0);
+    return rc;
 }
 int32_t moraine_mysql_close(int32_t token){
     struct connection *c=lookup(token,false);
@@ -257,13 +279,19 @@ static int32_t end_transaction(int32_t token,int commit){
     if(mysql_autocommit(c->db,1))return db_error(c);
     c->transaction=0;return 0;
 }
-int32_t moraine_mysql_commit(int32_t token){return end_transaction(token,1);}
-int32_t moraine_mysql_rollback(int32_t token){return end_transaction(token,0);}
+int32_t moraine_mysql_commit(int32_t token){
+    uint64_t start=moraine_host_db_metric_start();int32_t rc=end_transaction(token,1);
+    moraine_host_db_metric_end(DB_COMMIT,start,rc!=0);return rc;
+}
+int32_t moraine_mysql_rollback(int32_t token){
+    uint64_t start=moraine_host_db_metric_start();int32_t rc=end_transaction(token,0);
+    moraine_host_db_metric_end(DB_ROLLBACK,start,rc!=0);return rc;
+}
 static void clear_stmt(struct connection *c){
     wipe(c->input,sizeof c->input);wipe(c->output,sizeof c->output);wipe(c->in_bind,sizeof c->in_bind);wipe(c->out_bind,sizeof c->out_bind);
     c->params=c->columns=c->executed=c->row=c->done=c->rows=c->successful_dml=0;c->bound=0;c->affected=0;c->stmt_token=0;
 }
-int32_t moraine_mysql_prepare(int32_t token){
+static int32_t prepare_impl(int32_t token){
     struct connection *c=lookup(token,false);
     if(!c)return INVALID;
     if(c->stmt)return BUSY;
@@ -275,6 +303,12 @@ int32_t moraine_mysql_prepare(int32_t token){
         int32_t code=stmt_error(c);mysql_stmt_close(c->stmt);c->stmt=NULL;return code;
     }
     clear_stmt(c);c->params=n;c->stmt_token=fresh();return c->stmt_token;
+}
+int32_t moraine_mysql_prepare(int32_t token){
+    uint64_t start=moraine_host_db_metric_start();
+    int32_t rc=prepare_impl(token);
+    moraine_host_db_metric_end(DB_PREPARE,start,rc<=0);
+    return rc;
 }
 static struct field_buffer *binding(struct connection *c,int32_t index,enum enum_field_types type){
     if(!c||c->executed||index<1||index>c->params)return NULL;
@@ -344,7 +378,7 @@ static int make_columns(struct connection *c){
     if(mysql_stmt_bind_result(c->stmt,c->out_bind))return stmt_error(c);
     c->columns=(int)n;return 0;
 }
-int32_t moraine_mysql_step(int32_t token){
+static int32_t step_impl(int32_t token){
     struct connection *c=lookup(token,true);
     if(!c||c->done||c->bound!=((1u<<c->params)-1))return INVALID;
     c->row=0;
@@ -359,6 +393,12 @@ int32_t moraine_mysql_step(int32_t token){
     if(rc||c->rows>=128){c->done=1;return rc==MYSQL_DATA_TRUNCATED||!rc?LIMIT:stmt_error(c);}
     for(int i=0;i<c->columns;i++)if(c->output[i].error){c->done=1;return LIMIT;}
     c->row=1;c->rows++;return 1;
+}
+int32_t moraine_mysql_step(int32_t token){
+    uint64_t start=moraine_host_db_metric_start();
+    int32_t rc=step_impl(token);
+    moraine_host_db_metric_end(DB_STEP,start,rc<0);
+    return rc;
 }
 int32_t moraine_mysql_finalize(int32_t token){
     struct connection *c=lookup(token,true);

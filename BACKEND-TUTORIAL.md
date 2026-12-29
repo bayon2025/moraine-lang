@@ -1,17 +1,17 @@
 # 从零开发后端 API
 
-适用于 Moraine 0.128.0 开发者预览。先做不需要数据库的中文接口，再开发有登录、真实 MySQL、分页和事务的内部业务接口。本文使用独立练习项目和合成数据，不操作已有数据库，不依赖 AI、Node.js 或 IDE。公网生产部署不在本教程范围。
+适用于 Moraine 0.129.0 开发者预览。先做不需要数据库的中文接口，再开发有登录、真实 MySQL、分页和事务的内部业务接口。本文使用独立练习项目和合成数据，不操作已有数据库，不依赖 AI、Node.js 或 IDE。公网生产部署不在本教程范围。
 
 ## 1. 安装和确认环境
 
 需要 macOS 或 Linux、Python 3.11/3.12、可用的原生 Clang/LLVM 和 C 工具链。Mac 使用 Xcode Command Line Tools；Linux 使用系统工具链。后面数据库章节才需要 Oracle MySQL 8.x 服务端、客户端和开发库（mysql_config），HTTPS 另需启用 TLS 的受维护 Nginx 和 OpenSSL。不要为了第一个接口安装桌面组件或数据库。
 
-目前尚无已上线的公共下载站、默认签名发布地址或公共扩展市场。取得经过可信渠道核验的 0.128.0 离线安装器后，无需 Git：
+目前尚无已上线的公共下载站、默认签名发布地址或公共扩展市场。取得经过可信渠道核验的 0.129.0 离线安装器后，无需 Git：
 
 ```sh
-shasum -a 256 moraine-0.128.0-install.pyz
+shasum -a 256 moraine-0.129.0-install.pyz
 # Linux 可用 sha256sum；必须与独立可信渠道提供的摘要比较一致。
-python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.128.0-install.pyz --managed
+python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.129.0-install.pyz --managed
 export PATH="$HOME/.local/share/moraine/offline/current:$PATH"
 moraine --version
 moraine doctor
@@ -21,7 +21,7 @@ moraine doctor
 
 ```sh
 # BOOTSTRAP、SDK_URL、SDK_PUBKEY、SDK_FINGERPRINT 来自已核验的发布资料
-python3 -E -s -S -B -X pycache_prefix=/dev/null "$BOOTSTRAP" install --url "$SDK_URL" --version 0.128.0 \
+python3 -E -s -S -B -X pycache_prefix=/dev/null "$BOOTSTRAP" install --url "$SDK_URL" --version 0.129.0 \
   --public-key "$SDK_PUBKEY" --fingerprint "$SDK_FINGERPRINT"
 export PATH="$HOME/.local/share/moraine/sdk/current:$PATH"
 moraine --version

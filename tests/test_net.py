@@ -1,5 +1,6 @@
 import contextlib
 import json
+import os
 import pathlib
 import select
 import shutil
@@ -647,3 +648,44 @@ int32_t moraine_main(int32_t argc){
         result=self.command(binary)
         self.assertEqual([json.loads(line) for line in result.stdout.splitlines()],
                          [{"method_code":1,"status":200}]*5)
+        observed=subprocess.run([binary],cwd=self.root,capture_output=True,timeout=15,check=True,
+                                env={**os.environ,"MORAINE_WORKER_METRICS":"1"})
+        rows=[json.loads(line) for line in observed.stdout.splitlines()]
+        self.assertEqual(sum(row["count"] for row in rows if row.get("metric")=="worker_capacity"),2)
+        self.assertEqual(sum(row["count"] for row in rows if row.get("metric")=="worker_total"),5)
+        self.assertEqual(sum(row.get("status")==200 for row in rows),5)
+
+    def test_worker_metrics_full_pipe_never_blocks(self):
+        fixture=self.root/"metrics_pipe.c"
+        fixture.write_text(r"""
+#include <stdint.h>
+int32_t moraine_net_worker_log(int32_t,int32_t);
+int32_t moraine_net_worker_start(int32_t,int32_t);
+int32_t moraine_main(int32_t argc){
+    (void)argc;
+    for(int i=0;i<100000;i++){
+        if(moraine_net_worker_start(0,0)!=-2)return 2;
+        if(moraine_net_worker_log(1,200))return 1;
+    }
+    return 0;
+}
+""")
+        binary=self.root/"metrics_pipe"
+        self.command("cc",ROOT/"stdlib/host.c",fixture,"-o",binary)
+        # No reader until the service has exited: an ordinary blocking logger
+        # cannot write this many lines into an anonymous pipe.
+        with subprocess.Popen([binary],stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+                              env={**os.environ,"MORAINE_WORKER_METRICS":"1"}) as proc:
+            try:self.assertEqual(proc.wait(timeout=5),0)
+            finally:
+                if proc.poll() is None:proc.kill()
+                out,_=proc.communicate(timeout=5)
+        rows=out.splitlines()
+        self.assertGreater(len(rows),0)
+        self.assertLess(len(rows),100000)
+        parsed=[json.loads(row) for row in rows]
+        access={"method_code":1,"status":200}
+        metric={"metric":"worker_invalid","count":1,"errors":1,"elapsed_us":0}
+        self.assertTrue(all(row in (access,metric) for row in parsed))
+        self.assertIn(access,parsed)
+        self.assertIn(metric,parsed)

@@ -194,9 +194,25 @@ def verify_proxy(proc, port, hostname, trust, stopping):
     raise RuntimeError("TLS proxy failed its verified HTTPS health probe")
 
 
+METRIC_NAMES = frozenset({
+    "rate_limit", "pending_capacity", "frame_capacity", "worker_capacity", "worker_fork_failed",
+    "worker_invalid", "worker_flush_failed", "worker_abnormal_exit", "worker_reap_missing",
+    "worker_forced_stop", "worker_total", "db_connect", "db_prepare", "db_step",
+    "db_commit", "db_rollback", "db_acquire", "db_release"
+})
+
+
+def safe_metric(row):
+    return (isinstance(row, dict) and set(row) == {"metric", "count", "errors", "elapsed_us"}
+            and type(row["metric"]) is str and row["metric"] in METRIC_NAMES
+            and all(type(row[field]) is int and 0 <= row[field] <= (1 << 64) - 1
+                    for field in ("count", "errors", "elapsed_us"))
+            and 0 < row["count"] and row["errors"] <= row["count"])
+
+
 def emit_logs(selector, proc, buffer):
     # Drain logs without recording raw child output. Only the generated access
-    # log's two integer fields are accepted; never echo a URL, secret or error.
+    # log's two integer fields or fixed metrics are accepted; never echo a URL, secret or error.
     for _, _ in selector.select(.2):
         chunk = os.read(proc.stdout.fileno(), 4096)
         if not chunk:
@@ -206,16 +222,16 @@ def emit_logs(selector, proc, buffer):
         while b"\n" in buffer:
             line, _, rest = buffer.partition(b"\n")
             buffer[:] = rest
-            if len(line) > 128:
+            if len(line) > 192:
                 continue
             try:
                 row = json.loads(line)
                 if (isinstance(row, dict) and set(row) == {"method_code", "status"}
-                        and all(type(value) is int for value in row.values())):
+                        and all(type(value) is int for value in row.values())) or safe_metric(row):
                     print(json.dumps(row, separators=(",", ":")), flush=True)
             except (ValueError, UnicodeError):
                 pass
-        if len(buffer) > 128:
+        if len(buffer) > 192:
             buffer.clear()
 
 

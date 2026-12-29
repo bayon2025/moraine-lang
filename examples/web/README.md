@@ -136,6 +136,28 @@ TLS 代理只监听 127.0.0.1，后端也只监听 127.0.0.1；前者验证 Host
 
 启动出现端口冲突、文件权限不安全、证书链/名称不符或后端无法启动时，命令失败并关闭已启动的组件。数据库暂不可用期间可启动，但 readiness 不通过，业务 503，恢复后新请求可执行。后端回环端口并非本机多用户隔离边界，不能把该示例直接部署为共享主机上的公网服务。代理直接生成的 400/413/502 等错误不保证 JSON。公网代理、ACME/证书续期、系统级用户隔离、防火墙、持久审计和跨主机运维仍需独立安全配置及验收。
 
+### 可选阶段诊断
+
+默认仍只输出旧版访问日志，不改变并发、权限、超时或拒绝行为。使用 0.129.0 及以上重新编译的 worker 服务（如 `zh-admin`、后端实验），若需要诊断，在既有 HTTPS 命令前设置 `MORAINE_WORKER_METRICS=1`：
+
+```bash
+MORAINE_WORKER_METRICS=1 moraine web serve --project ./admin --config "$CONFIG" \
+  --cert "$CERT" --key "$KEY" --ca "$CA" --hostname localhost --port 8443
+```
+
+服务端必须由持续消费 stdout 的管道启动（HTTPS 监督器自带后端管道）；裸二进制仅在 stdout 是管道时启用。这一模式将服务进程的管道写入设为非阻塞，保留原访问日志行，新增固定事件：
+
+```json
+{"metric":"worker_capacity","count":1,"errors":1,"elapsed_us":0}
+```
+
+- `rate_limit`：完成帧超过全局限额，HTTP 429；`pending_capacity`：未完成收包超过容量，HTTP 503；`frame_capacity`：收包缓冲耗尽。
+- `worker_capacity`：子进程占满；`worker_fork_failed`、`worker_invalid`、`worker_flush_failed`：实际失败路径；`worker_abnormal_exit`、`worker_reap_missing`、`worker_forced_stop`：子进程生命周期异常/强制停止，不都是 HTTP 响应。
+- `worker_total`：子进程从进入 fork 子分支到 finish 的耗时微秒，errors 表示该子进程报告状态码不小于 500；不包含父端收包、派发和网络往返。
+- `db_connect`（打开/池创建含端点校验）、`db_acquire`、`db_prepare`、`db_step`（执行与结果步进）、`db_commit`、`db_rollback`、`db_release`：每个正常结束 worker 累计实际调用次数、失败次数（原操作返回失败）与单调时钟总微秒。查询步数不是 SQL 条数，显式事务结束不覆盖底层隐式回滚，失败不一定对应 HTTP 5xx（例如业务冲突）。阶段耗时不能作为每个调用的分位数。
+
+TLS 监督器只接受这些固定名称和范围内整数，既不输出 SQL、路径、原始错误字符串，也不输出凭据或业务数据。输出不是可靠账本：拥塞时原子非阻塞写可丢失日志，异常退出的子进程可能只留下生命周期事件；必须对照客户端和业务数据，不能从观测缺失推断成功。请让前台监督器的日志持续流动。诊断不修改原有调度、会话撤销、事务或连接隔离，不会自动重试或扩大网络范围。
+
 ### Linux 部署验收
 
 `tools/linux_validate.py` 是源代码 SDK 自带的严格验收入口，不安装依赖、不访问实际业务库，不将跳过测试算作通过。运行前准备系统受维护的 Nginx、OpenSSL、Oracle MySQL 8.x 服务端/客户端/开发库，以及 Python 3.11/3.12 和原生工具链；普通用户执行，使用私有临时 Unix socket，不能用 MariaDB 客户端或服务端替代。

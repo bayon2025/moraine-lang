@@ -1,4 +1,4 @@
-# 安装与官方扩展规划（0.128.0）
+# 安装与官方扩展规划（0.129.0）
 
 **第一次开发后端？** 直接阅读[从零开发后端 API](BACKEND-TUTORIAL.md)：安装、中文接口、MySQL 模型、登录、分页、事务和本机 HTTPS。
 
@@ -8,13 +8,13 @@
 
 ## 多版本安装与切换
 
-从 0.114.0 升到 0.128.0 时，新增后台模板与 HTTPS 部署文件；从 0.121.0 升级也新增 HTTPS 部署文件，从 0.122.0 升级新增 Linux 严格验收入口，这些旧版管理器的文件清单不包含新路径。0.124.0 升到 0.125.0 新增后端教程和验收入口；0.125.0 升到 0.126.0 未增加清单路径；0.126.0 升到 0.127.0 新增两个后端实验及验收路径；0.128.0 新增持续负载实验工具，旧管理器需新版安装器。若旧版管理器无法核验，请用核验过的新版安装器执行 `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.128.0-install.pyz --managed`，指定原受管理目录。回退后需要重新选择新版时，用该目录下 `versions/0.128.0/moraine use 0.128.0`。
+从 0.114.0 升到 0.129.0 时，新增后台模板与 HTTPS 部署文件；从 0.121.0 升级也新增 HTTPS 部署文件，从 0.122.0 升级新增 Linux 严格验收入口，这些旧版管理器的文件清单不包含新路径。0.124.0 升到 0.125.0 新增后端教程和验收入口；0.125.0 升到 0.126.0 未增加清单路径；0.126.0 升到 0.127.0 新增两个后端实验及验收路径；0.128.0 新增持续负载实验工具（0.129.0 未增加清单路径），旧管理器需新版安装器。若旧版管理器无法核验，请用核验过的新版安装器执行 `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.129.0-install.pyz --managed`，指定原受管理目录。回退后需要重新选择新版时，用该目录下 `versions/0.129.0/moraine use 0.129.0`。
 
 
 SDK 0.107.0 起，macOS 和 Linux 可使用受管理目录。需要 Python 3.11/3.12 和可用的原生编译工具链。请先对照独立可信渠道核验安装包的 SHA-256。安装器不会编辑 shell 配置。
 
 ~~~sh
-python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.128.0-install.pyz --managed
+python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.129.0-install.pyz --managed
 export PATH="$HOME/.local/share/moraine/offline/current:$PATH"
 moraine versions
 moraine --version
@@ -25,7 +25,7 @@ moraine --version
 ~~~sh
 moraine upgrade --archive "$ARCHIVE" --sha256 "$SHA256"
 moraine versions
-moraine use 0.128.0
+moraine use 0.129.0
 ~~~
 
 0.120.0 起，使用当前版本的管理器执行以下命令可预览升级、检查清单或回退。
@@ -44,25 +44,25 @@ moraine upgrade --dry-run --archive "$ARCHIVE" --sha256 "$SHA256"
 切换到其他版本后可预览、移除指定的旧版本。
 
 ~~~sh
-moraine uninstall 0.128.0 --dry-run
-moraine uninstall 0.128.0
+moraine uninstall 0.129.0 --dry-run
+moraine uninstall 0.129.0
 ~~~
 
 卸载拒绝当前版本、未登记的目录、内容被修改或夹带其他文件的版本。请将项目放在 SDK 外。移除后保留版本摘要记录，同版本只能重装相同归档。每个管理目录最多记录 32 个已观察版本。安装器或工具链的文件清单变化时，需使用兼容的管理器。
 
-以上命令可以加 `--root DIR` 指定受管理目录。从受管理版本运行时自动识别所在目录。源码或独立安装的命令默认查找签名安装目录 `~/.local/share/moraine/sdk`，如需管理离线版本请显式指定 `--root "$HOME/.local/share/moraine/offline"`。旧版 SDK 缺少管理命令时，可以用已核验的新版 `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-bootstrap.pyz use 0.128.0 --root DIR` 切回。独立安装和 `--prefix` 不会被自动接管。
+以上命令可以加 `--root DIR` 指定受管理目录。从受管理版本运行时自动识别所在目录。源码或独立安装的命令默认查找签名安装目录 `~/.local/share/moraine/sdk`，如需管理离线版本请显式指定 `--root "$HOME/.local/share/moraine/offline"`。旧版 SDK 缺少管理命令时，可以用已核验的新版 `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-bootstrap.pyz use 0.129.0 --root DIR` 切回。独立安装和 `--prefix` 不会被自动接管。
 
 签名安装与离线安装使用不同的管理目录。签名升级需要明确指定 `--url`、`--version`、`--public-key`、`--fingerprint`，详见[使用手册](USER-MANUAL.md)。当前没有默认的公共更新服务器。
 
 ## 单文件离线安装（macOS / Linux 预览）
 
-拿到可信来源的 `moraine-0.128.0-install.pyz` 后，先用独立获得的 SHA-256 核对文件。
+拿到可信来源的 `moraine-0.129.0-install.pyz` 后，先用独立获得的 SHA-256 核对文件。
 安装器包含源码 SDK、标准库和中文插件。需要 Python 3.11/3.12 和可用的 Clang 或已配置的 LLVM 工具链。
 在安装包所在目录执行，项目请建在 SDK 目录外。
 
 ~~~sh
-python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.128.0-install.pyz
-export PATH="$HOME/.local/share/moraine/0.128.0:$PATH"
+python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.129.0-install.pyz
+export PATH="$HOME/.local/share/moraine/0.129.0:$PATH"
 moraine new 你好 --zh
 cd 你好
 moraine run
@@ -79,18 +79,18 @@ moraine run
 安装器先验证内置归档，再在临时目录实际编译运行中文求和程序，成功后才发布到新目录。
 可传 `--prefix /绝对路径/新目录`。已有目录不会被替换。打印的 export 仅在当前终端执行后生效，
 安装器不会编辑 shell 配置。版本可装在不同目录，以 PATH 选择。离线安装器没有联网更新。独立签名在线 bootstrap 已有本地可验证候选，正式服务尚未部署。
-维护者可在仓库运行 `./moraine release installer -o moraine-0.128.0-install.pyz` 生成安装包与摘要。
+维护者可在仓库运行 `./moraine release installer -o moraine-0.129.0-install.pyz` 生成安装包与摘要。
 
 ## 离线 SDK 归档
 Moraine SDK 是源码工具链预览，Apache-2.0 项目，现已公开 GitHub 源码并验证匿名 HTTPS 克隆；尚无签名网络一键安装服务或官方 IDE 商店扩展；可选本地 VSIX 源码包已提供（需按 [编辑器接入](editors/README.md) 打包安装）。SDK 不包含 Python、LLVM/Clang、C工具链。预览支持目标为 Python 3.11/3.12（实际组合见 VALIDATION.md，3.9/3.10 未执行验证）；macOS Intel 实测用 Python 3.11 与 Xcode Command Line Tools 提供的 clang；Linux x86_64 使用现有 Clang，或已配置的 LLVM 库和 C 编译器（已有可信 LLVM dynamic library 的 Linux 用户需明确设置 MORAINE_LLVM_LIBRARY 为该库的绝对路径，例如已验证云环境 /lib/x86_64-linux-gnu/libLLVM.so.19.1；各机器路径不同，不自动安装或猜测。doctor 可能显示 present_unverified，此时参考真实本地 starter 能否编译运行；并不代表已验证或自动安装）。Apple Silicon 有历史 CI 验收；当前提交以 GitHub Actions 为准，Windows 未验证。QEMU 只为内核例程，普通 CLI 不需要；OpenSSL仅可信registry操作需要。
 1. 获取已受信来源提供的指定版本归档和独立核验的外部 SHA-256；本预览归档不是数字签名。对照外部 SHA 后，已有可信SDK可用 release verify 验证归档成员/安全路径/每项内容，不等同发布者验证。不要从未知来源执行SDK。
 2. 把已核验归档解包到新空目录（不覆盖旧SDK、不修改全局环境）。例如：
 
-    ARCHIVE=/absolute/path/moraine-0.128.0-sdk.tar.gz
+    ARCHIVE=/absolute/path/moraine-0.129.0-sdk.tar.gz
     shasum -a 256 "$ARCHIVE"  # Linux 可用 sha256sum
     install_dir="$(mktemp -d)"
     tar -xzf "$ARCHIVE" -C "$install_dir"
-    SDK="$install_dir/moraine-0.128.0"
+    SDK="$install_dir/moraine-0.129.0"
     "$SDK/moraine" --version
     "$SDK/moraine" doctor
 

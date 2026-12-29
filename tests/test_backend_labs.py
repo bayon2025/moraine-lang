@@ -8,6 +8,7 @@ import secrets
 import select
 import shutil
 import ssl
+import socket
 import subprocess
 import sys
 import tempfile
@@ -81,6 +82,8 @@ class BackendLabs(unittest.TestCase):
                 projects.append(project)
             spec=importlib.util.spec_from_file_location("lab_measure",sdk/"examples/backend-labs/measure.py")
             bench=importlib.util.module_from_spec(spec);spec.loader.exec_module(bench)
+            sspec=importlib.util.spec_from_file_location("lab_sustained",sdk/"examples/backend-labs/sustained.py")
+            sustained=importlib.util.module_from_spec(sspec);sspec.loader.exec_module(sustained)
             with fixture.running() as db:
                 configs={}
                 for i,project in enumerate(projects,1):
@@ -129,15 +132,34 @@ class BackendLabs(unittest.TestCase):
                         if workers==4:
                             time.sleep(1.1)
                             self.four_worker_contract(db,port,token)
+                # New native installed entry with opt-in nonblocking structured metrics.
+                with sustained.service(tickets,cfg) as (_,port,_,metric_logs):
+                    token=request(port,"POST","/auth/login",a,{})[1]["token"]
+                    self.four_worker_contract(db,port,token)
+                    time.sleep(1.1)
+                    rejects=sum(request(port,"GET","/health")[0]==429 for _ in range(70))
+                    self.assertGreater(rejects,0)
+                    time.sleep(1.1)
+                    waiting=[socket.create_connection(("127.0.0.1",port),timeout=2) for _ in range(6)]
+                    try:
+                        time.sleep(.1)
+                        self.assertEqual(request(port,"GET","/health")[0],503)
+                    finally:
+                        for sock in waiting:sock.close()
+                metrics=metric_logs[3]
+                self.assertEqual(metrics["worker_capacity"]["count"],2)
+                self.assertEqual(metrics["rate_limit"]["count"],rejects)
+                self.assertEqual(metrics["pending_capacity"]["count"],1)
+                self.assertGreaterEqual(metrics["worker_total"]["count"],5)
+                self.assertGreater(metrics["db_step"]["elapsed_us"],0)
+                self.assertEqual(metrics["db_connect"]["errors"],0)
+                print("LAB HTTP METRICS "+json.dumps(metrics),flush=True)
                 cfg,a,r=configs["budget"]
                 ca,cert,key=deploy.certs(root);trust=ssl.create_default_context(cafile=str(ca))
                 for workers in (2,4):
                     if workers==4:change_workers(budget,workers)
-                    port=deploy.free_port()
-                    deployment=deploy.DeploymentTests()
-                    argv=[sdk/"moraine","web","serve","--project",budget,"--config",cfg,"--cert",cert,"--key",key,
-                          "--ca",ca,"--hostname","localhost","--port",str(port)]
-                    with deployment.deployment(argv,port):
+                    # Real verified TLS, strict deployment filter must forward only fixed telemetry.
+                    with sustained.service(budget,cfg,(ca,cert,key)) as (_,port,trust,metric_logs):
                         def req(method,path,token=None,data=None):
                             return deploy.request(port,trust,method,path,token,data)
                         if workers==2:self.budget_contract(req,a,r)
@@ -145,7 +167,6 @@ class BackendLabs(unittest.TestCase):
                         for path in ("/health","/budgets/stats/1"):
                             performance(f"budget workers={workers}",f"https://localhost:{port}",path,token,str(ca))
                         if workers==4:
-                            # DB outage is not silently translated to empty results.
                             time.sleep(1.1)
                             db.stop()
                             self.assertEqual(req("GET","/health")[0],200)
@@ -153,6 +174,13 @@ class BackendLabs(unittest.TestCase):
                             self.assertEqual(req("GET","/budgets",token)[0],503)
                             db.start()
                             self.assertEqual(req("GET","/ready")[0],200)
+                    metrics=metric_logs[3]
+                    self.assertGreater(metrics["worker_total"]["count"],0)
+                    if workers==2:
+                        self.assertGreater(metrics["db_commit"]["count"],0)
+                        self.assertGreater(metrics["db_rollback"]["count"],0)
+                    if workers==4:self.assertEqual(metrics["db_connect"]["errors"],2)
+                    print("LAB HTTPS METRICS "+json.dumps(metrics),flush=True)
                 # Separate fresh log/worker pipes and rate windows. Pace at
                 # 40 arrivals/s for six seconds, four client threads, real SQL.
                 tcfg,tlogin,_=configs["tickets"]
