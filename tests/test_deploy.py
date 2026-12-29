@@ -58,6 +58,46 @@ def request(port, trust, method, path, token=None, data=None, host="localhost", 
             return response.status,value
 
 
+@unittest.skipUnless(shutil.which("nginx") and shutil.which("openssl"), "nginx TLS and OpenSSL required")
+class ProxyContractTests(unittest.TestCase):
+    """Native loopback service + production TLS proxy, without claiming database coverage."""
+    def test_native_https_proxy(self):
+        from moraine_web import build, server
+        from moraine_deploy import TEMP_PATHS, nginx_config, verify_proxy, stop_group
+        with tempfile.TemporaryDirectory(prefix="moraine-proxy-test-") as tmp:
+            root=Path(tmp).resolve()
+            ca,cert,key=certs(root)
+            binary=build(root,"zh-web","server")
+            trust=ssl.create_default_context(cafile=str(ca))
+            port=free_port()
+            with server(binary) as upstream:
+                (root/"nginx.conf").write_text(nginx_config(port,upstream,"localhost"))
+                for name in TEMP_PATHS:(root/name).mkdir(mode=0o700)
+                options=[shutil.which("nginx"),"-p",str(root)+"/","-c",str(root/"nginx.conf")]
+                checked=subprocess.run([*options,"-t"],capture_output=True,timeout=10)
+                self.assertEqual(checked.returncode,0,checked.stderr.decode(errors="replace"))
+                proxy=subprocess.Popen([*options,"-g","daemon off;"],cwd=root,
+                    stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,start_new_session=True)
+                try:
+                    verify_proxy(proxy,port,"localhost",trust,lambda:False)
+                    self.assertEqual(request(port,trust,"GET","/health"),(200,{"ok":True}))
+                    payload={"姓名":"Linux 中文","年龄":25}
+                    self.assertEqual(request(port,trust,"POST","/users/preview",data=payload),(200,payload))
+                    self.assertEqual(request(port,trust,"GET","/health",extra={"Host":"wrong.invalid"})[0],421)
+                    self.assertEqual(request(port,trust,"POST","/users/preview",data=b"x"*8193)[0],413)
+                    with self.assertRaises(ssl.SSLCertVerificationError):
+                        request(port,ssl.create_default_context(),"GET","/health")
+                    with self.assertRaises(ssl.SSLCertVerificationError):
+                        request(port,trust,"GET","/health",host="wrong.invalid")
+                finally:
+                    clean=stop_group(proxy,signal.SIGQUIT,7)
+                    diagnostics=proxy.stderr.read().decode(errors="replace")
+                    proxy.stderr.close()
+                    self.assertTrue(clean,diagnostics)
+                with self.assertRaises(OSError):
+                    socket.create_connection(("127.0.0.1",port),timeout=.5)
+
+
 @unittest.skipUnless(shutil.which("nginx") and shutil.which("openssl") and fixture.installed(),
                      "nginx TLS, OpenSSL and Oracle MySQL 8 required")
 class DeploymentTests(unittest.TestCase):

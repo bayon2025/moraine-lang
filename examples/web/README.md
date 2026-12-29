@@ -106,6 +106,23 @@ TLS 代理只监听 127.0.0.1，后端也只监听 127.0.0.1；前者验证 Host
 
 启动出现端口冲突、文件权限不安全、证书链/名称不符或后端无法启动时，命令失败并关闭已启动的组件。数据库暂不可用期间可启动，但 readiness 不通过，业务 503，恢复后新请求可执行。后端回环端口并非本机多用户隔离边界，不能把该示例直接部署为共享主机上的公网服务。代理直接生成的 400/413/502 等错误不保证 JSON。公网代理、ACME/证书续期、系统级用户隔离、防火墙、持久审计和跨主机运维仍需独立安全配置及验收。
 
+### Linux 部署验收
+
+`tools/linux_validate.py` 是源代码 SDK 自带的严格验收入口，不安装依赖、不访问实际业务库，不将跳过测试算作通过。运行前准备系统受维护的 Nginx、OpenSSL、Oracle MySQL 8.x 服务端/客户端/开发库，以及 Python 3.11/3.12 和原生工具链；普通用户执行，使用私有临时 Unix socket，不能用 MariaDB 客户端或服务端替代。
+
+```sh
+# 从 SDK 源码或已核验的 SDK 根目录运行
+python3 tools/linux_validate.py
+```
+
+默认完整模式必须通过真实 Oracle MySQL、并行业务、HTTPS 部署、源安装、编译、LSP 及网络回收测试，任一依赖缺失、测试跳过或私有 AF_UNIX socket 被宿主系统拒绝均退出非零。若 Linux 环境没有 Clang，可以在独立核验本机 LLVM 和 GCC 后显式设置 `MORAINE_LLVM_LIBRARY=/本机真实路径/libLLVM.so`。
+
+分范围诊断时显式选择：`--scope core`（安装、编译、中文 LSP、原生 TCP/fork）；`--scope proxy`（真实原生 Web + nginx TLS，不包含数据库）；`--scope mysql-abi`（真实 Oracle 客户端 ABI 编译、链接与加载，不包含数据库连接）。这些模式即使成功也不会标为完整部署通过。
+
+0.123.0 在 Debian 13.7 x86_64 已验证原生 SDK、Oracle 8.4.13.1 ABI、Nginx 1.26.3 TLS；该隔离环境拒绝 AF_UNIX，故未完成真实 MySQL 服务的 Linux 端到端验收。已验证的 macOS Intel 0.122.0 完整后台独立记录见 [验证台账](../../VALIDATION.md)。其他架构与 Windows 不声明本批已验证。
+
+仓库 CI 的手动 `strict_linux_deploy` 输入仅调用预先准备、专用于测试的临时 Linux x64 runner（标签 `moraine-deploy`），不在普通 push/PR 或开发电脑上启动数据库；需要事先配置受信依赖和私有 Unix socket 支持。没有注册该 runner 时请直接在隔离 Linux 主机使用上述命令，不将队列或跳测视为验收成功。
+
 ### 扩展后台
 
 [中文入口](admin/main.zh)定义了八条业务路由。[模型](admin/models.json)使用 relations 从团队查成员，使用 belongs_to 从成员查团队。indexes 支持至多八个以 idx_ 开头的索引，每个包含一至四个不同的整数列。执行 `moraine orm generate models.json --from-schema 旧模型.json -o 迁移目录` 可生成增量 SQL。需提高模型版本，修改或删除既有索引会被拒绝。命令不连接数据库，也不会自动执行 DDL。

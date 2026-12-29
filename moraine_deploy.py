@@ -51,6 +51,9 @@ def port_available(port):
         sock.bind(("127.0.0.1", port))
 
 
+TEMP_PATHS = ("body", "proxy", "fastcgi", "uwsgi", "scgi")
+
+
 def nginx_config(port, upstream, hostname):
     # All interpolated values are validated bounded integers or DNS labels.
     # Private filenames are relative to the isolated prefix, never interpolated.
@@ -72,6 +75,9 @@ http {{
     large_client_header_buffers 2 2k;
     client_body_temp_path body;
     proxy_temp_path proxy;
+    fastcgi_temp_path fastcgi;
+    uwsgi_temp_path uwsgi;
+    scgi_temp_path scgi;
     server {{
         listen 127.0.0.1:{port} ssl;
         server_name {hostname};
@@ -279,7 +285,7 @@ def serve(args, sdk):
             # use system pid file or write logs into any existing installation.
             # Paths in ssl_certificate are relative to config directory.
             (root / "nginx.conf").write_text(nginx_config(port, upstream, hostname))
-            for name in ("body", "proxy"):
+            for name in TEMP_PATHS:
                 (root / name).mkdir(mode=0o700)
             options = [nginx, "-p", str(root) + "/", "-c", str(root / "nginx.conf")]
             checked = subprocess.run([*options, "-t"], stdout=subprocess.DEVNULL,

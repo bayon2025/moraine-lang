@@ -98,6 +98,7 @@ KERNEL.md
 SDK.md
 PACKAGES.md
 tools/sdk_smoke.py
+tools/linux_validate.py
 tools/install_sdk.py
 tools/quickstart.py
 tests/test_quickstart.py
