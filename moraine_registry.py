@@ -395,6 +395,7 @@ def recover(path,key,fingerprint,confirmed):
 def main(argv):
     parser=argparse.ArgumentParser(prog='moraine registry',description='Explicit signed repository snapshots and optional HTTPS fetch; no scripts or implicit trust.')
     sub=parser.add_subparsers(dest='action',required=True)
+    sub.add_parser('sync',help='refresh the pinned online installation registry')
     p=sub.add_parser('fingerprint');p.add_argument('--public-key',type=Path,required=True)
     p=sub.add_parser('trust');p.add_argument('--repo',required=True);p.add_argument('--public-key',type=Path,required=True);p.add_argument('--fingerprint',required=True);p.add_argument('--trust',type=Path,required=True)
     p=sub.add_parser('sign');p.add_argument('--repo',required=True);p.add_argument('--sequence',type=int,required=True);p.add_argument('--epoch',type=int,default=1);p.add_argument('--expires',type=int,required=True);p.add_argument('--private-key',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('archives',type=Path,nargs='+')
@@ -409,7 +410,10 @@ def main(argv):
     p=sub.add_parser('fetch');p.add_argument('--url',required=True);p.add_argument('--trust',type=Path,required=True);p.add_argument('--cache',type=Path,required=True);p.add_argument('--ca-file',type=Path);p.add_argument('--allow-loopback',action='store_true')
     args=parser.parse_args(argv)
     try:
-        if args.action=='fingerprint':out={'algorithm':'Ed25519','fingerprint':digest(public_der(args.public_key))}
+        if args.action=='sync':
+            from moraine_online import sync
+            out=sync()
+        elif args.action=='fingerprint':out={'algorithm':'Ed25519','fingerprint':digest(public_der(args.public_key))}
         elif args.action=='trust':out=create_trust(args.repo,args.public_key,args.fingerprint,args.trust)
         elif args.action=='sign':out=sign_index(args.repo,args.sequence,args.expires,args.private_key,args.archives,args.output,args.epoch)
         elif args.action=='publish':out=publish(args.repo,args.sequence,args.expires,args.private_key,args.archives,args.output,args.trust,args.previous)

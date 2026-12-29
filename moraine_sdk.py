@@ -57,14 +57,17 @@ def digest_text(value):
 
 def index_shape(index):
     require(isinstance(index,dict) and set(index)=={"format","channel","sequence","expires","releases"} and
-            type(index["format"]) is int and index["format"]==1 and index["channel"]=="moraine-sdk" and
+            type(index["format"]) is int and index["format"] in (1,2) and index["channel"]=="moraine-sdk" and
             type(index["sequence"]) is int and 1<=index["sequence"]<=2**53-1 and
             type(index["expires"]) is int and 1<=index["expires"]<=2**53-1,"invalid SDK index")
     rows=index["releases"]
     require(isinstance(rows,list) and 1<=len(rows)<=MAX_VERSIONS,"invalid SDK version count")
     versions=set()
     for row in rows:
-        require(isinstance(row,dict) and set(row)=={"version","sha256","size","platforms"} and
+        fields={"version","sha256","size","platforms"}
+        if index["format"]==2:fields.add("zh_sha256")
+        require(isinstance(row,dict) and set(row)==fields and
+                (index["format"]==1 or digest_text(row["zh_sha256"])) and
                 valid_version(row["version"]) and digest_text(row["sha256"]) and
                 type(row["size"]) is int and 1<=row["size"]<=MAX_GZIP,"invalid SDK index entry")
         targets=row["platforms"]
@@ -186,6 +189,28 @@ def switch(root,version):
                 raise OSError("SDK pointer durability/restore failed; inspect status before retrying") from cleanup
             raise exc
 
+# Paths introduced after the first managed SDK. This only applies to existing
+# receipts. Newly downloaded archives still require the entire active inventory.
+RECEIPT_ADDITIONS = {
+    (0,102,0): {"moraine_dev.py","tests/test_dev.py"},
+    (0,120,0): {"examples/web/admin/main.zh","examples/web/admin/models.json",
+                "examples/web/admin/moraine.json","examples/web/admin/routes.json","tests/test_admin.py"},
+    (0,122,0): {"moraine_deploy.py","tests/test_deploy.py"},
+    (0,123,0): {"tools/linux_validate.py"},
+    (0,125,0): {"BACKEND-TUTORIAL.md"},
+    (0,127,0): {"tests/test_backend_labs.py","examples/backend-labs/README.md",
+                "examples/backend-labs/budget.json","examples/backend-labs/budget.zh",
+                "examples/backend-labs/create.py","examples/backend-labs/measure.py",
+                "examples/backend-labs/service.zh","examples/backend-labs/tickets.json",
+                "examples/backend-labs/tickets.zh"},
+    (0,128,0): {"examples/backend-labs/sustained.py"},
+    (0,130,0): {"moraine_online.py","tests/test_online_site.py","tools/site.html"},
+}
+
+def receipt_required(version):
+    key=version_key(version)
+    return REQUIRED.difference(*(paths for added,paths in RECEIPT_ADDITIONS.items() if key<added))
+
 def verify_installed(root,version,state):
     target=directory(directory(root/"versions")/version)
     receipt_dir=directory(root/"receipts")
@@ -207,20 +232,9 @@ def verify_installed(root,version,state):
                 "unexpected installed SDK path")
         path=item["path"];files[path]=read_file(target,path,MAX_FILE)
         require(stat.S_IMODE((target/path).stat().st_mode)==normalized_mode(path),"installed SDK mode mismatch: "+path)
-    # Existing pre-admin receipts have the prior inventory. New archives are
-    # always validated by verified_payload with the full current allowlist.
-    required=REQUIRED
-    if version_key(version)<(0,120,0):
-        required={name for name in REQUIRED if not name.startswith("examples/web/admin/")
-                  and name!="tests/test_admin.py"}
-    # The tutorial entered the SDK inventory in 0.125.0; do not require this path in earlier receipts.
-    if version_key(version)<(0,125,0):
-        required=required-{"BACKEND-TUTORIAL.md"}
-    if version_key(version)<(0,127,0):
-        required={path for path in required if not path.startswith("examples/backend-labs/") and path!="tests/test_backend_labs.py"}
-    if version_key(version)<(0,128,0):
-        required=required-{"examples/backend-labs/sustained.py"}
-    require(required<=files.keys() and manifest_for(version,files)==manifest,"installed SDK file digest mismatch")
+    missing=receipt_required(version)-files.keys()
+    if missing:raise ValueError(f"installed SDK {version} receipt missing required file: {min(missing)}")
+    require(manifest_for(version,files)==manifest,"installed SDK file digest mismatch")
     # Prior SDKs wrote Python caches; accept ordinary cache-shaped files for
     # installation compatibility but do not claim their content was verified.
     # Current official launchers and self-test never read these SDK caches.
@@ -269,7 +283,7 @@ def signed_fetch(url,key,fingerprint,version,host,state,ca,allow_loopback):
     context=tls_context(ca)
     with wall_deadline(60):
         client=Fetcher(hostname,port,path,pin_ipv4(hostname,port,allow_loopback),context)
-        client.remaining=MAX_INDEX+64+MAX_GZIP
+        client.remaining=MAX_INDEX+64+MAX_GZIP+MAX_FILE
         raw=client._get(INDEX,MAX_INDEX,"Moraine-sdk/1")
         signature=client._get(SIGNATURE,64,"Moraine-sdk/1")
         verify_signature(raw,signature,der)
@@ -282,12 +296,20 @@ def signed_fetch(url,key,fingerprint,version,host,state,ca,allow_loopback):
             for item in index["releases"]:
                 known=state["seen"].get(item["version"])
                 require(not known or known==item["sha256"],"SDK version archive replacement refused")
+        if version is None:
+            version=max((r["version"] for r in index["releases"] if host in r["platforms"]),
+                        key=version_key,default=None)
         row=next((r for r in index["releases"] if r["version"]==version),None)
         require(row is not None,"requested SDK version is absent from signed index")
         require(host in row["platforms"],"SDK release is not authorized for this host platform")
-        data=client._get(row["sha256"]+".tar.gz",row["size"],"Moraine-sdk/1")
+        split=index["format"]==2
+        data=client._get(row["sha256"]+(".core" if split else ".tar.gz"),row["size"],"Moraine-sdk/1")
         require(len(data)==row["size"] and sha(data)==row["sha256"],"SDK archive size or SHA-256 mismatch")
-    summary,files=verified_payload(data)
+        zh=None
+        if split:
+            zh=client._get(row["zh_sha256"]+".zh",MAX_FILE,"Moraine-sdk/2")
+            require(sha(zh)==row["zh_sha256"],"Chinese frontend SHA-256 mismatch")
+    summary,files=verified_payload(data,zh=zh)
     require(summary["version"]==version,"SDK archive version does not match signed index")
     return index,sha(raw),row,files
 
@@ -320,19 +342,23 @@ def preview_upgrade(root,state,next_state,version,checksum):
     print("No SDK installed or selected. Self-test runs during installation.")
 
 
-def install(root,url,key,fingerprint,version,ca=None,allow_loopback=False,upgrade=False,preview=False):
-    require(valid_version(version),"an explicit SDK version is required")
+def install(root,url,key,fingerprint,version,ca=None,allow_loopback=False,upgrade=False,preview=False,
+            prepare_channel=None):
+    require(valid_version(version) or (version is None and upgrade),"an explicit SDK version is required")
     host=requirements()
     with manager_root(root,preview) as root:
         state=read_state(root)
         require(not state or state["format"]==1,"use a separate root for signed SDKs")
         current=active(root,state)
-        if upgrade:check_upgrade(current,version)
+        if upgrade and version is not None:check_upgrade(current,version)
         index,index_sha,row,files=signed_fetch(url,key,fingerprint,version,host,state,ca,allow_loopback)
+        version=row["version"]
+        if upgrade:check_upgrade(current,version)
         next_state={"format":1,"fingerprint":fingerprint,"sequence":index["sequence"],"index_sha256":index_sha,
                     "versions":dict(state["versions"] if state else {}),
                     "seen":{**(state["seen"] if state else {}),**{r["version"]:r["sha256"] for r in index["releases"]}}}
         if preview:return preview_upgrade(root,state,next_state,version,row["sha256"])
+        if prepare_channel is not None:prepare_channel(root)
         activate(root,state,next_state,version,row["sha256"],files,index)
     installed(root,version)
 
@@ -483,7 +509,7 @@ def default_root():
         return here.parent.parent
     return Path.home()/".local/share/moraine/sdk"
 
-def sign_index(archives,platforms,sequence,expires,key,output):
+def sign_index(archives,platforms,sequence,expires,key,output,*,split_zh=False):
     # This is a local publisher step. Nothing is uploaded or published.
     der=public_der(key,private=True)
     require(platforms and all(p in PLATFORMS for p in platforms),"explicit supported platform list required")
@@ -493,11 +519,20 @@ def sign_index(archives,platforms,sequence,expires,key,output):
         archive=archive.absolute()
         data=read_file(archive.parent.resolve(strict=True),archive.name,MAX_GZIP)
         total+=len(data);require(total<=64*1024*1024,"SDK publisher total archive size exceeds limit")
-        summary,_=verified_payload(data)
-        digest=summary["sha256"]
-        entries.append({"version":summary["version"],"sha256":digest,"size":len(data),"platforms":sorted(set(platforms))})
-        payload[digest+".tar.gz"]=data
-    index=index_shape({"format":1,"channel":"moraine-sdk","sequence":sequence,"expires":expires,
+        summary,files=verified_payload(data)
+        row={"version":summary["version"],"platforms":sorted(set(platforms))}
+        if split_zh:
+            from moraine_release import ZH_PATH, gzip_bytes, tar_bytes
+            manifest=canonical_json(manifest_for(row["version"],files))
+            zh=files.pop(ZH_PATH)
+            data=gzip_bytes(tar_bytes(row["version"],files,manifest))
+            verified_payload(data,zh=zh)
+            row["zh_sha256"]=sha(zh)
+            payload[row["zh_sha256"]+".zh"]=zh
+        row.update(sha256=sha(data),size=len(data))
+        entries.append(row)
+        payload[row["sha256"]+(".core" if split_zh else ".tar.gz")]=data
+    index=index_shape({"format":2 if split_zh else 1,"channel":"moraine-sdk","sequence":sequence,"expires":expires,
                        "releases":sorted(entries,key=lambda r:r["version"])})
     fresh_index(index)
     raw=canonical_json(index)
@@ -533,6 +568,7 @@ def main(argv=None):
     source=up.add_mutually_exclusive_group(required=True)
     source.add_argument("--archive",type=Path,help="local SDK .tar.gz")
     source.add_argument("--url",help="signed SDK index base URL")
+    source.add_argument("--online",action="store_true",help="use the pinned installation channel, latest compatible version by default")
     up.add_argument("--sha256",help="independently verified archive checksum")
     up.add_argument("--version")
     up.add_argument("--public-key",type=Path)
@@ -558,7 +594,12 @@ def main(argv=None):
         require(fcntl is not None and host_platform() in PLATFORMS,"unsupported SDK host platform")
         if args.action=="install":install(args.root,args.url,args.public_key,args.fingerprint,args.version,args.ca_file,args.allow_loopback)
         elif args.action=="upgrade":
-            if args.archive:
+            if args.online:
+                require(not any((args.sha256,args.public_key,args.fingerprint,args.ca_file,args.allow_loopback)),
+                        "--online uses the pinned channel only")
+                from moraine_online import upgrade
+                upgrade(args.root,args.version,args.dry_run)
+            elif args.archive:
                 require(not any((args.url,args.public_key,args.fingerprint,args.ca_file,args.allow_loopback)),
                         "signed download options cannot be used with --archive")
                 require(digest_text(args.sha256),"--archive requires an independently verified --sha256")

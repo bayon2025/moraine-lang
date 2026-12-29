@@ -2,16 +2,16 @@
 
 **第一次开发后端？** 直接阅读[从零开发后端 API](BACKEND-TUTORIAL.md)：安装、中文接口、MySQL 模型、登录、分页、事务和本机 HTTPS。
 
-本指南介绍 Moraine 0.129.0 开发者预览的安装、项目初始化、接口开发、编辑器接入和软件包管理。Moraine 以 Apache-2.0 许可证公开源代码；支持匿名 HTTPS 克隆，无需 GitHub 凭据或 AI Token。当前版本不保证 1.0 兼容性，源码已有可本地验证的独立签名在线安装候选，尚未部署公开安装服务或公共扩展市场。参见[完整使用手册](USER-MANUAL.md)。
+本指南介绍 Moraine 0.130.0 开发者预览的安装、项目初始化、接口开发、编辑器接入和软件包管理。Moraine 以 Apache-2.0 许可证公开源代码；支持匿名 HTTPS 克隆，无需 GitHub 凭据或 AI Token。当前版本不保证 1.0 兼容性，建议[从网络安装 SDK 和签名扩展](INSTALL.md#网络安装)。参见[完整使用手册](USER-MANUAL.md)。
 
 ## 1. 环境要求与安装（macOS / Linux）
 
-开发环境需要 Git、Python 3.11 或 3.12、可用的本机 Clang/LLVM 和 C 工具链。Mac 需要 Xcode Command Line Tools；桌面开发另需 **经典 SDL2**（不是 SDL3 兼容别名）、系统 zlib，聊天还需 libcurl 和 OpenSSL 3；SQLite 需要系统 SQLite ≥3.31。Linux 字体绘制另需 Pango/Cairo/Fontconfig 和系统中英文字体；MySQL 仅在安装现有 Oracle MySQL 8.x 客户端开发库和服务时能运行实际本机试验。缺项由 `doctor` 报告，不自动安装工具链。普通终端程序不需要这些桌面、数据库或 QEMU 可选依赖。
+以下从源码开发的方式需要 Git、Python 3.11 或 3.12、可用的本机 Clang/LLVM 和 C 工具链。Mac 需要 Xcode Command Line Tools；桌面开发另需 **经典 SDL2**（不是 SDL3 兼容别名）、系统 zlib，聊天还需 libcurl 和 OpenSSL 3；SQLite 需要系统 SQLite ≥3.31。Linux 字体绘制另需 Pango/Cairo/Fontconfig 和系统中英文字体；MySQL 仅在安装现有 Oracle MySQL 8.x 客户端开发库和服务时能运行实际本机试验。缺项由 `doctor` 报告，不自动安装工具链。普通终端程序不需要这些桌面、数据库或 QEMU 可选依赖。
 
 ```sh
 mkdir -p "$HOME/dev"
-git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.129.0"
-cd "$HOME/dev/moraine-0.129.0"
+git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.130.0"
+cd "$HOME/dev/moraine-0.130.0"
 # 如需固定 SDK 版本，可检出已验证的版本标签或提交 SHA。
 git rev-parse HEAD
 ./moraine --version

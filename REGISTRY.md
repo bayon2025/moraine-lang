@@ -1,6 +1,31 @@
-# Moraine 0.48：可信离线仓库与密钥生命周期
+# 签名网络仓库与 SDK 发布
 
-0.47 引入离线签名快照；0.48 增加密钥生命周期及独立回滚状态。以下基础演示仍使用同一 key。使用电脑已有 OpenSSL（支持 Ed25519；本版验证 OpenSSL 3）。普通项目/旧未签名包不需要 OpenSSL；仓库命令需要。没有远程服务器或自动联网。
+[用户安装指南](INSTALL.md#网络安装) · [包管理](PACKAGES.md)
+
+## 0.130.0 静态发布站点
+
+在线安装独立下载 SDK 核心、中文前端和签名扩展快照。后续 `moraine registry sync` 显式刷新包缓存，不修改项目锁。默认的 `moraine add web` 从已验证的快照取包并记录签名来源。可用 `moraine search --online` 先同步再搜索，或用 `moraine add web --online --dry-run` 同步并预览添加。预览会刷新缓存，项目保持不变。
+
+站点可以托管在 GitHub Pages 的独立分支根目录。仅发布生成的静态文件，保留 `.nojekyll`，不要发布密钥目录或构建工作区。站点使用一个固定的 HTTPS 基地址，服务须支持直接 200、单一准确的 Content-Length 和 identity 编码。
+
+维护者需要两个独立 Ed25519 私钥，存放在仓库外，仅本人可读。首次创建后请离线备份，续签时复用原密钥。以下命令只构建新目录。选择经过验证的平台，按需重复 `--platform`；给 `--vsix` 传入匹配的本地 VS Code 扩展可同时生成独立签名和下载链接。
+
+~~~sh
+KEYS="$HOME/.local/share/moraine/publisher"
+EXPIRES="$(python3 -c 'import time; print(int(time.time())+80*86400)')"
+./moraine release site --url https://bayon2025.github.io/moraine-lang \
+  --sdk-key "$KEYS/sdk.pem" --registry-key "$KEYS/registry.pem" \
+  --sequence 1 --expires "$EXPIRES" --platform darwin-x86_64 \
+  --platform darwin-arm64 --platform linux-x86_64 -o dist/site-1
+~~~
+
+**在有效期结束前续签**。同一 SDK 版本请保持构建输入、压缩工具和生成的核心字节不变。下一次传入 `--previous dist/site-1 --sequence 2`，使用新到期时间和新输出目录。之后始终基于最近发布的完整站点继续。SDK 索引列出当前版本，回退使用已安装的历史版本。扩展仓库保留历史包，可添加多个 `--package /path/to/reviewed.morpkg`。复用已有名称与版本而内容不同会被拒绝。扩展包变更必须递增其包版本。新安装器有独立 SHA-256，发布前应通过受信渠道分发实际摘要和指纹。
+
+站点 SDK 索引格式 2 固定核心 `.core` 和中文前端 `.zh` 的摘要，核心里的完整清单再次约束前端。只有全部通过后才进入自检。普通扩展仍是 `.morpkg`，不允许把可执行 Python 前端作为社区包注入。VSIX 为可选手动下载，不会自动安装。现有离线安装和手动签名索引格式 1 保持支持。
+
+## 0.48 可信离线仓库与密钥生命周期
+
+0.47 引入离线签名快照；0.48 增加密钥生命周期及独立回滚状态。以下基础演示仍使用同一 key。使用电脑已有 OpenSSL（支持 Ed25519；本版验证 OpenSSL 3）。普通项目/旧未签名包不需要 OpenSSL；仓库命令需要。以下离线流程不自动联网。
 
 ## 合成演示，勿将真实私钥加入项目
 

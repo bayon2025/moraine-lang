@@ -398,8 +398,15 @@ def main(argv):
     listing = sub.add_parser("list")
     for cmd in (add, update, remove, listing, publish):
         cmd.add_argument("--project", type=Path, default=Path("."))
+    for command in (find, add):
+        sources = command.add_mutually_exclusive_group()
+        sources.add_argument("--online", action="store_true", help="sync signed channel before use")
+        sources.add_argument("--bundled", action="store_true", help="use bundled SDK examples")
     args = parser.parse_args(argv)
     try:
+        if args.action in ("search", "add"):
+            from moraine_online import defaults
+            defaults(args)
         if args.action == "search":
             search(args)
             return 0

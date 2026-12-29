@@ -1,4 +1,4 @@
-# Install Moraine 0.129.0 (source SDK preview)
+# Install Moraine 0.130.0 (source SDK preview)
 
 [GitHub source installation, extension export and project quickstart / GitHub 安装与实用开发](GETTING-STARTED.md)
 
@@ -9,22 +9,24 @@ Use Python 3.11 or 3.12; on supported Unix hosts the official `moraine` launcher
 Clang, and x86-64 Linux with the configured LLVM C library and GNU C tools.
 QEMU and OpenSSL are optional for the kernel and signed registry examples,
 respectively. The SDK does not bundle the native compiler or a system-level installer, and signed
-SDK updates have a local, independently signed bootstrap candidate, but no public signing or download service has been deployed. See the [user and publisher manual](USER-MANUAL.md). An optional local VSIX extension is documented
+SDK updates are available through the pinned channel. See the [user and publisher manual](USER-MANUAL.md). An optional local VSIX extension is documented
 in [Editor integration](editors/README.md); Marketplace publication is not claimed.
 
-For an upgrade from 0.127.0 or older, use the independently verified new installer; older SDK managers do not allow the newly added deployment/validation/tutorial files. The 0.127.0 SDK added two backend lab examples and their acceptance tests; 0.128.0 added a sustained-load tool; 0.129.0 does not add inventory paths. Update the verified installer. For managed versions, verify the installer first, then run
-`python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.129.0-install.pyz --managed` and use its printed PATH.
+For a clean machine, see the [GitHub Pages installer](https://bayon2025.github.io/moraine-lang/) and [checksum-pinned command](INSTALL.md#网络安装). Use curl, Python 3.11/3.12, Clang and OpenSSL 3. Run `moraine registry sync` to refresh signed packages or `moraine upgrade --online --dry-run` to preview a signed update.
+
+For an upgrade from 0.129.0 or older, use the independently verified new installer; older SDK managers do not allow the newly added deployment/validation/tutorial files. The 0.127.0 SDK added two backend lab examples and their acceptance tests; 0.128.0 added a sustained-load tool; 0.130.0 adds the online installer, tests and site template. Update the verified installer. For managed versions, verify the installer first, then run
+`python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.130.0-install.pyz --managed` and use its printed PATH.
 Run `moraine versions --verify --json` to check all local receipts. Add `--dry-run` to an upgrade command to verify the archive without installing it. Use `moraine rollback` to select the highest installed version below the current one.
 Run `moraine versions` to list installations, `moraine upgrade --archive "$ARCHIVE" --sha256 "$SHA256"`
 with a trusted local SDK tarball and an independently verified checksum, and
-`moraine use 0.129.0` to switch back. Preview removal of an inactive version with
+`moraine use 0.130.0` to switch back. Preview removal of an inactive version with
 `moraine uninstall VERSION --dry-run`. Omit `--dry-run` to remove that version.
 Offline installs default to `~/.local/share/moraine/offline`. Signed updates use
-a separate root and require an explicit URL, version, public key and fingerprint.
+a separate root. Manual updates outside the online channel require an explicit URL, version, public key and fingerprint.
 Use `--root DIR` to manage a different installation.
 
 For the optional single-file installer, verify the trusted distributor's SHA-256 before executing the file.
-Run `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.129.0-install.pyz` and use the printed PATH export in your shell.
+Run `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.130.0-install.pyz` and use the printed PATH export in your shell.
 The installer verifies the bundled SDK archive and runs a native Chinese sample before publishing into a new
 directory (override with `--prefix`). From outside that directory, run `moraine new hello --zh`,
 then `cd hello` and `moraine run`. After editing main.zh, use `moraine run --prepare` to refresh the locked entry.
@@ -36,12 +38,12 @@ Omit `--zh` for a native project. The following steps cover the alternative tar 
 2. Extract into a new private directory. Example commands (replace the path):
 
 ```sh
-ARCHIVE=/absolute/path/moraine-0.129.0-sdk.tar.gz
+ARCHIVE=/absolute/path/moraine-0.130.0-sdk.tar.gz
 shasum -a 256 "$ARCHIVE"       # on Linux: sha256sum "$ARCHIVE"
 # Stop unless the digest matches the independently trusted value.
 install_dir="$(mktemp -d)"
 tar -xzf "$ARCHIVE" -C "$install_dir"
-SDK="$install_dir/moraine-0.129.0"
+SDK="$install_dir/moraine-0.130.0"
 "$SDK/moraine" --version
 "$SDK/moraine" doctor
 ```

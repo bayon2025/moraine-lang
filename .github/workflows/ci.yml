@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_call:
   push:
     branches: [main]
   pull_request:
@@ -19,7 +20,8 @@ jobs:
   test:
     name: ${{ matrix.os }} / Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # The native suite alone took over 30 minutes in a serial preview run.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -45,6 +47,7 @@ jobs:
       - name: Provision Linux test dependencies
         if: runner.os == 'Linux'
         run: |
+          test "$(uname -m)" = x86_64
           sudo apt-get update
           # GitHub-hosted disposable runner only: do not start packaged services.
           policy=/usr/sbin/policy-rc.d
@@ -124,13 +127,7 @@ jobs:
             echo "QEMU guest tests are skipped by their test guards on this runner."
           fi
 
-      - name: Run compiler, SDK and platform test suite
-        run: python -m unittest discover -s tests -v
-
-      - name: Run hosted SDK and stdio LSP smoke
-        run: python tools/sdk_smoke.py
-
-      - name: Verify reproducible source release and extracted SDK
+      - name: Verify reproducible archive and clean HTTPS SDK and extension installs
         run: |
           work="$(mktemp -d "${RUNNER_TEMP}/moraine-ci.XXXXXX")"
           trap 'rm -rf -- "$work"' EXIT
@@ -139,7 +136,36 @@ jobs:
           ./moraine release build -o "$work/second.tar.gz"
           cmp "$work/first.tar.gz" "$work/second.tar.gz"
           tar -xzf "$work/first.tar.gz" -C "$work"
-          python "$work"/moraine-*/tools/sdk_smoke.py
+          # Run only from distributed files, with no inherited SDK or user cache.
+          cd "$work"/moraine-*/
+          unset MORAINE_SDK PYTHONHOME PYTHONPATH
+          export HOME="$work/home"
+          mkdir -m 700 "$HOME"
+          if command -v moraine >/dev/null; then
+            echo "A pre-installed Moraine would invalidate this clean-install check." >&2
+            exit 1
+          fi
+          openssl version | grep -E '^OpenSSL 3[.]'
+          PYTHONPATH=tests python -s -S -B - <<'PY'
+          import unittest
+          # Real loopback HTTPS repositories and ephemeral test keys only.
+          for name in (
+              "test_online_site",
+              "test_sdk_online.SignedSDKTests.test_install_update_rollback_and_same_sequence",
+              "test_release.ReleaseTests.test_install_and_run_without_source_checkout",
+          ):
+              suite = unittest.defaultTestLoader.loadTestsFromName(name)
+              result = unittest.TextTestRunner(verbosity=2).run(suite)
+              if not result.wasSuccessful() or not result.testsRun or result.skipped:
+                  raise SystemExit(f"Incomplete SDK acceptance for {name}")
+          PY
+          python tools/sdk_smoke.py
+
+      - name: Run compiler, SDK and platform test suite
+        run: python -m unittest discover -s tests -v
+
+      - name: Run hosted SDK and stdio LSP smoke
+        run: python tools/sdk_smoke.py
 
 
   strict-linux-deploy:

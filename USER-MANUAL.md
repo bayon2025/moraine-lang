@@ -2,7 +2,7 @@
 
 **第一次开发后端？** 直接阅读[从零开发后端 API](BACKEND-TUTORIAL.md)：安装、中文接口、MySQL 模型、登录、分页、事务和本机 HTTPS。
 
-Moraine 是 Apache-2.0 开源、静态类型的系统编程语言及源码 SDK，当前仍为 0.129.0 开发者预览。英文核心、中文源码前端、标准库和第三方扩展是不同层次；中文前端没有 AI 模型、Token 或在线依赖。本文介绍当前源码具备的能力与使用方式，不代表发行候选已发布到公开下载站，也不代表稳定 1.0。
+Moraine 是 Apache-2.0 开源、静态类型的系统编程语言及源码 SDK，当前仍为 0.130.0 开发者预览。英文核心、中文源码前端、标准库和第三方扩展是不同层次；中文前端没有 AI 模型、Token 或在线依赖。本文介绍当前源码具备的能力与使用方式，不代表发行候选已发布到公开下载站，也不代表稳定 1.0。
 
 使用 `moraine web admin-demo` 运行本机 MySQL 团队管理 API，或用 `moraine new admin --template zh-admin` 创建项目。[多账号、多设备、角色权限和有界并行业务示例](examples/web/README.md#中文团队管理后台)
 
@@ -18,7 +18,7 @@ VS Code 启动语言服务后，在商城模板中输入 `设 数据 = 用户资
 
 ## 1. 安装工具链
 
-需要多版本管理时，请先核验离线安装包，再使用 `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.129.0-install.pyz --managed` 并执行打印的 PATH 设置。通过 `moraine versions` 查看，`moraine use 版本号` 切换。[升级、卸载及目录说明](INSTALL.md#多版本安装与切换)
+需要多版本管理时，请先核验离线安装包，再使用 `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.130.0-install.pyz --managed` 并执行打印的 PATH 设置。通过 `moraine versions` 查看，`moraine use 版本号` 切换。[升级、卸载及目录说明](INSTALL.md#多版本安装与切换)
 
 0.126.0 起，正常使用受信 SDK 目录中的 `moraine` 启动器（也供 IDE/LSP 使用），它和 SDK 自己启动的 Python 子进程忽略 Python 专用环境变量、禁用 site 初始加载及 bytecode 缓存读写。支持 Unix macOS/Linux，使用不可作为目录访问的 /dev/null 路径作为 pycache prefix；不静默删除旧版安装缓存文件。 `moraine versions --verify` 验证已安装收据中的 SDK 清单文件与内容，不声称校验旧缓存内容；旧版缓存仅按文件形状允许兼容，0.126 启动路径不读取这些缓存。直接运行 `python3 moraine.py` 是源码开发者的解释器入口，并不自动获得官方启动器的保障。Python/操作系统/工具链必须受信；同一用户权限的进程仍能修改文件，不是权限沙箱或每次执行都重验签。用户程序和外部工具的正常环境不由此改写。
 
@@ -26,12 +26,12 @@ VS Code 启动语言服务后，在商城模板中输入 `设 数据 = 用户资
 
 准备 Python 3.11/3.12 与本机 Clang/LLVM、C 工具链；macOS 若缺编译器，先由使用者从官方途径准备 Xcode Command Line Tools。Linux 可设置受信 LLVM 动态库 `MORAINE_LLVM_LIBRARY` 的绝对路径。当前测试矩阵及可选依赖见 [安装说明](INSTALL.md) 与 [验证记录](VALIDATION.md)。Windows 尚未验收。
 
-取得可信发布者提供的同版本 `moraine-0.129.0-install.pyz` 后，先核对独立可信渠道给出的 SHA-256，然后执行：
+取得可信发布者提供的同版本 `moraine-0.130.0-install.pyz` 后，先核对独立可信渠道给出的 SHA-256，然后执行：
 
 ~~~sh
-shasum -a 256 moraine-0.129.0-install.pyz
-python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.129.0-install.pyz
-export PATH="$HOME/.local/share/moraine/0.129.0:$PATH"
+shasum -a 256 moraine-0.130.0-install.pyz
+python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.130.0-install.pyz
+export PATH="$HOME/.local/share/moraine/0.130.0:$PATH"
 moraine --version
 moraine doctor
 ~~~
@@ -47,7 +47,9 @@ python3 -E -s -S -B -X pycache_prefix=/dev/null "$work/moraine-preview-install.p
 "$work/installed/moraine" --version
 ~~~
 
-### 1.2 Rust/Go 式在线安装候选
+### 1.2 签名网络安装
+
+首次安装请用[网络安装命令](INSTALL.md#网络安装)。下文介绍自建站点和手动指定来源的做法。
 
 初次安装仍须独立验证可信 bootstrap 与签名公钥指纹，而不是直接执行未知网络脚本。版本化 bootstrap 支持：
 
@@ -56,7 +58,7 @@ python3 -E -s -S -B -X pycache_prefix=/dev/null "$work/moraine-preview-install.p
 - 在独立临时目录真实编译运行中文样例，成功后才原子切换 `current`；保留已有版本；
 - 显式选择已接受且保留的本地版本进行回滚，不降低签名索引防回滚状态。不会自动安装系统依赖或改 PATH。
 
-以下是候选的使用命令形式，变量需指向实际审核过的发布者资料。静态文件来源应直接返回 HTTPS 200、精确 Content-Length，不使用跳转。GitHub Releases 下载链接若发生 CDN 重定向，当前候选不会跟随；可另行配置经审核的静态 HTTPS 来源（例如实际部署后的项目静态站点）。当前没有正式部署的 SDK HTTPS 地址、正式签名公钥或公开 bootstrap 下载链接，不要将示例当作真实公共服务。
+以下是候选的使用命令形式，变量需指向实际审核过的发布者资料。静态文件来源应直接返回 HTTPS 200、精确 Content-Length，不使用跳转。GitHub Releases 下载链接若发生 CDN 重定向，当前候选不会跟随；可另行配置经审核的静态 HTTPS 来源（例如实际部署后的项目静态站点）。示例中的变量必须替换为实际来源。
 
 ~~~sh
 # BOOTSTRAP：独立验证过 SHA-256 的本地 bootstrap.pyz
@@ -258,7 +260,7 @@ moraine package resolve --project ./app --cache ./package-cache --trust consumer
 moraine project lock --project ./app
 ~~~
 
-后续签名快照使用高于已接受状态的 sequence 及 `--previous snapshot1`，新包使用新版本。消费者升级需要明确 `--update` 后重锁。当前尚无公开包索引、公共上传服务或 IDE 市场。发布者应先维护许可证、版本兼容说明、完整依赖和真实测试，再由获授权的静态 HTTPS 源分发签名快照。
+后续签名快照使用高于已接受状态的 sequence 及 `--previous snapshot1`，新包使用新版本。消费者升级需要明确 `--update` 后重锁。签名包由维护者审核分发，尚无自助上传或 IDE 市场。发布者应先维护许可证、版本兼容说明、完整依赖和真实测试，再由获授权的静态 HTTPS 源分发签名快照。
 
 ## 6. 预览版验收标准
 

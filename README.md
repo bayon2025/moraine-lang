@@ -1,10 +1,23 @@
 # Moraine
 
+**[网络安装 / Install](https://bayon2025.github.io/moraine-lang/)** · [带摘要校验的安装命令](INSTALL.md#网络安装) · [签名扩展仓库](REGISTRY.md)
+
+无需预装 SDK 或克隆源码。在线安装会下载中文前端和签名包缓存，装好后运行以下命令。
+
+~~~sh
+moraine new hello --zh
+cd hello
+moraine run
+moraine search
+moraine add web
+moraine add orm
+~~~
+
 **第一次开发后端？** 直接阅读[从零开发后端 API](BACKEND-TUTORIAL.md)：安装、中文接口、MySQL 模型、登录、分页、事务和本机 HTTPS。
 
-Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.129.0** is a developer SDK preview, not a stable language release or a production operating system.
+Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.130.0** is a developer SDK preview, not a stable language release or a production operating system.
 
-Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.129.0 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
+Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.130.0 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
 
 使用 `moraine web admin-demo` 运行本机 MySQL 团队管理 API，或用 `moraine new admin --template zh-admin` 创建项目。[登录、权限和事务示例](examples/web/README.md#中文团队管理后台)
 
@@ -20,7 +33,7 @@ Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实�
 已有可信安装包时可直接[离线安装](INSTALL.md)，无需 Git。安装后用 `moraine new hello --zh` 创建中文工程，
 进入目录运行 `moraine run`。原生工程省略 `--zh`。在项目里运行 `moraine add pricing` 即可试用[中文定价包和离线依赖管理](PACKAGES.md)。使用 `moraine orm demo` 体验[中文商城、MySQL 模型包和迁移](examples/orm/README.md)。运行 `moraine web demo` 可通过真实 HTTP 请求试用[中文 Web 服务与 MySQL 商城](examples/web/README.md)。纯 HTTP 项目可用 `moraine new hello --template zh-web --port 8765`。以下是源码开发方式。
 
-**使用手册 / User guide:** [Moraine 开发者使用手册](USER-MANUAL.md)（安装、中文插件、Web/MySQL/ORM、扩展与签名发行流程）。源码包含版本化签名 SDK 在线 bootstrap 候选；正式公共下载服务、发布密钥与跨平台发行尚未部署。
+**使用手册 / User guide:** [Moraine 开发者使用手册](USER-MANUAL.md)（安装、中文插件、Web/MySQL/ORM、扩展与签名发行流程）。网络安装使用签名索引和独立扩展仓库。
 
 The source repository is public under Apache-2.0. Anonymous HTTPS clone and clean SDK smoke have been verified. / 源码已按 Apache-2.0 公开，匿名 HTTPS 克隆及干净 SDK 自检已经验证。
 
@@ -37,7 +50,7 @@ cd moraine-lang
 - [Offline setup (English)](INSTALL.en.md) · [中文安装与第一个程序](INSTALL.md) · [语言规范](SPEC.md) · [验证与平台支持](VALIDATION.md)。
 - [原生 CLI 文件工具](examples/morstat) · [本机HTTP + SQLite CRUD](examples/record-crud/README.md) · [本机MySQL](examples/mysql-records/README.md) · [中文/英文桌面与合成模型](examples/configured-desktop/README.md)。这些示例可独立编译并显式锁定依赖，不代表生产级框架或公网模型接入能力。
 - [IDE/LSP 与本地语法配置](IDE.md) · [中文确定性语法](CHINESE.md) · [包生态与信任](PACKAGES.md)。不依赖 AI Token 才能写中文程序。
-- [公开预览和1.0余项](APP-VALIDATION.md) · [贡献](CONTRIBUTING.md) · [安全报告限制](SECURITY.md) · [许可和依赖出处](THIRD_PARTY_NOTICES.md)。当前没有公开或已签名的公共 SDK 安装服务；最新提交的 CI 状态应查看仓库 Actions。
+- [公开预览和1.0余项](APP-VALIDATION.md) · [贡献](CONTRIBUTING.md) · [安全报告限制](SECURITY.md) · [许可和依赖出处](THIRD_PARTY_NOTICES.md)。最新提交的 CI 状态应查看仓库 Actions。
 
 
 ## Release policy / 发布定位
@@ -93,8 +106,8 @@ Expected output includes `Moraine SDK ready` and `PASS starter-output`. The SDK 
 ```sh
 python3 -m unittest discover -s tests -v
 out="$(mktemp -d)"
-./moraine release build -o "$out/moraine-0.129.0-sdk.tar.gz"
-./moraine release verify "$out/moraine-0.129.0-sdk.tar.gz"
+./moraine release build -o "$out/moraine-0.130.0-sdk.tar.gz"
+./moraine release verify "$out/moraine-0.130.0-sdk.tar.gz"
 ```
 
 The offline SDK has a strict file list and an internal SHA-256 manifest. It does not bundle Python, LLVM, GNU tools or QEMU. See [third-party tooling](THIRD_PARTY_NOTICES.md). Verification checks integrity against the manifest, not who published the archive. Use a trusted source for the archive's outer checksum.

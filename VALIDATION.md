@@ -1,6 +1,12 @@
 # Validation ledger / 验证记录
 
-## Active developer preview (0.129.0)
+## Developer preview 0.130.0 — network distribution
+
+Intel macOS, Python 3.11, Clang and OpenSSL 3. The local release, inventory, HTTPS registry and managed SDK modules ran 23 tests. The new online site and dependency modules ran 7 more. All passed without skips. The editor policy suite passed all 3 tests and a matching VSIX was built. These are targeted checks. The full 0.129.0 results below belong to the previous commit.
+
+The new end-to-end test uses a fresh HOME with no SDK, an HTTPS static site, temporary signing keys and a separate test CA. It checks the bootstrap digest, detached Chinese frontend, all ten packages, rejected modified downloads, sync and upgrade preview. After shutdown and deletion of the installer it imports signed packages into a Chinese project, checks provenance and runs it to print 42. A loopback test is distinct from live Pages deployment. See GitHub Actions for per-commit Linux and Apple Silicon status.
+
+## Developer preview 0.129.0
 
 This batch adds opt-in phase diagnostics to existing hosted service workers, not queueing or acceleration. No change to the existing worker count, admission/rate policy, authentication/session state, native SQL semantics or connection isolation. The default access log remains unchanged. When explicitly requested with `MORAINE_WORKER_METRICS=1` and a pipe output, runtime diagnostics are bounded atomic best-effort nonblocking writes; do not use as a complete audit trail. The TLS supervisor admits only fixed names and three bounded integer fields; no routes, SQL, credentials, native error text, or business records. See [Web deployment](examples/web/README.md#可选阶段诊断).
 

@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="在线安装 Moraine 开发者预览版，创建中文项目，从签名仓库获取 Web 和 ORM 扩展。">
+  <title>安装 Moraine {{VERSION}} · 开发者预览版</title>
+  <style>
+    :root {
+      --ink: #132f33;
+      --muted: #52666a;
+      --teal: #006b61;
+      --line: #dbe5e3;
+      --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box }
+    body {
+      margin: 0;
+      background: #f9fbf9;
+      color: var(--ink);
+      font: 16px/1.75 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+      -webkit-text-size-adjust: 100%;
+    }
+    a { color: var(--teal); text-underline-offset: 4px }
+    a:hover { text-decoration-thickness: 2px }
+    :focus-visible { outline: 3px solid #d48b26; outline-offset: 4px }
+    header, main, footer { width: min(100% - 48px, 1024px); margin-inline: auto }
+    header, nav, .brand, .bar, .links, footer {
+      display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    }
+    header { height: 80px; border-bottom: 1px solid var(--line) }
+    .brand { gap: 10px; color: var(--ink); font: 700 24px system-ui; letter-spacing: -.8px }
+    nav { font-size: 14px; gap: 28px }
+    nav a, .brand { text-decoration: none }
+    nav a:hover { text-decoration: underline }
+    .hero { position: relative; padding: 52px 0 36px; isolation: isolate }
+    .hero svg { position: absolute; right: 0; bottom: 0; width: 46%; z-index: -1 }
+    .release { color: var(--teal); font-size: 14px; font-weight: 600; letter-spacing: .04em }
+    h1, h2, p, pre, dl, dd, ul { margin: 0 }
+    h1 { margin: 6px 0 12px; font-size: clamp(38px, 6vw, 64px); letter-spacing: -.045em; line-height: 1.25 }
+    h2 { font-size: 23px; letter-spacing: -.025em; line-height: 1.4 }
+    p { color: var(--muted) }
+    .hero p { max-width: 54% }
+    .platform { color: var(--teal); margin-top: 12px; overflow-wrap: anywhere; font: 14px/1.6 var(--mono) }
+    code, pre { font-family: var(--mono) }
+    .terminal { background: #122f33; color: #ecfbf4; border-radius: 14px; overflow: hidden }
+    .bar { padding: 11px 22px; border-bottom: 1px solid #335055; font-size: 14px }
+    .prompt { color: #87e4bd; font: bold 16px var(--mono); margin-right: 10px }
+    button {
+      color: inherit; font: inherit; line-height: 1.4; padding: 8px 14px; cursor: pointer;
+      border-radius: 7px; border: 1px solid #658381; background: #22464a;
+    }
+    button:hover { background: #33595b }
+    pre {
+      padding: 20px 22px; white-space: pre-wrap; overflow-wrap: anywhere;
+      font-size: 14px; line-height: 1.8; tab-size: 2; user-select: all;
+    }
+    .links { margin: 14px 0 0; font-size: 14px; align-items: baseline; flex-wrap: wrap; gap: 8px 16px }
+    .links a { white-space: nowrap }
+    .guide { margin: 44px 0; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 32px }
+    .guide p { margin: 10px 0 14px; font-size: 15px }
+    .guide pre { background: #eaf1ee; border-radius: 10px; color: #164e47 }
+    .guide a { font-weight: 600 }
+    section[id] { scroll-margin-top: 24px; border-top: 1px solid var(--line); padding: 32px 0 }
+    section[id] p { margin-top: 10px; font-size: 15px }
+    section[id] p code { color: var(--ink) }
+    ul {
+      padding: 0; margin: 18px 0 0; list-style: none; display: grid;
+      grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); gap: 0 28px;
+    }
+    li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; font: 14px/1.5 var(--mono) }
+    li code { overflow-wrap: anywhere; color: var(--teal); font-weight: 600 }
+    li span, dt, footer { color: var(--muted) }
+    dl { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 10px 24px; font-size: 14px; margin-top: 18px }
+    dd { align-self: center; font: 14px/1.6 var(--mono); overflow-wrap: anywhere; user-select: all }
+    footer { font-size: 14px; padding: 22px 0 32px; border-top: 1px solid var(--line); flex-wrap: wrap }
+    @media (max-width: 760px) {
+      .guide { grid-template-columns: 1fr; gap: 28px; margin: 32px 0 }
+      .hero { padding: 32px 0 20px }
+      .hero svg { width: 35%; top: 14px; bottom: auto }
+      .hero p { max-width: none; margin-top: 20px }
+      h1 { font-size: clamp(32px, 7.8vw, 48px) }
+      nav { gap: 16px }
+      header { height: 68px }
+      dl { grid-template-columns: 1fr; gap: 2px }
+      dt:not(:first-child) { margin-top: 10px }
+    }
+    @media (max-width: 540px) {
+      header, main, footer { width: calc(100% - 32px) }
+      .brand { font-size: 21px; gap: 6px }
+      .hero svg { top: 32px; width: 30% }
+      .hero p { font-size: 15px; margin-top: 14px }
+      nav a:last-child { display: none }
+      .bar { padding: 10px 14px; gap: 8px }
+      button { padding: 9px 12px }
+      pre { padding: 16px 14px; font-size: 13px }
+      .platform { font-size: 13px }
+      footer { gap: 8px 16px }
+    }
+    @media (max-width: 360px) {
+      .hero svg { display: none }
+      nav, header { gap: 10px }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="{{URL}}/">
+      <svg width="36" height="32" viewBox="0 0 36 32" aria-hidden="true">
+        <path fill="#006b61" d="M0 28 13 3l5 10-4 7-1-3-6 11z"/>
+        <path fill="#239488" d="M11 28 24 4l12 24h-8l-4-10-6 10z"/>
+      </svg>
+      Moraine
+    </a>
+    <nav aria-label="站点导航">
+      <a href="#registry">扩展仓库</a>
+      <a href="#verify">校验信息</a>
+      <a href="https://github.com/bayon2025/moraine-lang">GitHub ↗</a>
+    </nav>
+  </header>
+  <main>
+    <div class="hero">
+      <svg viewBox="0 0 480 240" aria-hidden="true">
+        <circle cx="332" cy="99" r="62" fill="#f9da98"/>
+        <path fill="#dcece5" d="M20 240 104 144l25 12 51-57 26 12 24-31 96 91 65-61 23 10 36-23 30 35v108Z"/>
+        <path fill="#acd5cf" d="M0 240 71 199l26-30 17 6 46-50 19 10 72-102 41 57 15 5 77 98 37 47Z"/>
+        <path fill="#57a9a0" d="m251 33-8 51 15 16-8 37 31 12 33 91h124L307 95l-15-5z"/>
+        <path fill="#fff" d="m251 33-56 80 28-12 9 9 14-30 13 18 14-4 29 16-57-77Z"/>
+        <path fill="#32877f" d="m54 240 71-41 35-74 32 43 39 21 34 51z"/>
+        <path fill="#d8ece7" d="m160 125-46 50 26-9-10 24z"/>
+        <path fill="#197269" d="m156 240 139-79 18 6 43-35 52 39 34-7 38-36v112z"/>
+        <path fill="#0d5751" d="m245 240 60-34 45-12 6-62 52 39 34-7 38-36v112z"/>
+        <path fill="#123e40" d="m280 240 85-12 16-15 54-5 45-26v58z"/>
+      </svg>
+      <div class="release">开发者预览版 · v{{VERSION}}</div>
+      <h1>安装 Moraine</h1>
+      <p>无需克隆源码或预装 SDK。准备好 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl，即可在终端运行下方命令。</p>
+      <div class="platform">{{PLATFORMS}}</div>
+    </div>
+    <section aria-label="在线安装">
+      <div class="terminal">
+        <div class="bar">
+          <span><span aria-hidden="true" class="prompt">&gt;_</span>在线安装 SDK</span>
+          <button id="copy" type="button" hidden aria-live="polite">复制命令</button>
+        </div>
+        <pre><code id="command">{{COMMAND}}</code></pre>
+      </div>
+      <div class="links">
+        <p>运行前请通过独立可信渠道核对<a href="#verify">安装器 SHA-256</a>。命令中的 PATH 设置仅对当前终端生效。</p>
+        <a href="{{URL}}/install.pyz" download>下载安装器 ↓</a>
+      </div>
+    </section>
+    <div class="guide">
+      <section>
+        <h2>创建第一个中文项目</h2>
+        <p>中文前端按 SDK 锁定的版本独立下载。用 <code>--zh</code> 创建项目。</p>
+        <pre><code>moraine new hello --zh
+cd hello
+moraine run</code></pre>
+        <p>看到「你好，世界！」后，打开 <code>main.zh</code> 开始编程。</p>
+        {{VSIX}}
+      </section>
+      <section>
+        <h2>添加 Web 和 ORM</h2>
+        <p>在 <code>hello</code> 目录同步仓库，查看可用包，再添加项目依赖。</p>
+        <pre><code>moraine registry sync
+moraine search
+moraine add web
+moraine add orm</code></pre>
+        <p>同步完成后，可以离线使用已经校验的缓存包。</p>
+      </section>
+    </div>
+    <section id="registry">
+      <h2>扩展仓库</h2>
+      <p>本次发行提供以下版本。连接 MySQL 请使用标准库 <code>std:mysql</code>。<code>mysqlrecords</code> 是基于它编写的记录操作示例包。</p>
+      <ul>{{PACKAGES}}</ul>
+    </section>
+    <section id="verify">
+      <h2>校验信息</h2>
+      <p>安装器、SDK 和扩展仓库分别列出摘要或公钥指纹。请与发布者在其他可信渠道提供的值对照。</p>
+      <dl>
+        <dt>安装器 SHA-256</dt><dd>{{SHA256}}</dd>
+        <dt>SDK 公钥指纹</dt><dd>{{SDK_FP}}</dd>
+        <dt>扩展仓库公钥指纹</dt><dd>{{REGISTRY_FP}}</dd>
+        <dt>签名索引有效期至</dt><dd>{{EXPIRES}}</dd>
+      </dl>
+    </section>
+  </main>
+  <footer>
+    <span>Moraine · v{{VERSION}}</span>
+    <a href="https://github.com/bayon2025/moraine-lang">GitHub 源码与文档 ↗</a>
+  </footer>
+  <script>
+    const button = document.getElementById("copy");
+    const command = document.getElementById("command");
+    let reset;
+    button.hidden = false;
+    button.addEventListener("click", async () => {
+      clearTimeout(reset);
+      try {
+        await navigator.clipboard.writeText(command.textContent);
+        button.textContent = "已复制";
+      } catch {
+        const selection = window.getSelection();
+        selection.selectAllChildren(command);
+        button.textContent = "请手动复制";
+      }
+      reset = setTimeout(() => { button.textContent = "复制命令" }, 3000);
+    });
+  </script>
+</body>
+</html>

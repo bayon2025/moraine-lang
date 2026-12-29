@@ -1,4 +1,6 @@
-# Moraine 离线包管理
+# Moraine 包管理
+
+[网络安装](INSTALL.md#网络安装)后，`moraine search` 和 `moraine add` 默认读取签名缓存。用 `moraine registry sync` 显式刷新，`--bundled` 可选择内置示例。源码和离线版保留原有默认行为。
 
 0.125.0 起对签名缓存支持 `moraine add 名称@版本 --cache DIR --trust TRUST [--dry-run]`（先 `registry fetch`），保留仓库身份与精确锁；不自动更改旧依赖或授予能力。已有普通本地 vendor 不能自动转成签名快照。见[后端教程](BACKEND-TUTORIAL.md#8-从可信-https-扩展仓库安装不使用-sdk-内置归档)。
 

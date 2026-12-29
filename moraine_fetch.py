@@ -7,6 +7,7 @@ import re
 import signal
 import socket
 import ssl
+import sys
 import tempfile
 import time
 from urllib.parse import urlsplit
@@ -78,7 +79,15 @@ def pin_ipv4(host,port,allow_loopback):
 
 
 def tls_context(ca):
-    if ca is None:ctx=ssl.create_default_context()
+    if ca is None:
+        ctx=ssl.create_default_context()
+        # Some python.org macOS installs have no OpenSSL CA store until the
+        # optional certificate setup step. Respect explicitly configured stores.
+        import os
+        if (sys.platform=="darwin" and not ctx.cert_store_stats()["x509_ca"]
+                and not ({"SSL_CERT_FILE","SSL_CERT_DIR"} & os.environ.keys())
+                and not ssl.get_default_verify_paths().capath and Path("/etc/ssl/cert.pem").is_file()):
+            ctx.load_verify_locations(cafile="/etc/ssl/cert.pem")
     else:
         data=safe_read(ca.parent,ca.name,MAX_CA)
         ctx=ssl.create_default_context(cadata=data.decode('ascii'))

@@ -22,6 +22,48 @@ from moraine_registry import public_der, openssl
 ROOT=Path(__file__).resolve().parents[1]
 CLI=ROOT/"moraine"
 
+class HistoricalSDKTests(unittest.TestCase):
+    def test_receipt_inventories(self):
+        # Fingerprints of sorted REQUIRED paths from the corresponding release
+        # sources. Adding a new requirement must never change these inventories.
+        inventories={
+            "0.101.0":"db5a91a9e9bfd57e98824550901e1e153a851f19607c5da5c059362d8ddf3bbd",
+            "0.102.0":"f06b18f0241e4ba1dcab6d95116394092693fbe2f01dfe8b9f7fe6dd24ce62c6",
+            "0.120.0":"349953aadfccb02a25b0bf051547a7834eda894d8fbc8922dafa33af91196271",
+            "0.122.0":"71ea44945a7580f0458e9b3794438c91df6c630cb6c521873d2b3f11ae3b9dee",
+            "0.123.0":"8de283da60944a2ee7639f512b23eb9e691f531d94aefed472ae62a77a7feb32",
+            "0.125.0":"025c2f42a6268317c579f5892dfa6b659d1b6c78f8793da4b5e618f28ec0d0ae",
+            "0.127.0":"caf7b8db466129a3dea9d9a5fa3d955a4b66f307514bf0ea2be65774a2e0124a",
+            "0.129.0":"a594bdf8ac9ef925adb88bcb420f84b2f00cde8331bd9e93c931f2313be2cda6",
+        }
+        for version,expected in inventories.items():
+            with self.subTest(version=version):
+                paths=sorted(sdk.receipt_required(version))
+                self.assertEqual(release.sha(release.canonical_json(paths)),expected)
+        self.assertEqual(sdk.receipt_required("0.121.0"),sdk.receipt_required("0.120.0"))
+        self.assertEqual(sdk.receipt_required("0.128.0"),sdk.receipt_required("0.129.0"))
+
+    def test_rollback_across_inventory_change(self):
+        # Exercise receipts and selection without bundling old executables.
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sdk,"selftest"), patch.object(sdk,"requirements"):
+            root=Path(tmp).resolve()
+            for version in ("0.120.0","0.129.0"):
+                files={path:b"fixture" for path in sdk.receipt_required(version)}
+                checksum=release.sha(release.canonical_json(release.manifest_for(version,files)))
+                state=sdk.read_state(root)
+                new=state or {"format":2,"seen":{},"versions":{}}
+                new["seen"][version]=checksum
+                sdk.activate(root,state,new,version,checksum,files)
+            sdk.status(root,verify=True)
+            old=root/"versions"/"0.120.0"/"moraine_dev.py"
+            old.write_bytes(b"modified")
+            with self.assertRaisesRegex(ValueError,"digest mismatch"):
+                sdk.rollback(root,None)
+            self.assertEqual(sdk.active(root,sdk.read_state(root)),"0.129.0")
+            old.write_bytes(b"fixture")
+            sdk.rollback(root,None)
+            self.assertEqual(sdk.active(root,sdk.read_state(root)),"0.120.0")
+
 @unittest.skipUnless(shutil.which("openssl"),"OpenSSL Ed25519 required")
 class SignedSDKTests(unittest.TestCase):
     @classmethod

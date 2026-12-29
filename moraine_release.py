@@ -28,6 +28,9 @@ VERSION_RE=re.compile(r'[0-9]{1,4}\.[0-9]{1,4}(?:\.[0-9]{1,4})?\Z')
 REQUIRED=frozenset("""
 moraine
 moraine.py
+moraine_online.py
+tests/test_online_site.py
+tools/site.html
 moraine_capabilities.py
 moraine_bare.py
 moraine_doctor.py
@@ -765,7 +768,9 @@ def decode_gzip(data):
     return raw
 
 
-def verified_payload(data):
+ZH_PATH="extensions/zh/frontend.py"
+
+def verified_payload(data, *, zh=None):
     raw=decode_gzip(data)
     files={};version=None;total=0;manifest=None
     try:
@@ -795,6 +800,12 @@ def verified_payload(data):
                 if path==MANIFEST:manifest=content
                 else:files[path]=content
     except (tarfile.TarError,EOFError) as error:raise ValueError('invalid release tar: '+str(error)) from None
+    # Online format 2 transports the executable frontend separately. The core
+    # retains the complete manifest, so its digest pins the frontend as well.
+    if zh is not None:
+        require(ZH_PATH not in files and 0<len(zh)<=MAX_FILE and total+len(zh)<=MAX_DATA
+                and len(files)+2<=MAX_FILES,'invalid detached Chinese frontend')
+        files[ZH_PATH]=zh
     require(version is not None and manifest is not None and REQUIRED<=files.keys(),'release manifest or required source files missing')
     require(source_version(files['moraine_version.py'])==version,'release source version does not match archive version')
     expected=manifest_for(version,files)
@@ -802,7 +813,8 @@ def verified_payload(data):
     require(declared==expected and manifest==canonical_json(expected),'release manifest or file digest mismatch')
     # Exact canonical tar comparison rejects hidden extension records, alternate names,
     # changed metadata/padding, and ignored trailing records even if a tar parser accepts them.
-    require(raw==tar_bytes(version,files,manifest),'release tar is noncanonical or contains hidden/trailing data')
+    transported=files if zh is None else {k:v for k,v in files.items() if k!=ZH_PATH}
+    require(raw==tar_bytes(version,transported,manifest),'release tar is noncanonical or contains hidden/trailing data')
     return {'version':version,'files':len(files),'sha256':sha(data)}, files
 
 
@@ -841,7 +853,7 @@ def build_bootstrap(output,root=ROOT):
     with tempfile.TemporaryDirectory(dir=output.parent) as work:
         staged=Path(work)/"bootstrap.pyz"
         files={"__main__.py":read_file(root,"moraine_sdk.py",MAX_FILE)}
-        files.update({name:read_file(root,name,MAX_FILE) for name in SDK_MODULES})
+        files.update({name:read_file(root,name,MAX_FILE) for name in (*SDK_MODULES,"moraine_online.py","moraine_sdk.py")})
         with zipfile.ZipFile(staged,"w") as bundle:
             for name,content in sorted(files.items()):
                 bundle.writestr(zipfile.ZipInfo(name),content)
@@ -883,11 +895,15 @@ def verify_release(path,expected_sha256=None):
 
 
 def main(argv,root=None):
+    if argv and argv[0]=="site":
+        from moraine_online import publish_site
+        return publish_site(argv[1:])
     if argv and argv[0]=="sign-sdk":
         from moraine_sdk import main as sdk_main
         return sdk_main(["sign",*argv[1:]])
     parser=argparse.ArgumentParser(prog='moraine release',description=__doc__)
     commands=parser.add_subparsers(dest='action',required=True)
+    commands.add_parser("site",help="build a signed HTTPS installation site and extension registry (no upload)")
     build=commands.add_parser('build')
     build.add_argument('-o','--output',type=Path,required=True)
     installer=commands.add_parser('installer',help='build a standalone offline Python installer')

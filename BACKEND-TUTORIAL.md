@@ -1,17 +1,17 @@
 # 从零开发后端 API
 
-适用于 Moraine 0.129.0 开发者预览。先做不需要数据库的中文接口，再开发有登录、真实 MySQL、分页和事务的内部业务接口。本文使用独立练习项目和合成数据，不操作已有数据库，不依赖 AI、Node.js 或 IDE。公网生产部署不在本教程范围。
+适用于 Moraine 0.130.0 开发者预览。先做不需要数据库的中文接口，再开发有登录、真实 MySQL、分页和事务的内部业务接口。本文使用独立练习项目和合成数据，不操作已有数据库，不依赖 AI、Node.js 或 IDE。公网生产部署不在本教程范围。
 
 ## 1. 安装和确认环境
 
 需要 macOS 或 Linux、Python 3.11/3.12、可用的原生 Clang/LLVM 和 C 工具链。Mac 使用 Xcode Command Line Tools；Linux 使用系统工具链。后面数据库章节才需要 Oracle MySQL 8.x 服务端、客户端和开发库（mysql_config），HTTPS 另需启用 TLS 的受维护 Nginx 和 OpenSSL。不要为了第一个接口安装桌面组件或数据库。
 
-目前尚无已上线的公共下载站、默认签名发布地址或公共扩展市场。取得经过可信渠道核验的 0.129.0 离线安装器后，无需 Git：
+先按[网络安装指南](INSTALL.md#网络安装)安装 SDK 和扩展，完成后跳过下面的离线安装步骤。也可选择离线安装。取得经过可信渠道核验的 0.130.0 离线安装器后，无需 Git：
 
 ```sh
-shasum -a 256 moraine-0.129.0-install.pyz
+shasum -a 256 moraine-0.130.0-install.pyz
 # Linux 可用 sha256sum；必须与独立可信渠道提供的摘要比较一致。
-python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.129.0-install.pyz --managed
+python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.130.0-install.pyz --managed
 export PATH="$HOME/.local/share/moraine/offline/current:$PATH"
 moraine --version
 moraine doctor
@@ -21,7 +21,7 @@ moraine doctor
 
 ```sh
 # BOOTSTRAP、SDK_URL、SDK_PUBKEY、SDK_FINGERPRINT 来自已核验的发布资料
-python3 -E -s -S -B -X pycache_prefix=/dev/null "$BOOTSTRAP" install --url "$SDK_URL" --version 0.129.0 \
+python3 -E -s -S -B -X pycache_prefix=/dev/null "$BOOTSTRAP" install --url "$SDK_URL" --version 0.130.0 \
   --public-key "$SDK_PUBKEY" --fingerprint "$SDK_FINGERPRINT"
 export PATH="$HOME/.local/share/moraine/sdk/current:$PATH"
 moraine --version
@@ -403,7 +403,7 @@ moraine project check --locked
 
 fetch 通过 TLS 下载并验签索引、归档及内容摘要，再从经过验证的缓存安装。add 不从 SDK 导出本地包，不自动授予能力，不自动更新其他依赖；项目明确锁定版本及仓库来源。若现有 vendor 是本地归档安装、不同信任源或已锁定依赖冲突，不会自动迁移或降级到无签名模式。已有签名项目升级仍应按[签名仓库教程](REGISTRY.md)显式调整并 resolve --update，再审核及重锁。
 
-中文前端目前作为 SDK 内置可信插件随整个签名 SDK 安装，`moraine frontend list` 确认；`moraine new --zh` 选择中文工程，不需另装可执行编译器插件。普通扩展仓库不安装或执行 Python 插件。网络 TCP/HTTP 基础能力由 SDK 标准库提供，Web 和 ORM 是可单独下载的业务扩展。当前没有中文前端独立公共安装、公共包市场、默认在线源或生产发行保证。以上流程已用新 HOME、签名 HTTPS 隔离测试仓库验证；只有正式签名源可用后才是互联网发行体验。
+在线安装会独立下载 SDK 指定的可信中文前端，离线版则随包提供，`moraine frontend list` 确认；`moraine new --zh` 选择中文工程，不需另装可执行编译器插件。普通扩展仓库不安装或执行 Python 插件。网络 TCP/HTTP 基础能力由 SDK 标准库提供，Web 和 ORM 是可单独下载的业务扩展。当前没有中文前端独立公共安装、公共包市场、默认在线源或生产发行保证。以上流程已用新 HOME、签名 HTTPS 隔离测试仓库验证；只有正式签名源可用后才是互联网发行体验。
 
 ## 9. 维护者可复验的首次使用闭环
 
