@@ -3,6 +3,7 @@ import writer "std:jsonwrite";
 import http "std:http";
 import net "std:net";
 import json "std:json";
+import hash "std:hash";
 
 pub owned struct Request {
     socket:i32, method:i32, size:u32, count:u32, header:alloc_u8, body:alloc_u8, role:i32, scope:string_utf8, api:bool, account:u8, base:u32, current:u32
@@ -43,7 +44,46 @@ fn same(a:borrow [u8],b:borrow [u8])->bool {
     return true;
 }
 
+// Compare all 32 digest bytes, not a prefix or an early mismatch.
+fn digest_equal(a:borrow [u8],at:u32,b:borrow [u8],bt:u32)->bool {
+    if at>len(a) || len(a)-at<32u32 || bt>len(b) || len(b)-bt<32u32 {return false;}
+    var mismatch:u32=0u32;
+    var i:u32=0u32;
+    while i<32u32 {
+        if a[at+i]!=b[bt+i] {mismatch=mismatch+1u32;}
+        i=i+1u32;
+    }
+    return mismatch==0u32;
+}
+fn token_digest(value:borrow [u8],size:u32,out:borrow mut [u8])->outcome<u32,u8> {
+    using work=alloc_u8(108u32);
+    if !buffer_ok(work) || size<32u32 || size>128u32 {return err::<u32,u8>(1u8);}
+    let initialized:u32=try hash.sha256_init(borrow mut work);
+    let updated:u32=try hash.sha256_update(borrow mut work,borrow value,size);
+    return hash.sha256_finish(borrow mut work,borrow mut out);
+}
+fn lower_hex64(value:borrow [u8],size:u32)->bool {
+    if size!=64u32 || size>len(value) {return false;}
+    var i:u32=0u32;
+    while i<size {
+        let c:u8=value[i];
+        if !((c>=48u8 && c<=57u8) || (c>=97u8 && c<=102u8)) {return false;}
+        i=i+1u32;
+    }
+    return true;
+}
+
 pub fn credentials(data:borrow [u8])->outcome<Access,u8> {
+    let named:[u8;8]=[97u8,99u8,99u8,111u8,117u8,110u8,116u8,115u8];
+    let digestkey:[u8;12]=[116u8,111u8,107u8,101u8,110u8,95u8,115u8,104u8,97u8,50u8,53u8,54u8];
+    let reader_digestkey:[u8;19]=[114u8,101u8,97u8,100u8,101u8,114u8,95u8,116u8,111u8,107u8,101u8,110u8,95u8,115u8,104u8,97u8,50u8,53u8,54u8];
+    // Static-auth consumers cannot interpret named/digest configuration.
+    // Refuse ambiguous input rather than silently use a legacy token.
+    if json.member(borrow data,0u32,len(data),slice(named,0u32,8u32))!=json.absent() ||
+       json.member(borrow data,0u32,len(data),slice(digestkey,0u32,12u32))!=json.absent() ||
+       json.member(borrow data,0u32,len(data),slice(reader_digestkey,0u32,19u32))!=json.absent() {
+        return err::<Access,u8>(1u8);
+    }
     let key:[u8;5]=[116u8,111u8,107u8,101u8,110u8];
     let optional:[u8;12]=[114u8,101u8,97u8,100u8,101u8,114u8,95u8,116u8,111u8,107u8,101u8,110u8];
     using admin=try config_text(borrow data,slice(key,0u32,5u32));
@@ -111,40 +151,66 @@ fn receive(socket:i32,access:borrow Access,permission:borrow [u8],api:bool,admin
     var current:u32=session_capacity();
     if len(sessions)==session_capacity() {
         // Legacy owners get one slot each. Named accounts have four slots each.
-        if entering {
-            if len(access.users)==0u32 {
-                if http.bearer_matches(borrow header,size,borrow access.admin) {role=2;}
-                else {if http.bearer_matches(borrow header,size,borrow access.reader) {role=1;base=72u32;}}
-            } else {
-                var pos:u32=0u32;
-                while pos<len(access.users) {
-                    if http.bearer_range(borrow header,size,borrow access.users,pos+3u32,widen_u32(access.users[pos+2u32])) {
-                        role=to_i32(to_f64(widen_u32(access.users[pos+1u32])));
-                        account=access.users[pos];
-                        base=pos/131u32*288u32;
-                    }
-                    pos=pos+131u32;
-                }
-            }
+        if entering && len(access.users)==0u32 {
+            if http.bearer_matches(borrow header,size,borrow access.admin) {role=2;}
+            else {if http.bearer_matches(borrow header,size,borrow access.reader) {role=1;base=72u32;}}
         } else {
-            var slot:u32=0u32;
-            var limit:u32=len(access.users)/131u32*288u32;
-            if limit==0u32 {limit=144u32;}
-            while slot<limit {
-                if !vacant(borrow sessions,slot) && http.bearer_range(borrow header,size,borrow sessions,slot+8u32,64u32) {
-                    current=slot;
-                    if len(access.users)==0u32 {
-                        base=slot;
-                        if slot==0u32 {role=2;} else {role=1;}
-                    } else {
-                        let row:u32=slot/288u32*131u32;
-                        base=slot/288u32*288u32;
-                        account=access.users[row];
-                        role=to_i32(to_f64(widen_u32(access.users[row+1u32])));
+            using supplied=alloc_u8(128u32);
+            using digest=alloc_u8(32u32);
+            if !buffer_ok(supplied) || !buffer_ok(digest) {
+                let failed:i32=api_error(socket,503);
+                return err::<Request,u8>(3u8);
+            }
+            match http.bearer_value(borrow header,size,borrow mut supplied) {
+                ok(length) {
+                    match token_digest(borrow supplied,length,borrow mut digest) {
+                        ok(written) {
+                            if entering {
+                                var pos:u32=0u32;
+                                let modern:bool=lower_hex64(borrow supplied,length);
+                                while pos<len(access.users) {
+                                    if digest_equal(borrow digest,0u32,borrow access.users,pos+3u32) &&
+                                       (access.users[pos+2u32]==0u8 || modern) {
+                                        role=to_i32(to_f64(widen_u32(access.users[pos+1u32])));
+                                        account=access.users[pos];
+                                        base=pos/131u32*288u32;
+                                    }
+                                    pos=pos+131u32;
+                                }
+                            } else {
+                                if lower_hex64(borrow supplied,length) {
+                                    var slot:u32=0u32;
+                                    var limit:u32=len(access.users)/131u32*288u32;
+                                    if limit==0u32 {limit=144u32;}
+                                    while slot<limit {
+                                        if !vacant(borrow sessions,slot) && digest_equal(borrow digest,0u32,borrow sessions,slot+8u32) {
+                                            current=slot;
+                                            if len(access.users)==0u32 {
+                                                base=slot;
+                                                if slot==0u32 {role=2;} else {role=1;}
+                                            } else {
+                                                let row:u32=slot/288u32*131u32;
+                                                base=slot/288u32*288u32;
+                                                account=access.users[row];
+                                                role=to_i32(to_f64(widen_u32(access.users[row+1u32])));
+                                            }
+                                        }
+                                        slot=slot+72u32;
+                                    }
+                                }
+                            }
+                        }
+                        err(reason) {
+                            let failed:i32=api_error(socket,503);
+                            return err::<Request,u8>(3u8);
+                        }
                     }
                 }
-                slot=slot+72u32;
+                err(reason) {}
             }
+            // Best effort clearing this scratch; no process-wide erasure promise.
+            var i:u32=0u32;
+            while i<len(supplied) {supplied[i]=0u8;i=i+1u32;}
         }
     } else {
         if !api || entering {
@@ -730,11 +796,16 @@ pub fn zh_e4bc9ae8af9de8bf87e69c9f(deadline:u64)->bool { return expired(deadline
 // 登录响应
 pub fn zh_e799bbe5bd95e5938de5ba94(req:borrow Request,token:borrow [u8])->i32 { return session_reply(borrow req,borrow token); }
 
-// Optional accounts array. Each row is id, role, token length, then up to 128 ASCII bytes.
+// Optional named accounts. Row is id, role, modern-format flag and 32-byte SHA-256.
+// Keep the old row/slot strides: client code obtains session capacity from this provider.
 pub fn accounts(data:borrow [u8])->outcome<Access,u8> {
     let end:u32=len(data);
     if !json.validate(borrow data,end) {return err::<Access,u8>(1u8);}
     let list:[u8;8]=[97u8,99u8,99u8,111u8,117u8,110u8,116u8,115u8];
+    let digestkey:[u8;12]=[116u8,111u8,107u8,101u8,110u8,95u8,115u8,104u8,97u8,50u8,53u8,54u8];
+    let reader_digestkey:[u8;19]=[114u8,101u8,97u8,100u8,101u8,114u8,95u8,116u8,111u8,107u8,101u8,110u8,95u8,115u8,104u8,97u8,50u8,53u8,54u8];
+    if json.member(borrow data,0u32,end,slice(digestkey,0u32,12u32))!=json.absent() ||
+       json.member(borrow data,0u32,end,slice(reader_digestkey,0u32,19u32))!=json.absent() {return err::<Access,u8>(1u8);}
     let start:u32=json.member(borrow data,0u32,end,slice(list,0u32,8u32));
     if start==json.absent() {
         using old=credentials(borrow data);
@@ -751,15 +822,21 @@ pub fn accounts(data:borrow [u8])->outcome<Access,u8> {
     using users=alloc_u8(count*131u32);
     using label=alloc_u8(6u32);
     using token=alloc_u8(128u32);
-    if !buffer_ok(users) || !buffer_ok(label) || !buffer_ok(token) {return err::<Access,u8>(2u8);}
+    using digest=alloc_u8(32u32);
+    if !buffer_ok(users) || !buffer_ok(label) || !buffer_ok(token) || !buffer_ok(digest) {return err::<Access,u8>(2u8);}
     var index:u32=0u32;
     while index<count {
         let at:u32=json.array_at(borrow data,start,end,index);
         if at>=end || json.object_count(borrow data,at,end)!=3u32 {return err::<Access,u8>(1u8);}
         let idpos:u32=json.member(borrow data,at,end,slice(idkey,0u32,2u32));
         let rolepos:u32=json.member(borrow data,at,end,slice(rolekey,0u32,4u32));
-        let secret:u32=json.member(borrow data,at,end,slice(key,0u32,5u32));
-        if idpos>=end || rolepos>=end || secret>=end {return err::<Access,u8>(1u8);}
+        let plain:u32=json.member(borrow data,at,end,slice(key,0u32,5u32));
+        let stored:u32=json.member(borrow data,at,end,slice(digestkey,0u32,12u32));
+        let modern:bool=stored<end;
+        var secret:u32=plain;
+        if modern {secret=stored;}
+        if idpos>=end || rolepos>=end || secret>=end ||
+           (modern && plain!=json.absent()) || (!modern && stored!=json.absent()) {return err::<Access,u8>(1u8);}
         var id:i32=0; match json.integer(borrow data,idpos,end) {ok(value) {id=value;} err(e) {return err::<Access,u8>(1u8);}}
         if id<1 || id>255 {return err::<Access,u8>(1u8);}
         let base:u32=index*131u32;
@@ -772,29 +849,50 @@ pub fn accounts(data:borrow [u8])->outcome<Access,u8> {
             users[base+1u32]=1u8;
         }
         let size:u32=json.decode_string(borrow data,secret,end,borrow mut token);
-        if size<32u32 || size>128u32 {return err::<Access,u8>(1u8);}
-        users[base+2u32]=narrow_u8(size);
         var i:u32=0u32;
-        while i<size {
-            if token[i]<33u8 || token[i]>126u8 {return err::<Access,u8>(1u8);}
-            users[base+3u32+i]=token[i];
+        users[base+2u32]=0u8;
+        if modern {
+            if !lower_hex64(borrow token,size) {return err::<Access,u8>(1u8);}
+            let count:u32=try bytes.hex_decode(borrow token,size,borrow mut digest);
+            users[base+2u32]=1u8;
+        } else {
+            if size<32u32 || size>128u32 {return err::<Access,u8>(1u8);}
+            while i<size {
+                if token[i]<33u8 || token[i]>126u8 {return err::<Access,u8>(1u8);}
+                i=i+1u32;
+            }
+            let count:u32=try token_digest(borrow token,size,borrow mut digest);
+        }
+        i=0u32;
+        while i<32u32 {
+            users[base+3u32+i]=digest[i];
             i=i+1u32;
         }
         var prior:u32=0u32;
         while prior<base {
-            if users[prior]==users[base] {return err::<Access,u8>(1u8);}
-            if users[prior+2u32]==users[base+2u32] {
-                var diff:bool=false;
-                i=0u32;
-                while i<size {
-                    if users[prior+3u32+i]!=token[i] {diff=true;}
-                    i=i+1u32;
-                }
-                if !diff {return err::<Access,u8>(1u8);}
+            if users[prior]==users[base] || digest_equal(borrow users,prior+3u32,borrow digest,0u32) {
+                return err::<Access,u8>(1u8);
             }
             prior=prior+131u32;
         }
+        i=0u32;
+        while i<len(token) {token[i]=0u8;i=i+1u32;}
         index=index+1u32;
+    }
+    // A pasted verifier must not become another account's login secret.
+    // Reject digest-as-token aliases in either ordering and either mode.
+    var row:u32=0u32;
+    while row<len(users) {
+        var i:u32=0u32;
+        while i<32u32 {digest[i]=users[row+3u32+i];i=i+1u32;}
+        let encoded:u32=try bytes.hex_encode(borrow digest,32u32,borrow mut token);
+        let derived:u32=try token_digest(borrow token,encoded,borrow mut digest);
+        var other:u32=0u32;
+        while other<len(users) {
+            if digest_equal(borrow users,other+3u32,borrow digest,0u32) {return err::<Access,u8>(1u8);}
+            other=other+131u32;
+        }
+        row=row+131u32;
     }
     using admin=string_utf8();
     using reader=string_utf8();
@@ -802,7 +900,8 @@ pub fn accounts(data:borrow [u8])->outcome<Access,u8> {
     return ok::<Access,u8>(move access);
 }
 
-// 16 accounts x 4 slots, each with an eight-byte deadline and 64 token bytes.
+// 16 accounts x 4 slots, each with an eight-byte deadline, 32 digest bytes
+// and 32 reserved zero bytes (same capacity as the previous release).
 pub fn session_capacity()->u32 {return 4608u32;}
 fn vacant(table:borrow [u8],at:u32)->bool {
     match bytes.read_le(borrow table,at,8u32) {
@@ -860,13 +959,20 @@ fn open_session(req:borrow Request,table:borrow mut [u8])->i32 {
         ok(token) {
             let until:u64=session_until();
             if until==0u64 {return error(borrow req,503);}
+            using digest=alloc_u8(32u32);
+            if !buffer_ok(digest) {return error(borrow req,503);}
+            match token_digest(borrow token,len(token),borrow mut digest) {
+                ok(written) {}
+                err(reason) {return error(borrow req,503);}
+            }
             match bytes.write_le(borrow mut table,slot,8u32,until) {
                 ok(written) {
                     var i:u32=0u32;
-                    while i<64u32 {
-                        table[slot+8u32+i]=token[i];
+                    while i<32u32 {
+                        table[slot+8u32+i]=digest[i];
                         i=i+1u32;
                     }
+                    while i<64u32 {table[slot+8u32+i]=0u8;i=i+1u32;}
                     let status:i32=session_reply(borrow req,borrow token);
                     if status!=200 {let ignored:bool=clear_slot(borrow mut table,slot);}
                     return status;

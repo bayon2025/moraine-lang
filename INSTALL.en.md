@@ -1,4 +1,4 @@
-# Install Moraine 0.123.0 (source SDK preview)
+# Install Moraine 0.124.0 (source SDK preview)
 
 [GitHub source installation, extension export and project quickstart / GitHub 安装与实用开发](GETTING-STARTED.md)
 
@@ -13,18 +13,18 @@ SDK updates have a local, independently signed bootstrap candidate, but no publi
 in [Editor integration](editors/README.md); Marketplace publication is not claimed.
 
 For an upgrade from 0.122.0 or older, use the independently verified new installer; older SDK managers do not allow the new deployment/validation source files. For managed versions, verify the installer first, then run
-`python3 moraine-0.123.0-install.pyz --managed` and use its printed PATH.
+`python3 moraine-0.124.0-install.pyz --managed` and use its printed PATH.
 Run `moraine versions --verify --json` to check all local receipts. Add `--dry-run` to an upgrade command to verify the archive without installing it. Use `moraine rollback` to select the highest installed version below the current one.
 Run `moraine versions` to list installations, `moraine upgrade --archive "$ARCHIVE" --sha256 "$SHA256"`
 with a trusted local SDK tarball and an independently verified checksum, and
-`moraine use 0.123.0` to switch back. Preview removal of an inactive version with
+`moraine use 0.124.0` to switch back. Preview removal of an inactive version with
 `moraine uninstall VERSION --dry-run`. Omit `--dry-run` to remove that version.
 Offline installs default to `~/.local/share/moraine/offline`. Signed updates use
 a separate root and require an explicit URL, version, public key and fingerprint.
 Use `--root DIR` to manage a different installation.
 
 For the optional single-file installer, verify the trusted distributor's SHA-256 before executing the file.
-Run `python3 moraine-0.123.0-install.pyz` and use the printed PATH export in your shell.
+Run `python3 moraine-0.124.0-install.pyz` and use the printed PATH export in your shell.
 The installer verifies the bundled SDK archive and runs a native Chinese sample before publishing into a new
 directory (override with `--prefix`). From outside that directory, run `moraine new hello --zh`,
 then `cd hello` and `moraine run`. After editing main.zh, use `moraine run --prepare` to refresh the locked entry.
@@ -36,12 +36,12 @@ Omit `--zh` for a native project. The following steps cover the alternative tar 
 2. Extract into a new private directory. Example commands (replace the path):
 
 ```sh
-ARCHIVE=/absolute/path/moraine-0.123.0-sdk.tar.gz
+ARCHIVE=/absolute/path/moraine-0.124.0-sdk.tar.gz
 shasum -a 256 "$ARCHIVE"       # on Linux: sha256sum "$ARCHIVE"
 # Stop unless the digest matches the independently trusted value.
 install_dir="$(mktemp -d)"
 tar -xzf "$ARCHIVE" -C "$install_dir"
-SDK="$install_dir/moraine-0.123.0"
+SDK="$install_dir/moraine-0.124.0"
 "$SDK/moraine" --version
 "$SDK/moraine" doctor
 ```
@@ -77,3 +77,17 @@ For offline updates, repeat verification/extraction in a new directory and expli
 choose the new SDK in your editor. Keep existing SDKs for projects pinned to
 them. To uninstall, stop its LSP and remove only its extracted directory, not
 your projects or locks.
+
+
+## Generate a random admin login credential
+
+Web 0.10.0 accepts a named account with a SHA-256 token verifier. For each account, explicitly run:
+
+```sh
+moraine web account-token --id 1 --role admin
+moraine web account-token --id 2 --role reader
+```
+
+Copy the returned `account` object into the private JSON configuration's `accounts` array. Store the separately returned `login_token` securely; the command generates a new 256-bit random token on each invocation and displays it only as that invocation's output. Do not put the raw token in the configuration, repository, URL, logs or screenshots. Keep the configuration and TLS key private. Send the original login token (not the verifier) in the HTTPS Authorization Bearer header to POST /auth/login, then use the temporary session token for business requests. Session verification stores only digests in the current admin session table.
+
+Existing named `token` and legacy top-level two-role configurations remain compatible for migration, but plaintext login credentials are not recommended for deployment. Replace individual named accounts with fresh descriptors and restart (which invalidates all existing sessions). Duplicate identities or credentials, verifier-as-token aliases, mixed top-level/named credentials, and two credential fields in a single account are rejected. This is for generated high-entropy service tokens, **not human passwords**: SHA-256 is not a password KDF, and the example does not provide public-facing login abuse protection, distributed sessions, complete identity management or production certification. See the [API and deployment guide](examples/web/README.md#生成摘要型登录凭据).

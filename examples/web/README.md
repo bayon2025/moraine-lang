@@ -1,6 +1,6 @@
 # 中文 Web 与 MySQL 商城
 
-安装包含 Web 0.9.0 和 ORM 0.13.0 的受信 SDK 后，在 SDK 目录外运行。原生编译需要 Python、Clang 和 SDK 对应工具链。商城演示还需要已安装的 Oracle MySQL 8.x 服务端、客户端、开发库和 mysql_config。
+安装包含 Web 0.10.0 和 ORM 0.13.0 的受信 SDK 后，在 SDK 目录外运行。原生编译需要 Python、Clang 和 SDK 对应工具链。商城演示还需要已安装的 Oracle MySQL 8.x 服务端、客户端、开发库和 mysql_config。
 
 ~~~sh
 moraine web demo
@@ -22,15 +22,45 @@ moraine web routes --check
 moraine project build --locked
 ~~~
 
-在专用空数据库中审阅并执行生成的 schema.sql。运行账号只需该库的 SELECT、INSERT、UPDATE 和 DELETE。用权限为 0600 的私有 JSON 文件提供 socket、user、password、schema、token 和可选 reader_token。token 是管理员登录凭据，reader_token 是只读登录凭据。使用两个不同的 32 至 128 字节随机值，例如分别执行 `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`。配置文件放在项目外。启动命令为 `./.moraine/admin /绝对路径/admin.json`，监听地址为 127.0.0.1。
+在专用空数据库中审阅并执行生成的 schema.sql。运行账号只需该库的 SELECT、INSERT、UPDATE 和 DELETE。用权限为 0600 的私有 JSON 文件提供 socket、user、password、schema 和下方摘要型 accounts；旧版兼容配置可使用顶层 token（管理员登录凭据）与可选 reader_token（只读登录凭据）。旧格式应使用各自独立的 32 至 128 字节随机值。配置文件放在项目外。启动命令为 `./.moraine/admin /绝对路径/admin.json`，监听地址为 127.0.0.1。
+
+### 生成摘要型登录凭据
+
+Web 0.10.0 的命名账号推荐使用 256 位随机登录令牌和 SHA-256 摘要，而不是在服务配置中长期保存原始登录令牌。仅在可信终端**显式执行**下列命令：
+
+```sh
+moraine web account-token --id 1 --role admin
+moraine web account-token --id 2 --role reader
+```
+
+每次执行都会独立生成高熵随机令牌，输出一份 JSON：`account` 含 ID、角色与 64 个小写十六进制字符的 `token_sha256` 摘要，可直接复制进私有配置的 `accounts` 数组；`login_token` 是 64 个小写十六进制字符的原始登录凭据，只在此次命令输出。请妥善保存在密码管理器或等价秘密保管处；不要写入仓库、服务配置、URL、日志或截图。重复运行会生成**不同**的令牌，不是查询或恢复旧秘密。
+
+```json
+{
+  "socket": "/absolute/path/mysql.sock",
+  "user": "admin_api",
+  "password": "<替换为数据库连接密码>",
+  "schema": "admin",
+  "accounts": [
+    {"id": 1, "role": "admin", "token_sha256": "<命令输出的64字符小写十六进制摘要>"},
+    {"id": 2, "role": "reader", "token_sha256": "<另一次命令输出的摘要>"}
+  ]
+}
+```
+
+客户端以原始 `login_token` 发起 POST /auth/login，不是摘要。登录后改用服务返回的临时会话令牌；服务在会话表内只存摘要，摘要不能当作 bearer 重放。摘要比较遍历固定长度，且不会在日志中输出令牌或摘要。登录请求与响应的短暂内存、已认证的工作进程和数据库连接密码仍需保护，不承诺进程内存完全擦除。
+
+**这只适用于密码学随机、高熵令牌，不是人类密码存储方案。** SHA-256 不是密码 KDF，不支持自选口令、低熵令牌、用户密码注册或恢复；需要密码登录时应引入专门身份系统与密码哈希方案。默认全局请求限速保持不变；未实现公网按账号/IP 登录失败限流、身份安全审计或分布式认证。
+
+旧命名账号的 `token` 字段（32–128 字节可打印 ASCII）及旧顶层双角色配置仍兼容，方便逐账号迁移，但不建议长期保留这些明文登录凭据。在同一命名账号数组 `accounts` 中可混用旧 token 与新 token_sha256 **于不同账号**；服务启动时对所有命名账号统一摘要查重，重复账号 ID、重复明文/摘要对应凭据、同一账号两个凭据字段、把某个摘要误作另一账号凭据、非法摘要、顶层 token_sha256/reader_token_sha256 或混用命名和顶层凭据均拒绝启动。逐个替换账号时通过上述命令重新生成令牌，修改该账号配置（不保留旧 token 字段）并重启服务；重启使全部进程内会话失效，原令牌不可继续登录。没有自动迁移或重写您的文件。
 
 ### 登录与角色
 
-用 POST /auth/login 和空 JSON 对象登录。Authorization 请求头使用 Bearer 加一个空格和配置中的登录凭据。成功时返回 token 与 expires_in（900 秒）。之后业务请求使用返回的会话令牌，不能直接使用登录凭据。GET /auth/me 查看角色，POST /auth/logout 配合空 JSON 对象注销。GET /health 只检查服务是否在运行。
+用 POST /auth/login 和空 JSON 对象登录。Authorization 请求头使用 Bearer 加一个空格与原始登录凭据（摘要型配置使用签发的 login_token，不能发送配置摘要）。成功时返回 token 与 expires_in（900 秒）。之后业务请求使用返回的会话令牌，不能直接使用登录凭据。GET /auth/me 查看角色，POST /auth/logout 配合空 JSON 对象注销。GET /health 只检查服务是否在运行。
 
 默认的旧配置兼容原行为：每个角色同时保留一个进程内会话，同角色重新登录会替换旧会话，管理员和只读角色互不影响。
 
-需要独立账号及多设备登录时，在私有 JSON 配置中以 `accounts` 替代顶层 `token` 和 `reader_token`，不可混用。例如（占位令牌必须独立随机生成后替换）：
+旧版命名账号兼容形式如下（新项目推荐上面的摘要方式）。在私有 JSON 配置中以 `accounts` 替代顶层 `token` 和 `reader_token`，不可混用。以下占位令牌须独立随机生成后替换：
 
 ```json
 {
@@ -45,7 +75,7 @@ moraine project build --locked
 }
 ```
 
-支持 1 至 16 个账号，账号 ID 为 1 至 255 的唯一整数，角色仅为 `admin` 或 `reader`。登录凭据须唯一，长度 32 至 128 字节，使用无空格可打印 ASCII；推荐用上文的随机值生成命令。配置无效时服务退出（退出码 3），不打印凭据。
+支持 1 至 16 个账号，账号 ID 为 1 至 255 的唯一整数，角色仅为 `admin` 或 `reader`。旧明文登录凭据须唯一，长度 32 至 128 字节，使用无空格可打印 ASCII；摘要方式则必须使用上述 256 位随机小写十六进制原始令牌。配置无效时服务退出（退出码 3），不打印凭据。
 
 每个命名账号最多保留四个有效会话。第五个登录返回 409，不踢掉已有设备；请先注销设备或等待会话过期。会话有效期为登录起 900 秒，不会随访问自动延长。各账号的会话独立，即使角色相同也互不影响。会话仅在进程内保存，重启后需重新登录。登录凭据只能用于登录，业务请求及注销使用会话令牌。
 
@@ -180,7 +210,7 @@ curl -i http://127.0.0.1:8765/users/preview -H 'Content-Type: application/json' 
     返回 请求.错误(404)
 ~~~
 
-已有工程可先用 `moraine add web --dry-run` 查看权限，再运行 `moraine add web`。在根清单声明 heap、net.loopback，输出日志另需 stdout、stderr，修改清单后重新运行 `moraine project lock`。中文插件可用 `导入 网页 "pkg:web"`，原生源码可用 `import web "pkg:web";`。[web 0.9.0 源码](provider/web.mor)包含两套入口。请求方法 1 至 5 分别表示 GET、POST、PUT、PATCH、DELETE。匹配路径忽略查询串，路径编号只接受无查询串的正整数详情路径。
+已有工程可先用 `moraine add web --dry-run` 查看权限，再运行 `moraine add web`。在根清单声明 heap、net.loopback，输出日志另需 stdout、stderr，修改清单后重新运行 `moraine project lock`。中文插件可用 `导入 网页 "pkg:web"`，原生源码可用 `import web "pkg:web";`。[web 0.10.0 源码](provider/web.mor)包含两套入口。请求方法 1 至 5 分别表示 GET、POST、PUT、PATCH、DELETE。匹配路径忽略查询串，路径编号只接受无查询串的正整数详情路径。
 
 ## 在本机保留商城数据
 
@@ -204,6 +234,8 @@ moraine project build --locked --project shop
 ~~~
 
 ### 可选只读身份
+
+商城旧静态鉴权入口只接受顶层 token 和可选 reader_token；命名 accounts 或摘要字段会拒绝启动，避免误用中文后台的会话配置。
 
 `token` 保留原有管理员权限。需要只读访问时，在上述私有配置里增加 `reader_token` 字符串，使用另一次独立生成的随机值并重启。两个令牌均为 32 至 128 字节，不能相同。未配置时禁用只读身份。重复字段、非法长度、非字符串或两个令牌相同时启动失败，退出码为 3。
 
@@ -337,7 +369,7 @@ moraine zh prepare --project . --locked main.zh
 moraine project build --locked --project .
 ~~~
 
-默认只预览。--write 先检查完整中文草稿和锁定依赖，成功后仅替换 main.zh 中两条 moraine web routes 标记之间的分发代码。业务函数写在标记外。--check 对比生成区并检查草稿，不修改文件，可用于持续集成。修改接口声明或 routes.json 后需再次生成、准备并编译，运行时不读取路由表。旧工程可新建 zh-shop 对照迁移，升级 web 至当前 0.9.0 并同步锁定依赖。
+默认只预览。--write 先检查完整中文草稿和锁定依赖，成功后仅替换 main.zh 中两条 moraine web routes 标记之间的分发代码。业务函数写在标记外。--check 对比生成区并检查草稿，不修改文件，可用于持续集成。修改接口声明或 routes.json 后需再次生成、准备并编译，运行时不读取路由表。旧工程可新建 zh-shop 对照迁移，升级 web 至当前 0.10.0 并同步锁定依赖。
 
 - 最多 64 条，支持 GET、POST、PUT、PATCH、DELETE。静态路径优先，动态参数限末尾 /:id，值为正 i32，详情路径不带查询串。路径不匹配返回 404，非法编号返回 400，方法不匹配返回 405 和 Allow。
 - 静态处理函数签名为 `函数 用户列表(请求: 借用 网页.Request, 连接: 整数) 返回 结果<整数, 字节>`。动态处理函数多一个末尾参数 `编号: 整数`。成功返回已发送的状态，校验失败由外层统一返回 400。
@@ -369,7 +401,7 @@ moraine project build --locked --project .
 
 ## 统一分页与业务 API
 
-商城模板现使用 Web 0.9.0 与 ORM 0.13.0（与 0.12.0 表结构相同）。旧的裸数组接口保持不变，新接口明确使用 `page`、`limit`，返回：
+商城模板现使用 Web 0.10.0 与 ORM 0.13.0（与 0.12.0 表结构相同）。旧的裸数组接口保持不变，新接口明确使用 `page`、`limit`，返回：
 
 ~~~json
 {"total":4,"page":2,"limit":2,"offset":2,"items":[{"id":3,"name":"用户三"},{"id":4,"name":"用户四"}]}

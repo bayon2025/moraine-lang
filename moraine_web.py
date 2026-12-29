@@ -1,5 +1,6 @@
 """Build and exercise the Chinese web server on an isolated local MySQL instance."""
 import argparse
+import hashlib
 from contextlib import contextmanager
 import http.client
 import importlib.util
@@ -260,11 +261,13 @@ def admin_demo():
         data=json.loads(config.read_text())
         del data["token"]
         del data["reader_token"]
-        credentials=[dict(id=1,role="admin",token=secrets.token_urlsafe(32)),
-                     dict(id=2,role="admin",token=secrets.token_urlsafe(32)),
-                     dict(id=3,role="reader",token=secrets.token_urlsafe(32))]
-        config.write_text(json.dumps(dict(data,accounts=credentials)))
+        credentials=[dict(id=id,role=role,token=secrets.token_hex(32))
+                     for id,role in [(1,"admin"),(2,"admin"),(3,"reader")]]
+        descriptors=[dict(id=row["id"],role=row["role"],token_sha256=hashlib.sha256(row["token"].encode("ascii")).hexdigest())
+                     for row in credentials]
+        config.write_text(json.dumps(dict(data,accounts=descriptors)))
         with server(binary,config) as port:
+            check("POST","/auth/login",401,descriptors[0]["token_sha256"],{})
             a1,a2=(login(credentials[0]["token"]) for _ in range(2))
             b=login(credentials[1]["token"])
             r=login(credentials[2]["token"])
@@ -287,6 +290,9 @@ def main(argv):
     parser = argparse.ArgumentParser(prog="moraine web", description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("admin-demo",help="exercise the isolated Chinese admin API")
+    credential = commands.add_parser("account-token",help="generate one random 256-bit login credential and its SHA-256 account descriptor")
+    credential.add_argument("--id", type=int, required=True)
+    credential.add_argument("--role", choices=("admin","reader"), required=True)
     commands.add_parser("demo", help="run the isolated MySQL shop")
     deploy = commands.add_parser("serve", help="run a locked admin project behind a verified loopback HTTPS proxy")
     deploy.add_argument("--project", type=Path, default=Path("."))
@@ -304,6 +310,13 @@ def main(argv):
     mode.add_argument("--check", action="store_true")
     args = parser.parse_args(argv)
     try:
+        if args.action == "account-token":
+            if not 1<=args.id<=255:raise ValueError("account id must be 1–255")
+            raw=secrets.token_hex(32)
+            descriptor=dict(id=args.id,role=args.role,token_sha256=hashlib.sha256(raw.encode("ascii")).hexdigest())
+            # Exact explicit CLI invocation only: do not persist or log this token elsewhere.
+            print(json.dumps(dict(account=descriptor,login_token=raw),ensure_ascii=False))
+            return 0
         if args.action == "admin-demo":return admin_demo()
         if args.action == "serve":
             from moraine_deploy import serve

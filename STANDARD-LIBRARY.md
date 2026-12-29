@@ -290,3 +290,6 @@ Oracle 8.x 客户端和隔离服务端，其他环境如实跳过。
 
 ### Unicode JSON 成员（0.100.0）
 std:json.member_utf8(borrow input, at, end, borrow key) 是显式的UTF-8成员查找，接受具名只读字节借用，最大65536字节，先校验完整对象和查找键；支持原始字符和JSON转义（包括surrogate pair），按Unicode scalar精确比较。与 member 相同区分 invalid、absent、duplicate（所查字段重复）；不做归一化/大小写规则，不改旧ASCII API，不分配、不使用浮点或宿主ABI。中文可用 owned 文本+借用，配合 decode_string、追加文本显式转换有效UTF-8字节前缀。
+
+
+`std:http.bearer_value(header,size,borrow mut output)` 在已通过 REST 解析的请求头中提取唯一、长度 32–128 字节的 Bearer 值；重复 Authorization、语法不符、容量不足返回错误且不写入输出。现有 bearer_matches/bearer_range 共用相同的解析边界。该函数不自行认证、不解码或记录凭据；登录和会话摘要的验证属于独立 Web 扩展。

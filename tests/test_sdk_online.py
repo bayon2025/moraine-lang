@@ -1,6 +1,7 @@
 """Real isolated HTTPS SDK installation, update, rollback and negative trust cases."""
 import contextlib
 import http.server
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -198,6 +199,9 @@ class SignedSDKTests(unittest.TestCase):
         self.assertEqual(self.active(),self.v1)
         cli=self.root/"current"/"moraine"
         self.assertEqual(subprocess.check_output([cli,"--version"],text=True).strip(),"Moraine "+self.v1)
+        issued=json.loads(subprocess.check_output([cli,"web","account-token","--id","1","--role","admin"],text=True,timeout=10))
+        self.assertRegex(issued["login_token"],r"^[0-9a-f]{64}$")
+        self.assertEqual(issued["account"],dict(id=1,role="admin",token_sha256=hashlib.sha256(issued["login_token"].encode("ascii")).hexdigest()))
         subprocess.run([cli,"new","hello","--zh"],cwd=self.local,check=True,capture_output=True,timeout=60)
         ran=subprocess.check_output([cli,"run"],cwd=self.local/"hello",text=True,timeout=60)
         self.assertIn("你好，世界！",ran)
@@ -210,7 +214,7 @@ class SignedSDKTests(unittest.TestCase):
         self.assertEqual(subprocess.check_output([cli,"run"],cwd=self.local/"hello",text=True,timeout=60).strip(),"42")
         subprocess.run([cli,"new","shop","--template","zh-shop"],cwd=self.local,check=True,capture_output=True,timeout=60)
         listed=subprocess.check_output([cli,"list"],cwd=self.local/"shop",text=True,timeout=60)
-        self.assertIn("web@0.9.0",listed);self.assertIn("orm@0.13.0",listed)
+        self.assertIn("web@0.10.0",listed);self.assertIn("orm@0.13.0",listed)
         subprocess.run([cli,"project","check","--locked"],cwd=self.local/"shop",check=True,capture_output=True,timeout=60)
         from test_mysql import fixture
         if fixture.installed():

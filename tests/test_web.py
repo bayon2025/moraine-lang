@@ -27,7 +27,7 @@ class WebTests(unittest.TestCase):
             cli("new", "app", "--zh")
             self.assertIn(b"net.loopback", cli("add", "web", "--dry-run", "--project", "app"))
             cli("add", "web", "--project", "app")
-            self.assertIn(b"web@0.9.0", cli("list", "--project", "app"))
+            self.assertIn(b"web@0.10.0", cli("list", "--project", "app"))
             cli("quickstart", "export", "web", "exports")
             self.assertIn(b"u8[]", cli("package", "interface", "exports/web.morpkg"))
             cli("new", "custom", "--template", "zh-web", "--port", "8766")
@@ -82,6 +82,10 @@ class WebTests(unittest.TestCase):
             data=json.loads(config.read_text())
             reader=secrets.token_urlsafe(32)
             valid=json.dumps(dict(data,reader_token=reader))
+            for ambiguous in (dict(data,accounts=[]),dict(data,token_sha256="0"*64),dict(data,reader_token_sha256="0"*64)):
+                config.write_text(json.dumps(ambiguous))
+                proc=subprocess.run([binary,config],capture_output=True,timeout=5)
+                self.assertEqual((proc.returncode,proc.stdout,proc.stderr),(3,b"",b""))
             for bad in [json.dumps(dict(data,reader_token=x)) for x in ("short",admin,123,"x"*129)]+[
                     valid[:-1]+r', "reader_\u0074oken":"duplicate"}']:
                 config.write_text(bad)

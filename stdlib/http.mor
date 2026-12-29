@@ -1031,35 +1031,61 @@ pub fn bearer_matches(bytes:borrow [u8], size:u32, token:borrow [u8])->bool {
     return bearer_range(borrow bytes,size,borrow token,0u32,len(token));
 }
 
-// Match one bounded entry in a table without copying the credential.
-pub fn bearer_range(bytes:borrow [u8], size:u32, token:borrow [u8], offset:u32, count:u32)->bool {
-    if size>len(bytes) || size>2048u32 || count<32u32 || count>128u32 {return false;}
-    if offset>len(token) || count>len(token)-offset {return false;}
+// Parse the one bearer value in a validated rest header. Encoded bounded
+// offset and length; zero means absent, malformed, or duplicate header.
+fn bearer_span(bytes:borrow [u8],size:u32)->u32 {
+    if size>len(bytes) || size>2048u32 {return 0u32;}
     let auth:[u8;13]=[97u8,117u8,116u8,104u8,111u8,114u8,105u8,122u8,97u8,116u8,105u8,111u8,110u8];
     let prefix:[u8;7]=[98u8,101u8,97u8,114u8,101u8,114u8,32u8];
     var at:u32=line_end(borrow bytes,0u32,size)+2u32;
-    var found:bool=false;
+    var span:u32=0u32;
     while at<size {
         let end:u32=line_end(borrow bytes,at,size);
-        if end==at {return found && end+2u32==size;}
+        if end==at {
+            if end+2u32==size {return span;}
+            return 0u32;
+        }
         let colon:u32=text.find_byte(borrow bytes,at,end,58u8);
-        if colon>=end {return false;}
+        if colon>=end {return 0u32;}
         if equals(borrow bytes,at,colon,slice(auth,0u32,13u32),true) {
-            if found {return false;}
+            if span!=0u32 {return 0u32;}
             let start:u32=text.skip_space(borrow bytes,colon+1u32,end);
             let stop:u32=text.trim_end(borrow bytes,start,end);
-            if stop!=start+7u32+count {return false;}
-            if !equals(borrow bytes,start,start+7u32,slice(prefix,0u32,7u32),true) {return false;}
-            var i:u32=0u32;
-            var mismatch:u32=0u32;
-            while i<count {
-                if bytes[start+7u32+i]!=token[offset+i] {mismatch=mismatch+1u32;}
-                i=i+1u32;
-            }
-            if mismatch!=0u32 {return false;}
-            found=true;
+            if stop<start+39u32 || stop>start+135u32 {return 0u32;}
+            if !equals(borrow bytes,start,start+7u32,slice(prefix,0u32,7u32),true) {return 0u32;}
+            span=(start+7u32)*256u32+stop-start-7u32;
         }
         at=end+2u32;
     }
-    return false;
+    return 0u32;
+}
+
+// Match one bounded entry in a table without copying the credential.
+pub fn bearer_range(bytes:borrow [u8], size:u32, token:borrow [u8], offset:u32, count:u32)->bool {
+    if count<32u32 || count>128u32 || offset>len(token) || count>len(token)-offset {return false;}
+    let span:u32=bearer_span(borrow bytes,size);
+    if span==0u32 || span%256u32!=count {return false;}
+    let start:u32=span/256u32;
+    var i:u32=0u32;
+    var mismatch:u32=0u32;
+    while i<count {
+        if bytes[start+i]!=token[offset+i] {mismatch=mismatch+1u32;}
+        i=i+1u32;
+    }
+    return mismatch==0u32;
+}
+
+// Copy the exact value for callers verifying a digest. No writes on failure.
+pub fn bearer_value(bytes:borrow [u8],size:u32,output:borrow mut [u8])->outcome<u32,u8> {
+    let span:u32=bearer_span(borrow bytes,size);
+    if span==0u32 {return err::<u32,u8>(1u8);}
+    let count:u32=span%256u32;
+    if count>len(output) {return err::<u32,u8>(2u8);}
+    let start:u32=span/256u32;
+    var i:u32=0u32;
+    while i<count {
+        output[i]=bytes[start+i];
+        i=i+1u32;
+    }
+    return ok::<u32,u8>(count);
 }

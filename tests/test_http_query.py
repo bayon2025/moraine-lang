@@ -208,4 +208,46 @@ export fn moraine_main(argc:i32)->i32 {
         # Old opt-in REST parser still rejects any percent-escaped target.
         self.exchange(b'/search?term=%61&page=2',400,mode=2)
 
+    def test_bearer_value_boundaries_and_no_partial_write(self):
+        source_path=self.exe.parent/'bearer.mor'
+        source_path.write_text(r'''import http "std:http";
+export fn moraine_main(argc:i32)->i32 {
+    using header=string_utf8();
+    using valid=string_utf8();
+    using out=alloc_u8(128u32);
+    using tiny=alloc_u8(31u32);
+    if !buffer_ok(out) || !buffer_ok(tiny) {return 1;}
+    if !str_append(valid,"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") {return 2;}
+    if !str_append(header,"GET / HTTP/1.1\r\nHost: localhost\r\nAuthorization: bEaReR aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n\r\n") {return 3;}
+    if !http.bearer_matches(borrow header,len(header),borrow valid) {return 4;}
+    match http.bearer_value(borrow header,len(header),borrow mut out) {
+        ok(n) {if n!=32u32 || out[31u32]!=97u8 {return 5;}}
+        err(reason) {return 6;}
+    }
+    tiny[0u32]=99u8;
+    match http.bearer_value(borrow header,len(header),borrow mut tiny) {
+        ok(n) {return 7;}
+        err(reason) {if reason!=2u8 || tiny[0u32]!=99u8 {return 8;}}
+    }
+    out[0u32]=99u8;
+    str_clear(header);
+    if !str_append(header,"GET / HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\nAuthorization: Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n\r\n") {return 9;}
+    if http.bearer_matches(borrow header,len(header),borrow valid) {return 10;}
+    match http.bearer_value(borrow header,len(header),borrow mut out) {
+        ok(n) {return 11;}
+        err(reason) {if reason!=1u8 || out[0u32]!=99u8 {return 12;}}
+    }
+    str_clear(header);
+    if !str_append(header,"GET / HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n\r\n") {return 13;}
+    match http.bearer_value(borrow header,len(header),borrow mut out) {
+        ok(n) {return 14;}
+        err(reason) {if out[0u32]!=99u8 {return 15;}}
+    }
+    return 0;
+}''')
+        exe=source_path.with_suffix('')
+        r=subprocess.run([CLI,'build',source_path,'-o',exe],capture_output=True,timeout=60)
+        self.assertEqual(r.returncode,0,r.stderr.decode())
+        self.assertEqual(subprocess.run([exe],timeout=10).returncode,0)
+
 if __name__=='__main__':unittest.main()

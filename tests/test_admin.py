@@ -1,5 +1,8 @@
 """Exercise Chinese admin routes, checked migrations and actual loopback sessions."""
 import json
+import hashlib
+import socket
+import http.client
 import os
 import signal
 import secrets
@@ -319,3 +322,77 @@ class AdminTests(unittest.TestCase):
                     if proc.poll() is None:
                         os.killpg(proc.pid,signal.SIGKILL)
                         proc.wait()
+
+
+    @unittest.skipUnless(fixture.installed(),"Oracle MySQL 8 required")
+    def test_digest_account_migration_and_replay(self):
+        raw=self.cli("web","account-token","--id","11","--role","admin")
+        issue=json.loads(raw.stdout)
+        login=issue["login_token"]; descriptor=issue["account"]
+        self.assertRegex(login,r"^[0-9a-f]{64}$")
+        self.assertEqual(descriptor,dict(id=11,role="admin",token_sha256=hashlib.sha256(login.encode("ascii")).hexdigest()))
+        self.assertNotEqual(login,descriptor["token_sha256"])
+        another=json.loads(self.cli("web","account-token","--id","12","--role","reader").stdout)
+        self.assertNotEqual(login,another["login_token"])
+        self.cli("web","account-token","--id","0","--role","admin",code=1)
+        with shop("zh-admin") as (binary,config,secret,db):
+            data=json.loads(config.read_text())
+            del data["token"]
+            legacy=dict(id=13,role="admin",token="x"*32)
+            def invalid(accounts,**top):
+                config.write_text(json.dumps(dict(data,accounts=accounts,**top)))
+                result=subprocess.run([binary,config],capture_output=True,timeout=5)
+                self.assertEqual((result.returncode,result.stdout,result.stderr),(3,b"",b""))
+            for value in (descriptor["token_sha256"].upper(),"x"*64,"0"*63,"0"*65,123,None):
+                invalid([dict(descriptor,token_sha256=value)])
+            invalid([dict(descriptor,token=login)])
+            invalid([descriptor,dict(id=22,role="reader",token=login)])
+            pasted=dict(id=22,role="reader",token=descriptor["token_sha256"])
+            invalid([descriptor,pasted])
+            invalid([pasted,descriptor])
+            invalid([descriptor,dict(id=22,role="reader",token_sha256=hashlib.sha256(descriptor["token_sha256"].encode("ascii")).hexdigest())])
+            invalid([descriptor,dict(descriptor,id=22)])
+            invalid([descriptor],token_sha256=descriptor["token_sha256"])
+            invalid([descriptor],reader_token_sha256=descriptor["token_sha256"])
+            config.write_text(json.dumps(dict(data,token=secret,token_sha256=descriptor["token_sha256"])))
+            result=subprocess.run([binary,config],capture_output=True,timeout=5)
+            self.assertEqual((result.returncode,result.stdout,result.stderr),(3,b"",b""))
+            config.write_text(json.dumps(dict(data,accounts=[descriptor,another["account"],legacy])))
+            self.assertNotIn(login,config.read_text())
+            with server(binary,config) as port:
+                def check(method,path,status,key=None,body=None):
+                    observed,result=request(port,method,path,key,body)
+                    self.assertEqual(observed,status,path)
+                    if status>=400:self.assertEqual(result,{"ok":False,"error":status})
+                    return result
+                check("POST","/auth/login",401,descriptor["token_sha256"],{})
+                check("POST","/auth/login",401,login[:-1]+"x",{})
+                check("POST","/auth/login",401,secret,{})
+                # Real direct-native HTTP parser must not normalize away duplicates.
+                with socket.create_connection(("127.0.0.1",port),timeout=3) as sock:
+                    sock.sendall((f"POST /auth/login HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {login}\r\nAuthorization: Bearer bogus\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}").encode())
+                    response=http.client.HTTPResponse(sock);response.begin()
+                    self.assertIn(response.status,(400,401));response.read()
+                a1=check("POST","/auth/login",200,login,{})["token"]
+                a2=check("POST","/auth/login",200,login,{})["token"]
+                r=check("POST","/auth/login",200,another["login_token"],{})["token"]
+                old=check("POST","/auth/login",200,legacy["token"],{})["token"]
+                check("POST","/auth/login",401,a1,{})
+                check("GET","/auth/me",401,login)
+                check("GET","/auth/me",401,hashlib.sha256(a1.encode("ascii")).hexdigest())
+                self.assertEqual(check("GET","/auth/me",200,a1),dict(role="admin",account_id=11))
+                self.assertEqual(check("GET","/auth/me",200,r),dict(role="reader",account_id=12))
+                team=dict(id=1,name="摘要会话",seats=1)
+                check("POST","/teams",403,r,team)
+                check("POST","/teams",201,a1,team)
+                self.assertEqual(check("GET","/teams",200,r)["items"],[team])
+                check("POST","/auth/logout",200,a1,{})
+                check("GET","/auth/me",401,a1)
+                check("GET","/auth/me",200,a2)
+                check("POST","/auth/logout-all",200,a2,{})
+                check("GET","/teams",401,a2)
+                check("GET","/teams",200,old)
+                check("GET","/teams",200,r)
+                fresh=check("POST","/auth/login",200,login,{})["token"]
+            with server(binary,config) as port:
+                self.assertEqual(request(port,"GET","/teams",fresh)[0],401)

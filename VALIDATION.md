@@ -1,6 +1,14 @@
 # Validation ledger / 验证记录
 
-## Active developer preview (0.123.0, 2026-12-29)
+## Active developer preview (0.124.0, 2026-12-29)
+
+Web 0.10.0 adds explicit generated 256-bit account login tokens with SHA-256 verifiers and stores digests rather than raw tokens in the current admin session table. The shared bounded REST bearer parser rejects duplicate headers and malformed values; partial output is not written on error. The named account migration accepts existing plaintext credentials, normalizes their verifier for duplicate checks, rejects verifier-as-another-account aliases and mixed/ambiguous formats. Static-auth consumers refuse named/digest configuration. This is **not password storage** or a production identity/abuse-control platform: human passwords and low-entropy tokens require a separate password KDF, and public identity threat protection remains outside the preview.
+
+On actual Intel macOS, the targeted admin/HTTPS/HTTP query/package suite passed 19/19, the existing Web/HTTP query suite including new native extraction contract passed 22/22, and the final static-auth and named migration checks passed 3/3. Real Oracle MySQL + HTTP and Nginx TLS exercised original token vs verifier, session verifier replay rejection, reader write denial, independent accounts, legacy compatibility, expiry, logout and restart, DB readiness/outage and worker lifecycle. The SDK release suite and local signed installation/upgrade/rollback tests passed 8/8; the installed account-token command is additionally exercised in the signed SDK installation test. Test-created secrets were never printed in application logs or stored in project files.
+
+Linux 0.123.0 core/TLS proxy/Oracle client ABI and macOS ARM64/Linux AArch64 cross-build evidence are historical below. The Linux full MySQL deployment gate remains blocked in the available isolated environment by its AF_UNIX policy. No new ARM64 execution, Windows validation, public service deployment or publication is claimed for 0.124.0.
+
+## Previous developer preview (0.123.0, 2026-12-29)
 
 The Linux validation target was an actual isolated **Debian 13.7 x86_64** environment, Python 3.12.16, GCC 14.2.0, explicitly configured LLVM 19.1 shared library and OpenSSL 3.5.10. The tracked 0.122.0 baseline was transferred by matching SHA-256, not emulated; the core SDK, install, compiler, language server and native loopback worker passed 79/79 tests without skips both before and on exact 0.123.0 (142.076s final). The 0.123.0 candidate fixes distribution Nginx's compiled absolute FastCGI/UWSGI/SCGI temporary paths by explicitly keeping all five HTTP temp categories in the private service prefix.
 
@@ -11,6 +19,8 @@ The Linux validation target was an actual isolated **Debian 13.7 x86_64** enviro
 | Full Oracle MySQL administration + TLS deployment | **Not passed on this Linux environment**: verified Oracle mysqld initialized InnoDB, then private Unix socket creation was denied by the host (EPERM). The independent AF_UNIX probe failed identically. Strict deployment gate exits nonzero; no MariaDB substitution, no policy bypass, no database read/write test claim. |
 
 The previous 0.122.0 macOS Intel validation exercised actual Oracle MySQL, sessions, concurrent SQL, readiness, HTTPS and abnormal process cleanup. That evidence does not certify the Linux full deployment gate. Linux ARM64, Apple Silicon for this exact version, Windows, public deployment and enterprise production readiness remain unverified. No dependency package is included in the SDK; no public service or release was published. See [Linux acceptance commands](examples/web/README.md#linux-部署验收).
+
+Independent 0.123.0 cross-build evidence on Intel macOS: Linux AArch64 core object was ELF64 ARM aarch64 relocatable; macOS arm64 hosted executable was Mach-O ARM64 EXECUTE NOUNDEFS, linking _moraine_main and native worker start/drain. Both available Mac hosts are Intel; no ARM64 execution or full SDK support is claimed.
 
 ## Historical developer preview (0.100.0, 2026-12-28)
 

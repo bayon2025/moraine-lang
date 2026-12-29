@@ -1,5 +1,7 @@
 """Real local HTTPS deployment with synthetic certificate authority and MySQL."""
 import contextlib
+import hashlib
+import secrets
 from concurrent.futures import ThreadPoolExecutor
 import http.client
 import json
@@ -131,8 +133,16 @@ class DeploymentTests(unittest.TestCase):
             ca,cert,key=certs(Path(tmp))
             port=free_port()
             trust=ssl.create_default_context(cafile=str(ca))
+            data=json.loads(config.read_text())
+            data.pop("token")
+            secret=secrets.token_hex(32);reader=secrets.token_hex(32)
+            digest=hashlib.sha256(secret.encode("ascii")).hexdigest()
+            config.write_text(json.dumps(dict(data,accounts=[
+                dict(id=1,role="admin",token_sha256=digest),
+                dict(id=2,role="reader",token_sha256=hashlib.sha256(reader.encode("ascii")).hexdigest())])))
             argv=self.args(binary.parent.parent,config,cert,key,ca,port)
             original=config.read_bytes()
+            self.assertNotIn(secret.encode(),original)
             with self.deployment(argv,port):
                 self.assertEqual(request(port,trust,"GET","/health"),(200,{"ok":True}))
                 self.assertEqual(request(port,trust,"GET","/ready"),(200,{"ok":True}))
@@ -140,9 +150,13 @@ class DeploymentTests(unittest.TestCase):
                     request(port,ssl.create_default_context(),"GET","/health")
                 with self.assertRaises(ssl.SSLCertVerificationError):
                     request(port,trust,"GET","/health",host="different.invalid")
+                self.assertEqual(request(port,trust,"POST","/auth/login",digest,{})[0],401)
                 self.assertEqual(request(port,trust,"POST","/auth/login",secret,{})[0],200)
+                read_session=request(port,trust,"POST","/auth/login",reader,{})[1]["token"]
+                self.assertEqual(request(port,trust,"POST","/teams",read_session,dict(id=1,name="禁止",seats=1))[0],403)
                 session=request(port,trust,"POST","/auth/login",secret,{})[1]["token"]
                 self.assertEqual(request(port,trust,"GET","/teams",secret)[0],401)
+                self.assertEqual(request(port,trust,"GET","/teams",hashlib.sha256(session.encode("ascii")).hexdigest())[0],401)
                 self.assertEqual(request(port,trust,"GET","/teams",extra={"X-Forwarded-User":"admin",
                     "X-Forwarded-Proto":"https","Forwarded":"for=1.2.3.4;proto=https"})[0],401)
                 self.assertEqual(request(port,trust,"GET","/health",extra={"Host":"unknown.invalid"})[0],421)
@@ -197,6 +211,8 @@ class DeploymentTests(unittest.TestCase):
                 self.assertEqual(request(port,trust,"GET","/teams",session)[0],401)
             self.assertEqual(config.read_bytes(),original)
             self.assertNotIn(secret.encode(),self.logs)
+            self.assertNotIn(reader.encode(),self.logs)
+            self.assertNotIn(digest.encode(),self.logs)
             self.assertNotIn(session.encode(),self.logs)
             self.assertNotIn(b"/teams",self.logs)
             self.assertEqual(db.query("SELECT COUNT(*) FROM information_schema.processlist WHERE USER='moraine_fixture';"),b"0\n")
