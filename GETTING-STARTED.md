@@ -1,6 +1,8 @@
 # Moraine 快速入门
 
-本指南介绍 Moraine 0.124.0 开发者预览的安装、项目初始化、接口开发、编辑器接入和软件包管理。Moraine 以 Apache-2.0 许可证公开源代码；支持匿名 HTTPS 克隆，无需 GitHub 凭据或 AI Token。当前版本不保证 1.0 兼容性，源码已有可本地验证的独立签名在线安装候选，尚未部署公开安装服务或公共扩展市场。参见[完整使用手册](USER-MANUAL.md)。
+**第一次开发后端？** 直接阅读[从零开发后端 API](BACKEND-TUTORIAL.md)：安装、中文接口、MySQL 模型、登录、分页、事务和本机 HTTPS。
+
+本指南介绍 Moraine 0.125.0 开发者预览的安装、项目初始化、接口开发、编辑器接入和软件包管理。Moraine 以 Apache-2.0 许可证公开源代码；支持匿名 HTTPS 克隆，无需 GitHub 凭据或 AI Token。当前版本不保证 1.0 兼容性，源码已有可本地验证的独立签名在线安装候选，尚未部署公开安装服务或公共扩展市场。参见[完整使用手册](USER-MANUAL.md)。
 
 ## 1. 环境要求与安装（macOS / Linux）
 
@@ -8,8 +10,8 @@
 
 ```sh
 mkdir -p "$HOME/dev"
-git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.124.0"
-cd "$HOME/dev/moraine-0.124.0"
+git clone https://github.com/bayon2025/moraine-lang.git "$HOME/dev/moraine-0.125.0"
+cd "$HOME/dev/moraine-0.125.0"
 # 如需固定 SDK 版本，可检出已验证的版本标签或提交 SHA。
 git rev-parse HEAD
 ./moraine --version

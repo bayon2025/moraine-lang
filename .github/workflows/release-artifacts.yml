@@ -31,11 +31,22 @@ jobs:
       - name: Provision Linux test dependencies
         run: |
           sudo apt-get update
+          # GitHub-hosted disposable runner only: do not start packaged services.
+          policy=/usr/sbin/policy-rc.d
+          made_policy=0
+          if [[ ! -e "$policy" && ! -L "$policy" ]]; then
+            printf '#!/bin/sh\nexit 101\n' | sudo tee "$policy" >/dev/null
+            sudo chmod 755 "$policy"
+            made_policy=1
+          fi
+          trap 'if [[ "$made_policy" = 1 ]]; then sudo rm -f "$policy"; fi' EXIT
           sudo apt-get install -y --no-install-recommends \
             libcurl4-openssl-dev libsqlite3-dev openssl \
             libsdl2-2.0-0 libpangocairo-1.0-0 libpangoft2-1.0-0 \
             libcairo2 libfontconfig1 fonts-noto-cjk fonts-noto-color-emoji \
-            qemu-system-x86 seabios
+            qemu-system-x86 seabios \
+            mysql-server-core-8.0 mysql-client-core-8.0 libmysqlclient-dev nginx
+          echo /usr/sbin >> "$GITHUB_PATH"
 
       - name: Check tracked release source
         run: python tools/release_preflight.py --tracked
@@ -46,6 +57,10 @@ jobs:
           clang --version
           openssl version
           python moraine.py doctor
+          command -v mysqld
+          mysqld --no-defaults --version
+          mysql_config --version | grep -E '^8[.]'
+          nginx -V
           if command -v qemu-system-i386 >/dev/null || command -v qemu-system-x86_64 >/dev/null; then
             echo "QEMU is present; QEMU tests run subject to their prerequisites."
           else

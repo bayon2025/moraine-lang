@@ -108,6 +108,7 @@ tests/test_rest_http.py
 tests/test_http_query.py
 tests/test_json64.py
 GETTING-STARTED.md
+BACKEND-TUTORIAL.md
 tools/release_preflight.py
 INSTALL.en.md
 tests/test_release_preflight.py

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Moraine 0.20: typed systems subset compiled directly to LLVM IR."""
+"""Moraine: typed systems language compiled directly to LLVM IR."""
 import argparse
 import decimal
 import itertools
@@ -2847,7 +2847,22 @@ def main(argv=None,package_graph=None,source_map=None):
             print('Usage: moraine lsp',file=sys.stderr);return 2
         from moraine_lsp import serve
         return serve()
-    ap=argparse.ArgumentParser(description=__doc__,epilog='Also: moraine new DIR [--template NAME], moraine run, moraine dev, moraine search/add/list/update/remove/publish, moraine upgrade/versions/use/rollback/uninstall, moraine orm {demo,generate}, moraine web {demo,routes}, moraine frontend list, moraine project {check,build,run,test} moraine bare {build,check,boot,console}, moraine quickstart {list,create,export}, and moraine lsp (stdio).')
+    ap=argparse.ArgumentParser(description=f"Moraine {VERSION}: typed systems language compiled directly to LLVM IR.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""Start an application:
+  moraine doctor
+  moraine new DIR [--template NAME | --zh]
+  moraine quickstart {list,create,export}
+  moraine project {check,lock,build,run,test}
+  moraine run, moraine dev, moraine zh {lower,prepare,run}
+  moraine web {demo,admin-demo,account-token,routes,serve}
+  moraine orm {demo,generate}
+Packages and SDK:
+  moraine search/add/list/update/remove/publish
+  moraine package, moraine registry, moraine release
+  moraine upgrade/versions/use/rollback/uninstall
+Other tools: moraine frontend list, moraine fmt, moraine lsp, moraine sdk, moraine bare
+Run 'moraine COMMAND --help' for command options.""")
     ap.add_argument('--version',action='version',version='Moraine '+VERSION)
     ap.add_argument('command',choices=['check','ir','build','obj','shared','header'])
     ap.add_argument('--debug',action='store_true',help='emit source-linked DWARF with scalar variables')

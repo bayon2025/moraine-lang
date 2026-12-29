@@ -248,6 +248,165 @@ class SignedSDKTests(unittest.TestCase):
         self.assertIn("digest",self.cmd("rollback","--root",self.root,"--version",self.v1,code=1))
         self.assertEqual(self.active(),self.v2)
 
+    def test_first_backend_from_online_install(self):
+        """Fresh consumer HOME, PATH command, actual tutorial edits and signed extension fetch."""
+        import re
+        from moraine_web import server as run_native, request as http_request
+        from test_mysql import fixture
+        from test_deploy import certs, free_port, request as https_request, DeploymentTests
+        # Publisher creates actual Web and ORM archives with a separate signing key.
+        publisher=self.local/"publisher";publisher.mkdir()
+        subprocess.run([CLI,"quickstart","export","web",publisher/"web"],check=True,capture_output=True,timeout=90)
+        subprocess.run([CLI,"orm","generate",ROOT/"examples/web/admin/models.json","-o",publisher/"orm"],check=True,capture_output=True,timeout=90)
+        package_key=publisher/"key.pem";package_pub=publisher/"public.pem"
+        subprocess.run(["openssl","genpkey","-algorithm","Ed25519","-out",package_key],check=True,capture_output=True)
+        package_key.chmod(0o600)
+        subprocess.run(["openssl","pkey","-in",package_key,"-pubout","-out",package_pub],check=True,capture_output=True)
+        package_fp=release.sha(public_der(package_pub))
+        repo=publisher/"repository"
+        subprocess.run([CLI,"registry","sign","--repo","course","--sequence","1","--expires",str(int(time.time())+3600),
+                        "--private-key",package_key,"--output",repo,publisher/"web/web.morpkg",publisher/"orm/orm.morpkg"],
+                        check=True,capture_output=True,timeout=90)
+        home=self.local/"consumer-home";home.mkdir()
+        env={k:v for k,v in os.environ.items() if k not in ("PYTHONPATH","PYTHONHOME","MORAINE_SDK")}
+        env["HOME"]=str(home)
+        self.root=home/".local/share/moraine/sdk"
+        self.assertFalse(self.root.exists())
+        with self.server(self.r1) as (url,calls):
+            install=subprocess.run([sys.executable,self.bootstrap,"install","--root",self.root,"--url",url,
+                "--version",self.v1,"--public-key",self.pub,"--fingerprint",self.fp,"--ca-file",self.cert,
+                "--allow-loopback"],cwd=home,env=env,capture_output=True,text=True,timeout=180)
+            self.assertEqual(install.returncode,0,install.stderr)
+            self.assertIn("export PATH=",install.stdout);self.assertEqual(len(calls),3)
+        installed=self.root/"current"
+        env["PATH"]=str(installed)+os.pathsep+env["PATH"]
+        def call(cwd,*args,code=0):
+            result=subprocess.run(["moraine",*args],cwd=cwd,env=env,capture_output=True,text=True,timeout=180)
+            self.assertEqual(result.returncode,code,result.stderr+result.stdout)
+            self.assertNotIn("Traceback",result.stderr)
+            return result.stdout
+        self.assertEqual(shutil.which("moraine",path=env["PATH"]),str(installed/"moraine"))
+        self.assertEqual(call(home,"--version").strip(),"Moraine "+self.v1)
+        self.assertIn("zh .zh installed",call(home,"frontend","list"))
+        self.assertIn("account-token",call(home,"--help"))
+        call(home,"doctor")
+        workspace=home/"moraine-work";workspace.mkdir()
+        docs=(installed/"BACKEND-TUTORIAL.md").read_text()
+        def snippet(name):
+            return re.search(r"<!-- "+name+r" -->\n```\w+\n(.*?)```",docs,re.S)[1]
+        # Create a first independent client project with no vendor or local cache.
+        # The installed public template is the scaffold, NOT the dependency source.
+        hello=workspace/"hello-api";shutil.copytree(installed/"examples/web/zh-app",hello)
+        trust=home/"trust.json";cache=home/"signed-cache"
+        call(home,"registry","trust","--repo","course","--public-key",package_pub,"--fingerprint",package_fp,"--trust",trust)
+        with self.server(repo) as (url,calls):
+            call(home,"registry","fetch","--url",url,"--trust",trust,"--cache",cache,
+                 "--ca-file",self.cert,"--allow-loopback")
+            self.assertEqual(len(calls),4) # index, signature and both actual archives
+        # npm-style signed add on a brand-new empty project, including dry-run
+        # and a second package without changing the first package pin.
+        call(workspace,"new","extension-api","--zh")
+        extension=workspace/"extension-api"
+        before={p.relative_to(extension):p.read_bytes() for p in extension.rglob("*") if p.is_file()}
+        opts=("--cache",cache,"--trust",trust)
+        self.assertIn("net.loopback",call(extension,"add","web@0.10.0",*opts,"--dry-run"))
+        self.assertEqual(before,{p.relative_to(extension):p.read_bytes() for p in extension.rglob("*") if p.is_file()})
+        call(extension,"add","web@0.10.0","--cache",cache,code=1)
+        # Wrong trust must fail without creating the dependency.
+        call(extension,"add","web@0.10.0","--cache",cache,"--trust",home/"absent-trust.json",code=1)
+        self.assertEqual(before,{p.relative_to(extension):p.read_bytes() for p in extension.rglob("*") if p.is_file()})
+        call(extension,"add","web@0.10.0",*opts)
+        old_records=json.loads((extension/"vendor/.moraine-resolution.json").read_text())["packages"]
+        call(extension,"add","orm@0.14.0",*opts)
+        current_records=json.loads((extension/"vendor/.moraine-resolution.json").read_text())["packages"]
+        self.assertTrue(all(row in current_records for row in old_records))
+        self.assertTrue(all(row["source"]["kind"]=="signed-registry" for row in current_records))
+        lock=json.loads((extension/"moraine.lock").read_text())
+        self.assertEqual([row for row in lock["packages"] if row["path"]!="."],current_records)
+        call(extension,"project","check","--locked")
+        self.assertFalse((hello/"vendor").exists())
+        call(hello,"package","resolve","--cache",cache,"--trust",trust)
+        (hello/"main.mor").write_text(call(hello,"zh","lower","--project",".","main.zh"))
+        call(hello,"project","lock")
+        self.assertIn("web@0.10.0",call(hello,"list"))
+        f=hello/"main.zh"
+        f.write_text(f.read_text().replace("    返回 请求.错误(404)",snippet("first-route")+"    返回 请求.错误(404)",1))
+        call(hello,"zh","prepare","--project",".","--locked","main.zh")
+        call(hello,"project","build","--locked")
+        with run_native(hello/".moraine/server") as port:
+            self.assertEqual(http_request(port,"GET","/hello"),(200,{"message":"你好，Moraine"}))
+            self.assertEqual(http_request(port,"POST","/hello",data={})[0],405)
+        # Another fresh project resolves remote ORM AND Web through the signed cache.
+        remote=workspace/"remote-admin"
+        shutil.copytree(installed/"examples/web/admin",remote)
+        self.assertFalse((remote/"vendor").exists())
+        call(remote,"package","resolve","--cache",cache,"--trust",trust)
+        (remote/"main.mor").write_text(call(remote,"zh","lower","--project",".","main.zh"))
+        call(remote,"project","lock")
+        self.assertIn("orm@0.14.0",call(remote,"list"))
+        self.assertIn("web@0.10.0",call(remote,"list"))
+        call(remote,"project","check","--locked")
+        if not fixture.installed() or not shutil.which("nginx"):
+            self.fail("full first-backend gate requires real Oracle MySQL 8 and Nginx; core and registry stages passed")
+        # Learn the project-local generated model flow as a separately authored app.
+        call(workspace,"new","team-api","--template","zh-admin")
+        app=workspace/"team-api"
+        f=app/"models.json";models=json.loads(f.read_text());models["version"]="0.15.0"
+        models["models"].append(json.loads(snippet("task-model")));f.write_text(json.dumps(models,ensure_ascii=False))
+        call(app,"orm","generate","models.json","-o","generated")
+        call(app,"package","verify","generated/orm.morpkg")
+        f=app/"moraine.json";config=json.loads(f.read_text());config["dependencies"]["orm"]["version"]="0.15.0";f.write_text(json.dumps(config))
+        (app/"vendor/orm").rename(workspace/"team-api-orm-0.14.0-backup")
+        call(app,"package","install","--alias","orm","generated/orm.morpkg")
+        shutil.copyfile(app/"generated/schema.sql",app/"schema.sql")
+        call(app,"project","lock")
+        f=app/"main.zh";f.write_text(f.read_text().replace("# moraine web routes begin",snippet("task-routes")+"\n# moraine web routes begin",1))
+        call(app,"web","routes","--write");call(app,"web","routes","--check")
+        call(app,"zh","prepare","--project",".","--locked","main.zh")
+        call(app,"project","build","--locked")
+        call(remote,"project","build","--locked")
+        # Actual installed SDK-generated fresh database plus private config.
+        issued=[json.loads(call(home,"web","account-token","--id",str(i),"--role",r))
+                for i,r in [(1,"admin"),(2,"reader")]]
+        secret,reader=[x["login_token"] for x in issued]
+        private=home/"private";private.mkdir(mode=0o700);config=private/"admin.json"
+        ca,cert,key=certs(private)
+        with fixture.running() as db:
+            db.query("USE moraine_fixture;"+(app/"schema.sql").read_text())
+            config.touch(mode=0o600)
+            config.write_text(json.dumps(dict(socket=str(db.sock),user="moraine_fixture",password="fixture-pass-92",
+                schema="moraine_fixture",accounts=[x["account"] for x in issued])))
+            # Run the remotely acquired dependencies as actual native binary, not merely check.
+            with run_native(remote/".moraine/admin",config) as port:
+                token=http_request(port,"POST","/auth/login",secret,{})[1]["token"]
+                self.assertEqual(http_request(port,"GET","/teams",token)[0],200)
+            tls=ssl.create_default_context(cafile=str(ca));port=free_port()
+            deployment=DeploymentTests()
+            argv=[installed/"moraine","web","serve","--project",app,"--config",config,"--cert",cert,
+                  "--key",key,"--ca",ca,"--hostname","localhost","--port",str(port)]
+            with deployment.deployment(argv,port):
+                def req(method,path,token=None,data=None):
+                    return https_request(port,tls,method,path,token,data)
+                self.assertEqual(req("GET","/health"),(200,{"ok":True}))
+                self.assertEqual(req("GET","/ready"),(200,{"ok":True}))
+                self.assertEqual(req("GET","/tasks")[0],401)
+                token=req("POST","/auth/login",secret,{})[1]["token"]
+                rtoken=req("POST","/auth/login",reader,{})[1]["token"]
+                task=dict(id=1,title="实现接口",priority=2)
+                self.assertEqual(req("POST","/tasks",rtoken,task)[0],403)
+                self.assertEqual(req("POST","/tasks",token,dict(task,priority=6))[0],400)
+                self.assertEqual(req("POST","/tasks",token,task)[0],201)
+                page=req("GET","/tasks?page=1&limit=10",rtoken)[1]
+                self.assertEqual(page["items"],[task]);self.assertEqual(page["total"],1)
+                team=dict(id=1,name="研发组",seats=2)
+                self.assertEqual(req("POST","/teams",token,team)[0],201)
+                member=dict(id=1,team_id=1,name="小林")
+                self.assertEqual(req("POST","/members",token,member)[0],201)
+                self.assertEqual(req("POST","/members",token,member)[0],409)
+                self.assertEqual(req("GET","/teams",token)[1]["items"],[dict(team,seats=1)])
+                self.assertEqual(req("POST","/auth/logout",token,{})[0],200)
+                self.assertEqual(req("GET","/tasks",token)[0],401)
+
     def test_denials_before_archive_and_native_selftest(self):
         with self.server(self.r1) as (url,calls):
             self.assertIn("fingerprint",self.install(url,self.v1,code=1,fp="0"*64))

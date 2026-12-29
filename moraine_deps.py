@@ -176,6 +176,103 @@ def apply_edit(root, stage, relative, action, backup):
         raise
 
 
+def signed_add(args, root, config, work):
+    """Extend a verified managed snapshot without changing existing package pins."""
+    from moraine_resolve import (Resolver, directory, load_cache, verify_managed,
+                                 managed_source, source_for_trust, resolve, RESOLUTION, simple_tree)
+    require(args.cache and args.trust and not args.dependency,
+            "signed add requires --cache and --trust, without archive dependencies")
+    require("capabilities" in config,"declare project capabilities explicitly before editing packages")
+    name,sep,version=args.package.partition("@")
+    require(NAME.fullmatch(name) and (not sep or VERSION.fullmatch(version)),"expected name or name@x.y.z")
+    graph=resolve_project(root/"moraine.json",config,locked=True)
+    source=source_for_trust(args.trust)
+    cache=load_cache(directory(args.cache),trust=args.trust)
+    resolver=Resolver(cache)
+    require(source==source_for_trust(args.trust),"trust changed during verification")
+    choices=resolver.candidates(name,version) if sep else resolver.index.get(name,[])
+    require(choices,"no matching signed package: "+args.package)
+    alias=args.alias or name
+    updated=dict(config);deps=updated["dependencies"]=dict(config.get("dependencies",{}))
+    require(alias not in deps and all(d["path"]!="vendor/"+name for d in deps.values()),
+            "dependency alias or path already declared")
+    deps[alias]={"path":"vendor/"+name,"version":choices[0][0]["package_version"]}
+    valid_config(updated)
+    vendor=root/"vendor"
+    require(not vendor.is_symlink() and (not vendor.exists() or vendor.is_dir()),"invalid vendor directory")
+    old=None
+    if vendor.exists() and any(vendor.iterdir()):
+        old=verify_managed(vendor,cache,resolver)
+        require(managed_source(old["packages"])==source,"signed add requires same verified repository; no local or different-trust migration")
+    else:
+        require(not config.get("dependencies"),"existing dependencies require a verified managed snapshot")
+    originals={name:safe_read(root,name,limit) for name,limit in
+               (("moraine.json",MAX_MANIFEST),("moraine.lock",MAX_LOCK))}
+    stage=work/"project";stage.mkdir(mode=0o700)
+    (stage/"moraine.json").write_text(json.dumps(updated,indent=2,ensure_ascii=False)+"\n")
+    (stage/"moraine.lock").write_bytes(originals["moraine.lock"])
+    for path in graph.source_hashes:
+        if graph.root_for(path)==root:
+            target=stage/path.relative_to(root);target.parent.mkdir(parents=True,exist_ok=True)
+            target.write_bytes(graph.read_source(path))
+    if old:
+        # Reconstruct the verified package trees from signed cache bytes; never
+        # copy mutable filesystem entries or follow links in the live vendor.
+        from moraine_packages import canonical
+        staged_vendor=stage/"vendor";staged_vendor.mkdir()
+        for row in old["packages"]:
+            relative=Path(row["path"])
+            if len(relative.parts)==2:
+                populate(stage/relative,simple_tree(resolver.build(cache[row["archive_sha256"]])))
+        (staged_vendor/RESOLUTION).write_bytes(canonical(old))
+        require(verify_managed(staged_vendor,cache,resolver)==old,"staged old dependency snapshot differs")
+    result=resolve(stage,args.cache,True,args.trust)
+    require(managed_source(result["packages"])==source,"repository provenance changed")
+    if old:
+        current={row["path"]:row for row in result["packages"]}
+        require(all(current.get(row["path"])==row for row in old["packages"]),
+                "adding this package would change an existing dependency; use explicit package resolve --update")
+    cli("project","lock","--project",stage)
+    checked=resolve_project(stage/"moraine.json",updated,locked=True)
+    # Native entry must still compile and new imports require explicit project capabilities.
+    cli("project","check","--project",stage,"--locked")
+    describe(alias,checked.project.dependencies[alias],updated)
+    if args.dry_run:
+        print("Preview only, no project changes: signed add")
+        return
+    resolve_project(root/"moraine.json",config,locked=True)
+    for filename,raw in originals.items():
+        require(safe_read(root,filename,MAX_LOCK)==raw,"project changed during signed add")
+    latest=load_cache(directory(args.cache),trust=args.trust)
+    require(source_for_trust(args.trust)==source,"trust changed during signed add")
+    latest_resolver=Resolver(latest)
+    require(verify_managed(stage/"vendor",latest,latest_resolver)["packages"]==result["packages"],
+            "signed cache changed during add")
+    if old:
+        require(verify_managed(vendor,latest,latest_resolver)==old,"vendor changed during signed add")
+    else:
+        require(not vendor.exists() or (vendor.is_dir() and not any(vendor.iterdir())),"vendor changed")
+    backup=Path(tempfile.mkdtemp(dir=root,prefix=".moraine-backup-"))
+    undo=[]
+    try:
+        def move(src,dst):
+            os.replace(src,dst);undo.append((dst,src))
+        if vendor.exists():move(vendor,backup/"vendor")
+        move(stage/"vendor",vendor)
+        for filename in ("moraine.json","moraine.lock"):
+            move(root/filename,backup/filename)
+            move(stage/filename,root/filename)
+    except BaseException:
+        try:
+            for src,dst in reversed(undo):os.replace(src,dst)
+        finally:
+            if any(backup.iterdir()):print("Recovery files retained at "+str(backup),file=sys.stderr)
+            else:backup.rmdir()
+        raise
+    shutil.rmtree(backup)
+    print("Import: pkg:"+alias)
+
+
 def edit(args, root, config, work):
     require("capabilities" in config, "declare project capabilities explicitly before editing packages")
     graph = resolve_project(root/"moraine.json", config, locked=True)
@@ -282,6 +379,7 @@ def main(argv):
     add.add_argument("--alias")
     add.add_argument("--dependency", type=Path, action="append", default=[])
     add.add_argument("--cache", type=Path)
+    add.add_argument("--trust", type=Path, help="verify signed cache, retain repository provenance")
     update = sub.add_parser("update", help="upgrade a direct dependency by alias, preserving its import")
     update.add_argument("package", help="alias or alias@x.y.z")
     update.add_argument("--cache", type=Path)
@@ -323,7 +421,10 @@ def main(argv):
             lock.mkdir()
             try:
                 with tempfile.TemporaryDirectory(dir=root, prefix=".moraine-edit-") as work:
-                    edit(args, root, config, Path(work))
+                    if args.action=="add" and args.trust:
+                        signed_add(args,root,config,Path(work))
+                    else:
+                        edit(args, root, config, Path(work))
             finally:
                 lock.rmdir()
         finally:

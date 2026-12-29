@@ -46,11 +46,22 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
+          # GitHub-hosted disposable runner only: do not start packaged services.
+          policy=/usr/sbin/policy-rc.d
+          made_policy=0
+          if [[ ! -e "$policy" && ! -L "$policy" ]]; then
+            printf '#!/bin/sh\nexit 101\n' | sudo tee "$policy" >/dev/null
+            sudo chmod 755 "$policy"
+            made_policy=1
+          fi
+          trap 'if [[ "$made_policy" = 1 ]]; then sudo rm -f "$policy"; fi' EXIT
           sudo apt-get install -y --no-install-recommends \
             libcurl4-openssl-dev libsqlite3-dev openssl \
             libsdl2-2.0-0 libpangocairo-1.0-0 libpangoft2-1.0-0 \
             libcairo2 libfontconfig1 fonts-noto-cjk fonts-noto-color-emoji \
-            qemu-system-x86 seabios
+            qemu-system-x86 seabios \
+            mysql-server-core-8.0 mysql-client-core-8.0 libmysqlclient-dev nginx
+          echo /usr/sbin >> "$GITHUB_PATH"
 
       - name: Provision macOS test dependencies
         if: runner.os == 'macOS'
@@ -61,6 +72,14 @@ jobs:
           openssl_bin="$(brew --prefix openssl@3)/bin"
           if [[ ! -x "$openssl_bin/openssl" ]]; then brew install --force-bottle openssl@3; fi
           if ! command -v pkg-config >/dev/null; then brew install --force-bottle pkgconf; fi
+          # Install bottles only; do not run brew services or use a system database.
+          if ! brew list --versions mysql@8.4 | grep -q .; then brew install --force-bottle mysql@8.4; fi
+          if ! brew list --versions nginx | grep -q .; then brew install --force-bottle nginx; fi
+          mysql_prefix="$(brew --prefix mysql@8.4)"
+          nginx_prefix="$(brew --prefix nginx)"
+          echo "$mysql_prefix/bin" >> "$GITHUB_PATH"
+          echo "$nginx_prefix/bin" >> "$GITHUB_PATH"
+          echo "$nginx_prefix/sbin" >> "$GITHUB_PATH"
           # Homebrew's sdl2 alias now resolves to sdl2-compat (SDL3 underneath).
           # Validate the same classic SDL2 2.32.10 baseline as the Intel SDK.
           # The upstream release digest matches the archived Homebrew formula.
@@ -77,7 +96,7 @@ jobs:
             make -j "$(sysctl -n hw.logicalcpu)"
             make install
           )
-          export PKG_CONFIG_PATH="$sdk/install/lib/pkgconfig"
+          export PKG_CONFIG_PATH="$sdk/install/lib/pkgconfig:$mysql_prefix/lib/pkgconfig"
           test "$(pkg-config --modversion sdl2)" = 2.32.10
           test "$(pkg-config --variable=prefix sdl2)" = "$sdk/install"
           pkg-config --cflags --libs sdl2
@@ -95,6 +114,10 @@ jobs:
           clang --version
           openssl version
           python moraine.py doctor
+          command -v mysqld
+          mysqld --no-defaults --version
+          mysql_config --version | grep -E '^8[.]'
+          nginx -V
           if [[ "$(uname -s)" == Linux ]] && { command -v qemu-system-i386 >/dev/null || command -v qemu-system-x86_64 >/dev/null; }; then
             echo "QEMU is present; Linux QEMU tests run subject to their prerequisites."
           else
