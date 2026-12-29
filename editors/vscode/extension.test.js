@@ -41,6 +41,75 @@ async function run() {
     assert.equal(await vscode.workspace.applyEdit(edit), true);
     await waitFor(() => vscode.languages.getDiagnostics(zh.uri).length === 0, 'unsaved Chinese recovery');
     assert.ok(zh.isDirty); assert.deepEqual(fs.readFileSync(zh.uri.fsPath), before);
+    const draft = new vscode.WorkspaceEdit();
+    draft.replace(zh.uri, new vscode.Range(zh.positionAt(0), zh.positionAt(zh.getText().length)),
+      '函数 主() 返回 整数\n    设 用户姓名 = 42\n    输出 用户姓明\n    返回 0\n');
+    assert.ok(await vscode.workspace.applyEdit(draft));
+    const typo = await waitFor(() => vscode.languages.getDiagnostics(zh.uri).find(d => d.code === 'E1002'), 'typo');
+    const fixes = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', zh.uri, typo.range, 'quickfix');
+    const fix = fixes.find(item => item.title === '将「用户姓明」改为「用户姓名」');
+    assert.ok(fix?.edit, 'Chinese quick fix');
+    assert.ok(await vscode.workspace.applyEdit(fix.edit));
+    await waitFor(() => vscode.languages.getDiagnostics(zh.uri).length === 0, 'quick fix recovery');
+    assert.match(zh.getText(), /输出 用户姓名/);
+    assert.deepEqual(fs.readFileSync(zh.uri.fsPath), before);
+    const buffer = new vscode.WorkspaceEdit();
+    buffer.replace(zh.uri, new vscode.Range(zh.positionAt(0), zh.positionAt(zh.getText().length)),
+      '结构 用户资料 映射 模型.User\n    编号: 整数\n函数 测试(用户编号: 整数) 返回 整数\n    设 数据 = 用户资料.\n    返回 用户编\n');
+    assert.ok(await vscode.workspace.applyEdit(buffer));
+    const suggest = async (row, trigger) => {
+      const result = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider',
+        zh.uri, zh.lineAt(row).range.end, trigger);
+      return result.items.map(item => typeof item.label === 'string' ? item.label : item.label.label);
+    };
+    const methods = await suggest(3, '.');
+    for (const name of ['查询', '创建', '更新', '删除']) assert.ok(methods.includes(name), name);
+    assert.ok((await suggest(4)).includes('用户编号'), 'Chinese parameter completion');
+    assert.deepEqual(fs.readFileSync(zh.uri.fsPath), before);
+    const navigation = new vscode.WorkspaceEdit();
+    navigation.replace(zh.uri, new vscode.Range(zh.positionAt(0), zh.positionAt(zh.getText().length)),
+      '函数 主() 返回 整数\n    返回 合计(1, 2)\n函数 合计(甲: 整数, 乙: 整数) 返回 整数\n    返回 甲 + 乙\n');
+    assert.ok(await vscode.workspace.applyEdit(navigation));
+    await waitFor(() => vscode.languages.getDiagnostics(zh.uri).length === 0, 'Chinese navigation draft');
+    const call = zh.positionAt(zh.getText().indexOf('合计') + 1);
+    const targets = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', zh.uri, call);
+    assert.ok(targets.some(t => (t.range || t.targetRange).start.line === 2), 'Chinese F12');
+    const tips = await vscode.commands.executeCommand('vscode.executeHoverProvider', zh.uri, call);
+    const hoverText = tips.flatMap(tip => tip.contents).map(part => part.value ?? part).join(' ');
+    assert.match(hoverText, /乙.*整数/, 'Chinese hover ' + hoverText);
+    const help = await vscode.commands.executeCommand('vscode.executeSignatureHelpProvider',
+      zh.uri, zh.positionAt(zh.getText().indexOf('2)')), ',');
+    assert.equal(help.activeParameter, 1);
+    assert.equal(help.signatures[0].parameters[1].label, '乙: 整数');
+    assert.deepEqual(fs.readFileSync(zh.uri.fsPath), before);
+    const unformatted = new vscode.WorkspaceEdit();
+    unformatted.replace(zh.uri, zh.lineAt(1).range, '    返回  合计(1,2)  ');
+    assert.ok(await vscode.workspace.applyEdit(unformatted));
+    const edits = await vscode.commands.executeCommand('vscode.executeFormatDocumentProvider',
+      zh.uri, { tabSize: 2, insertSpaces: false });
+    assert.ok(edits?.length, 'Chinese formatting edits');
+    const formatted = new vscode.WorkspaceEdit();
+    formatted.set(zh.uri, edits);
+    assert.ok(await vscode.workspace.applyEdit(formatted));
+    assert.equal(zh.lineAt(1).text, '    返回 合计(1, 2)');
+    assert.deepEqual(fs.readFileSync(zh.uri.fsPath), before);
+    const param = zh.positionAt(zh.getText().lastIndexOf('乙'));
+    const refs = await vscode.commands.executeCommand('vscode.executeReferenceProvider', zh.uri, param);
+    assert.equal(refs.filter(r => r.uri.toString() === zh.uri.toString()).length, 2);
+    const rename = await vscode.commands.executeCommand('vscode.executeDocumentRenameProvider', zh.uri, param, '第二项');
+    assert.ok(await vscode.workspace.applyEdit(rename));
+    assert.match(zh.getText(), /第二项: 整数/);
+    assert.match(zh.getText(), /甲 \+ 第二项/);
+    assert.deepEqual(fs.readFileSync(zh.uri.fsPath), before);
+    if (process.env.MORAINE_TEST_REST) {
+      const rest = await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(root, 'rest', 'main.zh')));
+      await vscode.window.showTextDocument(rest);
+      const member = rest.positionAt(rest.getText().indexOf('serve_rest_dev'));
+      const list = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', rest.uri, member, '.');
+      assert.ok(list.items.some(i => i.label === 'serve_rest_dev'));
+      const defs = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', rest.uri, member);
+      assert.ok(defs.some(d => (d.uri || d.targetUri).fsPath.endsWith('/vendor/recordcrud/api.mor')));
+    }
     await vscode.window.showTextDocument(native);
     const needle = native.getText().lastIndexOf('helper');
     const location = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', native.uri, native.positionAt(needle + 1));
@@ -49,7 +118,7 @@ async function run() {
     assert.ok(!fs.existsSync(path.join(root, '.moraine')), 'server must not build');
     assert.equal(await vscode.commands.executeCommand('moraine.stopServer'), true);
     assert.equal(vscode.languages.getDiagnostics(zh.uri).length, 0);
-    fs.writeFileSync(receipt, 'PASS actual VS Code extension host: passive activation, Chinese syntax/type range + unsaved recovery, native definition, ignored workspace SDK, no build, clean stop\n');
+    fs.writeFileSync(receipt, 'PASS actual VS Code extension host: passive activation, Chinese syntax/type range + unsaved recovery, Chinese quick fix, completions, F12/hover/signature help, unsaved formatting, references, rename, native definition, ignored workspace SDK, no build, clean stop\n');
   } catch (error) {
     fs.writeFileSync(receipt, 'FAIL ' + (error.stack || error.message) + '\n');
     throw error;

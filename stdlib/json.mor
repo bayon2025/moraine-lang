@@ -508,6 +508,26 @@ fn key_equal_utf8(b:borrow [u8],at:u32,end:u32,key:borrow [u8])->bool {
     return j==len(key);
 }
 
+// Count immediate members (including duplicates) of a validated object.
+pub fn object_count(b:borrow [u8],at:u32,end:u32)->u32 {
+    let stop:u32=value_end(borrow b,at,end);
+    if stop==invalid() {return invalid();}
+    let first:u32=skip(borrow b,at,stop);
+    if first>=stop || b[first]!=123u8 {return invalid();}
+    var i:u32=skip(borrow b,first+1u32,stop);
+    var count:u32=0u32;
+    while i<stop {
+        if b[i]==125u8 {return count;}
+        let colon:u32=skip(borrow b,string_end(borrow b,i,stop),stop);
+        i=skip(borrow b,value_end(borrow b,colon+1u32,stop),stop);
+        count=count+1u32;
+        if i>=stop {return invalid();}
+        if b[i]==125u8 {return count;}
+        i=skip(borrow b,i+1u32,stop);
+    }
+    return invalid();
+}
+
 // Inspect one complete object value at the supplied offset. A malformed
 // lookup key or object is invalid; an absent key and a duplicate selected
 // key have the same distinct sentinels as member(). No allocation.

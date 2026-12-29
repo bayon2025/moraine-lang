@@ -12,6 +12,7 @@ import sys
 import tarfile
 import tempfile
 import zlib
+import zipfile
 
 ROOT=Path(__file__).resolve().parent
 MANIFEST='RELEASE-MANIFEST.json'
@@ -35,13 +36,46 @@ moraine_llvm.py
 moraine_lsp.py
 moraine_packages.py
 moraine_archive.py
+moraine_deps.py
+moraine_dev.py
+tests/test_dev.py
+moraine_web.py
+examples/web/provider/web.mor
+examples/web/provider/moraine.json
+examples/web/zh-app/main.zh
+examples/web/zh-app/moraine.json
+examples/web/admin/main.zh
+examples/web/admin/routes.json
+examples/web/admin/models.json
+examples/web/admin/moraine.json
+examples/web/shop/main.zh
+examples/web/shop/routes.json
+examples/web/shop/models.json
+examples/web/shop/moraine.json
+examples/web/README.md
+tests/test_web.py
+tests/test_admin.py
+moraine_orm.py
+examples/orm/models.json
+examples/orm/runtime.mor
+examples/orm/zh-app/main.zh
+examples/orm/zh-app/moraine.json
+examples/orm/README.md
+tests/test_orm.py
+tests/test_orm_relations.py
+tests/test_zh_transactions.py
+tests/test_web_pagination.py
+tests/test_sdk_online.py
+tests/test_deps.py
 moraine_interface.py
 moraine_resolve.py
 moraine_registry.py
 moraine_fetch.py
 moraine_release.py
+moraine_sdk.py
 moraine_version.py
-moraine_zh.py
+moraine_frontends.py
+extensions/zh/frontend.py
 LICENSE
 THIRD_PARTY_NOTICES.md
 CONTRIBUTING.md
@@ -50,6 +84,7 @@ README.md
 ROADMAP.md
 CHINESE.md
 INSTALL.md
+USER-MANUAL.md
 STANDARD-LIBRARY.md
 REGISTRY.md
 START.md
@@ -61,6 +96,7 @@ KERNEL.md
 SDK.md
 PACKAGES.md
 tools/sdk_smoke.py
+tools/install_sdk.py
 tools/quickstart.py
 tests/test_quickstart.py
 tests/test_logic.py
@@ -181,18 +217,24 @@ examples/zh-direct-stdlib/codec.zh
 examples/zh-direct-stdlib/http.zh
 examples/zh-direct-stdlib/json.zh
 examples/zh-direct-stdlib/sqlite.zh
+examples/zh-direct-stdlib/mysql-api.zh
 examples/zh-http-demo/app/moraine.json
 examples/zh-http-demo/app/main.zh
 examples/zh-http-demo/petapi/moraine.json
 examples/zh-http-demo/petapi/api.mor
 examples/zh-module-library/README.md
 examples/zh-module-library/lib.zh
+examples/zh-module-library/pricing.json
 examples/zh-module-library/main.zh
 examples/zh-package-demo/app/moraine.json
 examples/zh-package-demo/app/main.zh
 examples/zh-package-demo/petmath/moraine.json
 examples/zh-package-demo/petmath/math.mor
 examples/chinese/hello.zh
+examples/chinese/records.zh
+examples/chinese/collections.zh
+examples/chinese/filter.zh
+examples/chinese/objects.zh
 examples/mortextout/main.mor
 examples/mortextout/moraine.json
 examples/chinese/sum.zh
@@ -709,7 +751,7 @@ def decode_gzip(data):
     return raw
 
 
-def verify_bytes(data):
+def verified_payload(data):
     raw=decode_gzip(data)
     files={};version=None;total=0;manifest=None
     try:
@@ -747,7 +789,50 @@ def verify_bytes(data):
     # Exact canonical tar comparison rejects hidden extension records, alternate names,
     # changed metadata/padding, and ignored trailing records even if a tar parser accepts them.
     require(raw==tar_bytes(version,files,manifest),'release tar is noncanonical or contains hidden/trailing data')
-    return {'version':version,'files':len(files),'sha256':sha(data)}
+    return {'version':version,'files':len(files),'sha256':sha(data)}, files
+
+
+def verify_bytes(data):
+    return verified_payload(data)[0]
+
+
+SDK_MODULES=("moraine_release.py","moraine_fetch.py","moraine_packages.py","moraine_registry.py",
+             "moraine_resolve.py","moraine_archive.py")
+
+def build_installer(output, root=ROOT):
+    output=Path(output).absolute()
+    require(output.suffix=='.pyz', 'installer output must end in .pyz')
+    require(not output.exists() and not output.is_symlink(), 'installer output already exists')
+    with tempfile.TemporaryDirectory(dir=output.parent) as work:
+        archive=Path(work)/'sdk.tar.gz'
+        build_release(archive,root)
+        data=archive.read_bytes()
+        summary,files=verified_payload(data)
+        staged=Path(work)/'installer.pyz'
+        with zipfile.ZipFile(staged,'w') as bundle:
+            for name,content in [('__main__.py',files['tools/install_sdk.py']),
+                                 *((name,files[name]) for name in (*SDK_MODULES,'moraine_sdk.py')),
+                                 ('sdk.tar.gz',data)]:
+                bundle.writestr(zipfile.ZipInfo(name),content)
+        digest=sha(staged.read_bytes())
+        os.link(staged,output)
+    return {'version':summary['version'],'installer':output,'sha256':digest}
+
+
+def build_bootstrap(output,root=ROOT):
+    """Small deterministic trusted installer; the remote SDK is not bundled."""
+    root=Path(root).resolve(strict=True);output=Path(output).absolute()
+    require(output.suffix==".pyz" and not output.exists() and not output.is_symlink(),
+            "bootstrap output must be a new .pyz file")
+    with tempfile.TemporaryDirectory(dir=output.parent) as work:
+        staged=Path(work)/"bootstrap.pyz"
+        files={"__main__.py":read_file(root,"moraine_sdk.py",MAX_FILE)}
+        files.update({name:read_file(root,name,MAX_FILE) for name in SDK_MODULES})
+        with zipfile.ZipFile(staged,"w") as bundle:
+            for name,content in sorted(files.items()):
+                bundle.writestr(zipfile.ZipInfo(name),content)
+        digest=sha(staged.read_bytes());os.link(staged,output)
+    return {"bootstrap":output,"sha256":digest}
 
 
 def build_release(output,root=ROOT):
@@ -784,16 +869,28 @@ def verify_release(path,expected_sha256=None):
 
 
 def main(argv,root=None):
+    if argv and argv[0]=="sign-sdk":
+        from moraine_sdk import main as sdk_main
+        return sdk_main(["sign",*argv[1:]])
     parser=argparse.ArgumentParser(prog='moraine release',description=__doc__)
     commands=parser.add_subparsers(dest='action',required=True)
     build=commands.add_parser('build')
     build.add_argument('-o','--output',type=Path,required=True)
+    installer=commands.add_parser('installer',help='build a standalone offline Python installer')
+    installer.add_argument('-o','--output',type=Path,required=True)
+    bootstrap=commands.add_parser("bootstrap",help="build a trusted version-pinned online SDK installer candidate")
+    bootstrap.add_argument("-o","--output",type=Path,required=True)
+    commands.add_parser("sign-sdk",help="locally sign SDK index with publisher key (no upload)")
     verify=commands.add_parser('verify')
     verify.add_argument('archive',type=Path)
     verify.add_argument('--sha256',help='Independently obtained expected archive SHA-256 (not a signature)')
     args=parser.parse_args(argv)
     try:
-        summary=build_release(args.output,ROOT if root is None else root) if args.action=='build' else verify_release(args.archive,args.sha256)
+        if args.action=='verify':
+            summary=verify_release(args.archive,args.sha256)
+        else:
+            builder={'installer':build_installer,'bootstrap':build_bootstrap,'build':build_release}[args.action]
+            summary=builder(args.output,ROOT if root is None else root)
         print(' '.join(f'{key}={value}' for key,value in summary.items()))
         return 0
     except (OSError,ValueError,UnicodeError) as error:

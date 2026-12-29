@@ -1,0 +1,28 @@
+import db "std:mysql";
+import writer "std:jsonwrite";
+
+// Once prepared, always finalize before returning to the application.
+fn finish(stmt:i32, status:i32) -> i32 {
+    var result:i32=status;
+    if result==0 {
+        result=db.step(stmt);
+        if result==0 {
+            match db.affected(stmt) {
+                ok(count) {result=count;}
+                err(reason) {result=-1;}
+            }
+        }
+    }
+    let closed:i32=db.finalize(stmt);
+    if result>=0 && closed!=0 {return closed;}
+    return result;
+}
+
+fn read_text(stmt:i32, index:i32) -> outcome<string_utf8,u8> {
+    using bytes=alloc_u8(1024u32);
+    if !buffer_ok(bytes) {return err::<string_utf8,u8>(1u8);}
+    let size:u32=try db.read_text(stmt,index,borrow mut bytes);
+    using text=string_utf8();
+    if !str_append(text,borrow bytes,size) {return err::<string_utf8,u8>(1u8);}
+    return ok::<string_utf8,u8>(move text);
+}

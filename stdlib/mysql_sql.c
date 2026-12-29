@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 // Only simple parameterized CRUD, no arbitrary server SQL or filesystem functions.
-enum { END=0, IDENT=256, NUMBER, BAD };
+enum { END=0, IDENT=256, NUMBER, GE, LE, BAD };
 struct scan { const char *sql;size_t len,pos,start,n;int kind; };
 static int letter(unsigned char c){return (c>='A'&&c<='Z')||(c>='a'&&c<='z')||c=='_';}
 static int digit(unsigned char c){return c>='0'&&c<='9';}
@@ -14,7 +14,9 @@ static void next(struct scan *s){
     unsigned char c=(unsigned char)s->sql[s->pos++];
     if(letter(c)){s->kind=IDENT;while(s->pos<s->len){c=(unsigned char)s->sql[s->pos];if(!letter(c)&&!digit(c))break;s->pos++;}}
     else if(digit(c)){s->kind=NUMBER;while(s->pos<s->len&&digit((unsigned char)s->sql[s->pos]))s->pos++;}
-    else if(c=='?'||c=='='||c==','||c=='('||c==')')s->kind=c;
+    else if(c=='>'&&s->pos<s->len&&s->sql[s->pos]=='='){s->pos++;s->kind=GE;}
+    else if(c=='<'&&s->pos<s->len&&s->sql[s->pos]=='='){s->pos++;s->kind=LE;}
+    else if(c=='<'||c=='>'||c=='-'||c=='?'||c=='='||c==','||c=='('||c==')')s->kind=c;
     else s->kind=BAD;
     s->n=s->pos-s->start;
     if(s->n>64)s->kind=BAD;
@@ -31,6 +33,11 @@ static int list(struct scan *s,int token){
     return count;
 }
 static int where(struct scan *s){return KW(s,"WHERE")&&take(s,IDENT)&&take(s,'=')&&take(s,'?');}
+static int comparison(struct scan *s,int *params){
+    if(++*params>8||!take(s,IDENT))return 0;
+    if(!take(s,'=')&&!take(s,'<')&&!take(s,'>')&&!take(s,LE)&&!take(s,GE))return 0;
+    return take(s,'?');
+}
 static int limit(struct scan *s){
     if(!KW(s,"LIMIT")||s->kind!=NUMBER||s->n>3)return 0;
     if(s->sql[s->start]=='0')return 0;
@@ -42,13 +49,35 @@ int moraine_mysql_sql_params(const char *sql,size_t len){
     struct scan s={.sql=sql,.len=len};next(&s);
     int params=0;
     if(KW(&s,"SELECT")){
-        if(list(&s,IDENT)<0||!KW(&s,"FROM")||!take(&s,IDENT))return -1;
-        if(KW(&s,"WHERE")){if(!take(&s,IDENT)||!take(&s,'=')||!take(&s,'?'))return -1;params=1;}
+        struct scan projection=s;
+        if(KW(&s,"COUNT")&&take(&s,'(')){
+            if(!KW(&s,"id")||!take(&s,')'))return -1;
+            int aggregates=0;
+            while(take(&s,',')){
+                if(++aggregates>4||!(KW(&s,"SUM")||KW(&s,"AVG")||KW(&s,"MIN")||KW(&s,"MAX")))return -1;
+                if(!take(&s,'(')||!take(&s,IDENT)||!take(&s,')'))return -1;
+            }
+        }else{
+            s=projection;
+            if(list(&s,IDENT)<0)return -1;
+        }
+        if(!KW(&s,"FROM")||!take(&s,IDENT))return -1;
+        if(KW(&s,"WHERE")){
+            do{
+                if(take(&s,'(')){
+                    if(!comparison(&s,&params)||!KW(&s,"OR"))return -1;
+                    do{if(!comparison(&s,&params))return -1;}while(KW(&s,"OR"));
+                    if(!take(&s,')'))return -1;
+                }else if(!comparison(&s,&params))return -1;
+            }while(KW(&s,"AND"));
+        }
         if(KW(&s,"ORDER")){
             if(!KW(&s,"BY")||!take(&s,IDENT))return -1;
             if(!KW(&s,"ASC"))KW(&s,"DESC");
+            if(take(&s,',')&&(!KW(&s,"id")||!KW(&s,"ASC")))return -1;
         }
         if(!limit(&s))return -1;
+        if(KW(&s,"OFFSET")&&(!take(&s,'?')||++params>8))return -1;
     }else if(KW(&s,"INSERT")){
         if(!KW(&s,"INTO")||!take(&s,IDENT)||!take(&s,'('))return -1;
         int cols=list(&s,IDENT);
@@ -56,6 +85,17 @@ int moraine_mysql_sql_params(const char *sql,size_t len){
         params=list(&s,'?');if(params!=cols||!take(&s,')'))return -1;
     }else if(KW(&s,"UPDATE")){
         if(!take(&s,IDENT)||!KW(&s,"SET"))return -1;
+        // Guarded decrement only: SET x=x-? WHERE id=? AND x>=?
+        struct scan column=s;
+        if(!take(&s,IDENT)||!take(&s,'='))return -1;
+        if(s.kind==IDENT){
+            const char *name=sql+column.start;
+            if(!kw(&s,name,column.n)||!take(&s,'-')||!take(&s,'?')||
+               !KW(&s,"WHERE")||!KW(&s,"id")||!take(&s,'=')||!take(&s,'?')||
+               !KW(&s,"AND")||!kw(&s,name,column.n)||!take(&s,GE)||!take(&s,'?'))return -1;
+            return s.kind==END?3:-1;
+        }
+        s=column;
         do{if(++params>=8||!take(&s,IDENT)||!take(&s,'=')||!take(&s,'?'))return -1;}while(take(&s,','));
         if(!where(&s))return -1;
         params++;

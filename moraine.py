@@ -78,7 +78,7 @@ HOST_TEXT = {
     'write_text': ('moraine_os_text', None, False, False),
     'arg_is': ('moraine_os_arg_equal', None, False, True),
 }
-BUILTINS = {'to_f32','to_f64','to_i32','to_u32','cstr','argv_at','null_ptr','slice','len','widen_u32','widen_u64','narrow_u32','narrow_u8','widen_i32','unsafe_view_i16','ptr_aligned_i16','buffer_ok','vec_u8','vec_i32','vec_u32','map_u32_u32','map_utf8_u32','map_put','map_get','map_remove','map_clear','string_utf8','str_append','str_append_slice','str_scalars','str_clear','vec_push','vec_pop','vec_take','textvec_push_move','textvec_pop_move','textvec_at_len','textvec_payload_capacity','vec_reserve','vec_clear','vec_capacity','parallel2','parallel_map','task_first','task_second','ok','err'}
+BUILTINS = {'to_f32','to_f64','to_i32','to_u32','cstr','argv_at','null_ptr','slice','len','widen_u32','widen_u64','narrow_u32','narrow_u8','widen_i32','unsafe_view_i16','ptr_aligned_i16','buffer_ok','vec_u8','vec_i32','vec_u32','map_u32_u32','map_utf8_u32','map_put','map_get','map_remove','map_clear','string_utf8','str_append','str_append_slice','str_scalars','str_clear','vec_contains','vec_remove_at','map_contains','vec_push','vec_pop','vec_take','textvec_push_move','textvec_pop_move','textvec_at_len','textvec_copy_at','textvec_replace_move','textvec_payload_capacity','vec_reserve','vec_clear','vec_capacity','parallel2','parallel_map','task_first','task_second','ok','err'}
 BUILTINS |= VECTOR_OWNERS
 RESERVED = {'fn','extern','export','let','var','if','else','while','break','continue','return','unsafe','true','false','struct','enum','import','pub','defer','using','move','alloc_u8','borrow','mut','match','try',OUTCOME} | set(TYPES) | BUILTINS
 
@@ -785,8 +785,10 @@ class Modules:
 
 class DebugInfo:
     """DWARF source locations and scalar lexical bindings."""
-    def __init__(self,entry,sources):
+    def __init__(self,entry,sources,source_map=None):
         self.sources=sources
+        self.entry=entry
+        self.source_map=source_map
         self.records=[]
         self.files={}
         self.locations={}
@@ -804,14 +806,23 @@ class DebugInfo:
         self.records.append(value);return len(self.records)-1
 
     def file(self,path):
+        if self.source_map and path==self.entry:path=self.source_map.path
         if path not in self.files:
             self.files[path]=self.add(f'!DIFile(filename: {self.quote(path.name)}, directory: {self.quote(path.parent)})')
         return self.files[path]
 
+    def display_name(self,token):
+        name=token.text.rsplit('.',1)[-1]
+        if self.source_map and token.origin==self.entry:return self.source_map.display(name)
+        return name
+
     def locate(self,token):
         source=self.sources.get(token.origin,'')
         start=source.rfind('\n',0,token.pos)+1
-        return source.count('\n',0,token.pos)+1,min(65535,len(source[start:token.pos].encode('utf-8'))+1)
+        line=source.count('\n',0,token.pos)+1
+        if self.source_map and token.origin==self.entry:
+            return self.source_map.locate(line,token.pos-start+1)
+        return line,min(65535,len(source[start:token.pos].encode('utf-8'))+1)
 
     def scalar(self,typ):
         if not scalar_payload(typ) and typ not in FLOATS:return None
@@ -824,7 +835,7 @@ class DebugInfo:
     def subprogram(self,token,args,ret):
         f=self.file(token.origin)
         line,_=self.locate(token)
-        name=self.quote(token.text.rsplit('.',1)[-1])
+        name=self.quote(self.display_name(token))
         linkage=self.quote(token.text)
         refs=[self.scalar(t) for t in [ret,*[t for _,t in args]]]
         types=self.add("!{"+", ".join("null" if x is None else f"!{x}" for x in refs)+"}")
@@ -840,7 +851,7 @@ class DebugInfo:
         if ty is None:return None
         line,_=self.locate(token)
         parameter=f", arg: {arg}" if arg else ""
-        return self.add(f"!DILocalVariable(name: {self.quote(token.text)}{parameter}, scope: !{scope}, file: !{self.file(token.origin)}, line: {line}, type: !{ty})")
+        return self.add(f"!DILocalVariable(name: {self.quote(self.display_name(token))}{parameter}, scope: !{scope}, file: !{self.file(token.origin)}, line: {line}, type: !{ty})")
 
     def location(self,scope,token):
         line,column=self.locate(token)
@@ -1053,7 +1064,7 @@ class Compiler:
                 if name in self.funcs:raise Error(self.funcs[name][0],'reserved task runtime symbol')
                 heap_declarations.append(f'declare i32 @{name}({signature})')
         if self.vector:
-            for name,signature in [('moraine_vec_push','ptr, i32'),('moraine_vec_reserve','ptr, i32'),('moraine_vec_pop','ptr'),('moraine_vec32_reserve','ptr, i32'),('moraine_vec32_push','ptr, i32'),('moraine_vec32_pop','ptr, ptr'),('moraine_vec_reserve_t','ptr, i32, i32'),('moraine_vec_push_t','ptr, ptr, i32'),('moraine_vec_pop_t','ptr, ptr, i32'),('moraine_textvec_reserve','ptr, i32'),('moraine_textvec_push_move','ptr, ptr'),('moraine_textvec_pop_move','ptr, ptr'),('moraine_textvec_at_len','ptr, i32, ptr'),('moraine_textvec_clear','ptr'),('moraine_textvec_drop','ptr'),('moraine_str_append','ptr, ptr, i32'),('moraine_str_append_slice','ptr, ptr, i32, i32, i32'),('moraine_str_scalars','ptr, i32')]:
+            for name,signature in [('moraine_vec_remove_at','ptr, i32, i32'),('moraine_vec_contains','ptr, ptr, i32'),('moraine_textvec_contains','ptr, ptr, i32'),('moraine_textvec_remove_at','ptr, i32'),('moraine_vec_push','ptr, i32'),('moraine_vec_reserve','ptr, i32'),('moraine_vec_pop','ptr'),('moraine_vec32_reserve','ptr, i32'),('moraine_vec32_push','ptr, i32'),('moraine_vec32_pop','ptr, ptr'),('moraine_vec_reserve_t','ptr, i32, i32'),('moraine_vec_push_t','ptr, ptr, i32'),('moraine_vec_pop_t','ptr, ptr, i32'),('moraine_textvec_reserve','ptr, i32'),('moraine_textvec_push_move','ptr, ptr'),('moraine_textvec_pop_move','ptr, ptr'),('moraine_textvec_at_len','ptr, i32, ptr'),('moraine_textvec_copy_at','ptr, i32, ptr'),('moraine_textvec_replace_move','ptr, i32, ptr'),('moraine_textvec_clear','ptr'),('moraine_textvec_drop','ptr'),('moraine_str_append','ptr, ptr, i32'),('moraine_str_append_slice','ptr, ptr, i32, i32, i32'),('moraine_str_scalars','ptr, i32')]:
                 if name in self.funcs:raise Error(self.funcs[name][0],'reserved vector runtime symbol')
                 heap_declarations.append(f'declare i32 @{name}({signature})')
         if self.mapping:
@@ -2033,10 +2044,50 @@ class Compiler:
             ty,pair=self.expr(x[0]);self.need(x[0][1],ty,'u64')
             if t.text=='task_second':pair=self.result(f'lshr i64 {pair}, 32')
             return 'u32',self.result(f'trunc i64 {pair} to i32')
+        if t.text=='map_contains':
+            typ,bits=self.map_call(Token('map_get',t.pos,t.origin),x)
+            return 'bool',self.result(f'extractvalue {self.llvm(typ)} {bits}, 0')
+        if t.text in ('vec_remove_at','vec_contains'):
+            if len(x)!=2 or self.owner_token(x[0]) is None:raise Error(t,'expected vector and argument')
+            owner=self.owned(self.owner_token(x[0]))
+            if not isinstance(owner,Owned) or not owner.vector or owner.text or owner.mapping:raise Error(t,'expected vector')
+            self.access(t,owner,t.text=='vec_remove_at')
+            text=owner.item=='string_utf8'
+            if t.text=='vec_remove_at':
+                ty,index=self.expr(x[1]);self.need(x[1][1],ty,'u32')
+                args=f'i32 {index}'
+            elif text:
+                if x[1][0]=='lit' and x[1][1].text.startswith('"'):
+                    ptr,n=self.utf8_literal(x[1],4096)
+                else:
+                    source=self.owner_token(x[1])
+                    if source is None:raise Error(t,'expected text literal or named string')
+                    item=self.owned(source)
+                    if not isinstance(item,Owned) or not item.text:raise Error(t,'expected string_utf8')
+                    ptr,n=self.owner_view(item)
+                args=f'ptr {ptr}, i32 {n}'
+            else:
+                ty,value=self.expr(x[1]);self.need(x[1][1],ty,owner.item)
+                args='ptr '+self.spill(ty,value)
+            if not text:args+=f', i32 {INTEGERS[owner.item]//8}'
+            fn='moraine_'+('text' if text else '')+t.text
+            status=self.result(f'call i32 @{fn}(ptr {owner.pointer}, {args})')
+            return 'bool',self.result(f'icmp ne i32 {status}, 0')
         if t.text in ('map_put','map_get','map_remove','map_clear'):
             return self.map_call(t,x)
         if t.text in ('str_append','str_append_slice','str_scalars','str_clear'):
             return self.string_call(t,x)
+        if t.text in ('textvec_copy_at','textvec_replace_move'):
+            if len(x)!=3 or self.owner_token(x[0]) is None or self.owner_token(x[2]) is None:
+                raise Error(t,'expected text vector, u32 index and named text owner')
+            ty,index=self.expr(x[1]);self.need(x[1][1],ty,'u32')
+            queue=self.owned(self.owner_token(x[0]))
+            text=self.owned(self.owner_token(x[2]))
+            if not isinstance(queue,Owned) or queue.item!='string_utf8' or not isinstance(text,Owned) or not text.text:
+                raise Error(t,'expected vec<string_utf8> and string_utf8')
+            self.access(t,queue,t.text=='textvec_replace_move');self.access(t,text,True)
+            status=self.result(f'call i32 @moraine_{t.text}(ptr {queue.pointer}, i32 {index}, ptr {text.pointer})')
+            return 'bool',self.result(f'icmp ne i32 {status}, 0')
         if t.text in ('textvec_push_move','textvec_pop_move','textvec_at_len','textvec_payload_capacity'):
             if len(x)!=(1 if t.text=='textvec_payload_capacity' else 2) or self.owner_token(x[0]) is None:
                 raise Error(t,'textvec operation requires a named owning text vector')
@@ -2564,6 +2615,7 @@ def project(argv):
     ap=argparse.ArgumentParser(prog='moraine project',description='Build an offline package project without network access or hooks.')
     ap.add_argument('action',choices=['init','lock','check','build','run','test','capabilities'])
     ap.add_argument('--debug',action='store_true')
+    ap.add_argument('--debug-frontend',help='build with source locations from a locked frontend entry')
     ap.add_argument('--project',type=Path,default=Path('.'),help='project directory; run preserves the caller working directory for program arguments')
     ap.add_argument('--locked',action='store_true')
     ap.add_argument('--library',action='store_true',help='build a locked pure scalar C ABI static library bundle')
@@ -2574,6 +2626,10 @@ def project(argv):
     split=argv.index('--') if '--' in argv else len(argv)
     args=ap.parse_args(argv[:split])
     passthrough=argv[split+1:]
+    if args.debug_frontend is not None:
+        if args.action!='build' or not args.locked or args.profile!='hosted':
+            ap.error('--debug-frontend requires project build --locked')
+        args.debug=True
     if args.library and (args.action!='build' or not args.locked or args.debug or args.target or args.profile!='hosted'):
         ap.error('--library requires project build --locked, native host, without --debug/--target')
     if (passthrough and args.action!='run') or (args.action in ('run','test') and args.target):
@@ -2608,6 +2664,12 @@ def project(argv):
             source=source/piece
             if source.is_symlink():raise ValueError('manifest entry may not contain a symbolic link')
         graph=resolve_project(manifest,config,args.locked)
+        source_map=None
+        if args.debug_frontend is not None:
+            from moraine_frontends import load
+            hook=getattr(load(args.debug_frontend),'debug_map',None)
+            if not hook:raise ValueError('frontend does not support debug locations')
+            source_map=hook(root,graph)
         if args.library:return build_c_library(root,source,config,graph)
         if args.action=='capabilities':
             from moraine_capabilities import report
@@ -2639,7 +2701,7 @@ def project(argv):
                 from moraine_bare import main as bare_main
                 result=bare_main(['app-build',str(source),'-o',str(stage)],package_graph=graph)
             else:
-                result=main(['build',str(source),'-o',str(stage),*target,*(['--debug'] if args.debug else [])],package_graph=graph)
+                result=main(['build',str(source),'-o',str(stage),*target,*(['--debug'] if args.debug else [])],package_graph=graph,source_map=source_map)
             if result:return result
             staged_symbols=Path(str(stage)+'.debug')
             if staged_symbols.exists():os.replace(staged_symbols,symbols)
@@ -2732,11 +2794,32 @@ def sdk(argv):
         print('moraine sdk: '+str(err),file=sys.stderr);return 1
 
 
-def main(argv=None,package_graph=None):
+def main(argv=None,package_graph=None,source_map=None):
     argv=sys.argv[1:] if argv is None else argv
-    if argv and argv[0]=='zh':
-        from moraine_zh import main as zh
-        return zh(argv[1:])
+    from moraine_frontends import FRONTENDS, dispatch
+    if argv and (argv[0] in FRONTENDS or argv[0]=='frontend'):
+        return dispatch(argv)
+    if argv and argv[0] in ('upgrade','versions','use','rollback','uninstall'):
+        from moraine_sdk import main as manage_sdk
+        return manage_sdk(argv)
+    if argv and argv[0]=='web':
+        from moraine_web import main as web
+        return web(argv[1:])
+    if argv and argv[0]=='orm':
+        from moraine_orm import main as orm
+        return orm(argv[1:])
+    if argv and argv[0] in ('search','add','update','remove','list','publish'):
+        from moraine_deps import main as deps
+        return deps(argv)
+    if argv and argv[0]=='new':
+        from moraine_frontends import new_project
+        return new_project(argv[1:])
+    if argv and argv[0]=='dev':
+        from moraine_dev import main as dev
+        return dev(argv[1:])
+    if argv and argv[0]=='run':
+        from moraine_frontends import run_project
+        return run_project(argv[1:],project)
     if argv and argv[0]=='release':
         from moraine_release import main as release
         return release(argv[1:])
@@ -2764,7 +2847,7 @@ def main(argv=None,package_graph=None):
             print('Usage: moraine lsp',file=sys.stderr);return 2
         from moraine_lsp import serve
         return serve()
-    ap=argparse.ArgumentParser(description=__doc__,epilog='Also: moraine project {check,build,run,test} moraine bare {build,check,boot,console}, moraine quickstart {list,create,export}, and moraine lsp (stdio).')
+    ap=argparse.ArgumentParser(description=__doc__,epilog='Also: moraine new DIR [--template NAME], moraine run, moraine dev, moraine search/add/list/update/remove/publish, moraine upgrade/versions/use/rollback/uninstall, moraine orm {demo,generate}, moraine web {demo,routes}, moraine frontend list, moraine project {check,build,run,test} moraine bare {build,check,boot,console}, moraine quickstart {list,create,export}, and moraine lsp (stdio).')
     ap.add_argument('--version',action='version',version='Moraine '+VERSION)
     ap.add_argument('command',choices=['check','ir','build','obj','shared','header'])
     ap.add_argument('--debug',action='store_true',help='emit source-linked DWARF with scalar variables')
@@ -2782,7 +2865,7 @@ def main(argv=None,package_graph=None):
         if args.link and args.command not in ('build','shared'):ap.error('--link only works with build or shared')
         if args.debug and args.command in ('check','header'):ap.error('--debug only applies to ir, obj, build or shared')
         parsed=graph.parse(args.source)
-        compiler=Compiler(parsed,target,DebugInfo(args.source.resolve(),graph.sources) if args.debug else None)
+        compiler=Compiler(parsed,target,DebugInfo(args.source.resolve(),graph.sources,source_map) if args.debug else None)
         module=compiler.compile()
         from moraine_capabilities import enforce
         enforce(graph,parsed,package_graph)
@@ -2854,10 +2937,6 @@ def main(argv=None,package_graph=None):
                     export_file.write_text('{ global: '+'; '.join(exports)+'; local: *; };\n',encoding='utf-8')
                     flags+=['-Xlinker','--version-script','-Xlinker',str(export_file)]
                     flags+=['-shared','-Xlinker','-soname','-Xlinker',output.name,'-Xlinker','--no-undefined']
-            if graph.hosted and debug_sidecar:
-                host_obj=Path(d)/'host.o'
-                subprocess.run([*native,*debug_flags,'-c',str(STDLIB/'host.c'),'-o',str(host_obj)],check=True)
-                trailing=[str(host_obj)]+([str(STDLIB/'vector.c')] if compiler.vector else [])+([str(STDLIB/'map.c')] if compiler.mapping else [])+([str(STDLIB/'textmap.c')] if compiler.textmapping else [])+([str(STDLIB/'task.c'),'-pthread'] if compiler.parallel else [])
             if STD_MODULES['std:sqlite'] in graph.modules:
                 if not (darwin or '-linux' in target):ap.error('std:sqlite supports local macOS/Linux hosted executables')
                 trailing.extend([str(STDLIB/'sqlite.c'),'-lsqlite3' if darwin else '-Wl,-l:libsqlite3.so.0'])
@@ -2917,6 +2996,15 @@ def main(argv=None,package_graph=None):
                 if '-lmysqlclient' not in libs or any(not (re.fullmatch(r'-L/[^\r\n]+|-l[A-Za-z0-9_]+',x) or x=='-pthread') for x in libs):
                     raise ValueError('std:mysql unsupported linker flags from mysql_config')
                 trailing.extend([*includes,str(STDLIB/'mysql.c'),str(STDLIB/'mysql_sql.c'),*libs])
+            if debug_sidecar:
+                # Keep every runtime object alive until dsymutil reads its DWARF.
+                cflags=[v for v in trailing if v.startswith(('-I','-D')) or v=='-pthread']
+                for i,value in enumerate(trailing):
+                    if not value.endswith('.c') or Path(value).parent!=STDLIB:continue
+                    runtime_obj=Path(d)/(Path(value).stem+'.o')
+                    subprocess.run([*native,*debug_flags,*cflags,'-c',value,'-o',str(runtime_obj)],check=True)
+                    trailing[i]=str(runtime_obj)
+                trailing=[v for v in trailing if not v.startswith(('-I','-D'))]
             result=subprocess.call([*native,*debug_flags,*flags,str(obj),*[str(x.resolve()) for x in args.link],*trailing,'-o',str(output.resolve())])
             if result==0 and debug_sidecar:
                 subprocess.run(['dsymutil','--flat',str(output.resolve()),'-o',str(symbols.resolve())],check=True)

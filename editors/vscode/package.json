@@ -3,7 +3,7 @@
   "displayName": "Moraine Language / 中文编程",
   "description": "Moraine and deterministic Chinese syntax with explicit, local SDK language-server connection.",
   "publisher": "moraine-local",
-  "version": "0.100.0",
+  "version": "0.120.0",
   "engines": {
     "vscode": "^1.82.0"
   },
@@ -11,6 +11,7 @@
     "Programming Languages"
   ],
   "contributes": {
+    "breakpoints": [{ "language": "moraine-zh" }, { "language": "moraine" }],
     "languages": [
       {
         "id": "moraine",

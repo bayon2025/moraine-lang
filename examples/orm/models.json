@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0",
+  "models": [
+    {"name": "User", "zh": "用户", "table": "users", "fields": [
+      {"name":"name", "zh":"姓名", "type":"text"}
+    ]},
+    {"name": "Order", "zh": "订单", "table": "orders", "fields": [
+      {"name":"user_id", "zh":"用户编号", "type":"i32", "references":"User"},
+      {"name":"title", "zh":"标题", "type":"text"},
+      {"name":"amount", "zh":"金额分", "type":"i64"}
+    ]}
+  ]
+}

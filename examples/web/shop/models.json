@@ -1,0 +1,33 @@
+{
+  "version": "0.13.0",
+  "models": [
+    {"name": "User", "zh": "用户", "table": "users", "objects":true, "find_json":true, "fields": [
+      {"name":"name", "zh":"姓名", "type":"text"}
+    ]},
+    {"name": "Order", "zh": "订单", "table": "orders", "objects":true, "relations":["user_id"], "fields": [
+      {"name":"user_id", "zh":"用户编号", "type":"i32", "references":"User"},
+      {"name":"title", "zh":"标题", "type":"text"},
+      {"name":"amount", "zh":"金额分", "type":"i64"}
+    ]},
+    {"name":"Product","zh":"商品","table":"products","objects":true,"find_json":true,"decrement":"stock",
+     "queries":[
+       {"name":"stock_range","zh":"库存区间查询","where":[["stock",">="],["stock","<="]],"sort":"stock","order":"desc"}
+     ],
+     "fields":[
+      {"name":"name","zh":"名称","type":"text"},
+      {"name":"stock","zh":"库存","type":"i32"}
+    ]},
+    {"name":"Purchase","zh":"采购单","table":"purchases","objects":true,
+     "relations":["user_id"],
+     "summary":{"by":"user_id","sum":"quantity"},
+     "queries":[
+       {"name":"by_buyer_product","zh":"筛选采购单","where":["user_id","product_id"],"order":"desc"}
+     ],
+     "fields":[
+      {"name":"user_id","zh":"用户编号","type":"i32","references":"User"},
+      {"name":"product_id","zh":"商品编号","type":"i32","references":"Product"},
+      {"name":"quantity","zh":"数量","type":"i32"},
+      {"name":"title","zh":"标题","type":"text"}
+    ]}
+  ]
+}

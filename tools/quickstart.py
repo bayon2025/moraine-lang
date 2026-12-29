@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -11,6 +12,9 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = {
+    "web": "web/provider",
+    "orm": "orm",
+    "pricing": "zh-module-library",
     "records": "json-service/provider",
     "recordcrud": "record-crud/provider",
     "mysqlrecords": "mysql-records/provider",
@@ -23,6 +27,8 @@ EXAMPLES = {"api": "json-service", "crud": "record-crud", "mysql": "mysql-record
             "desktop": "desktop-canvas", "chat": "configured-desktop"}
 STARTERS = {**{name: path + "/app" for name, path in EXAMPLES.items()},
             **{"zh-" + name: path + "/zh-app" for name, path in EXAMPLES.items()},
+            "zh-web": "web/zh-app", "zh-shop": "web/shop", "zh-admin": "web/admin",
+            "zh-orm": "orm/zh-app",
             "zh-crud-dev": "record-crud/zh-dev-app",
             "zh-rest-dev": "record-crud/zh-rest-dev-app"}
 DIRECT_STARTERS = {
@@ -30,7 +36,7 @@ DIRECT_STARTERS = {
     "zh-direct-http": ("http.zh", "directhttp", ["heap", "stdout", "stderr", "net.loopback"]),
     "zh-direct-sqlite": ("sqlite.zh", "directdb", ["heap", "db.local"]),
 }
-TEMPLATES = sorted(set(STARTERS) | set(DIRECT_STARTERS))
+TEMPLATES = sorted(set(STARTERS) | set(DIRECT_STARTERS) | {"starter", "zh-hello", "zh-records", "zh-collections", "zh-filter", "zh-objects"})
 
 
 
@@ -47,6 +53,18 @@ def export(name, directory, work, visiting=()):
     if name in visiting:
         raise ValueError("cycle in SDK extension catalog")
     source = ROOT / "examples" / PACKAGES[name]
+    if name == "orm":
+        archive = directory / "orm.morpkg"
+        if not archive.exists():
+            cli("orm", "generate", source / "models.json", "-o", work / "models")
+            shutil.copyfile(work / "models/orm.morpkg", archive)
+        return [archive]
+    if name == "pricing":
+        author = source
+        source = work / "pricing"
+        source.mkdir()
+        shutil.copyfile(author / "pricing.json", source / "moraine.json")
+        (source / "lib.mor").write_bytes(cli("zh", "transpile", author / "lib.zh"))
     cfg = manifest(source)
     if cfg["name"] != name:
         raise ValueError("SDK extension name mismatch")
@@ -85,6 +103,16 @@ def publish(staged, target):
         raise
 
 
+def catalog():
+    for name, path in PACKAGES.items():
+        source = ROOT / "examples" / path
+        if name == "orm":
+            yield name, json.loads((source / "models.json").read_text(encoding="utf-8"))["version"]
+        else:
+            cfg = json.loads((source / "pricing.json").read_text(encoding="utf-8")) if name == "pricing" else manifest(source)
+            yield name, cfg["package_version"]
+
+
 def run(argv=None):
     parser = argparse.ArgumentParser(prog="moraine quickstart", description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -95,17 +123,17 @@ def run(argv=None):
     p = commands.add_parser("create", help="create a new locked project; no native build or run")
     p.add_argument("template", choices=TEMPLATES)
     p.add_argument("directory", type=Path)
-    p.add_argument("--port", type=int, help="listen port (0 or 1024–65535) for zh-crud-dev or zh-rest-dev")
+    p.add_argument("--port", type=int, help="listen port (0 or 1024–65535) for web, shop or development service templates")
     args = parser.parse_args(argv)
     if args.action == "create" and args.port is not None:
-        if args.template not in ("zh-crud-dev", "zh-rest-dev"):
-            parser.error("--port is only for zh-crud-dev and zh-rest-dev")
+        if args.template not in ("zh-crud-dev", "zh-rest-dev", "zh-web", "zh-shop", "zh-admin"):
+            parser.error("--port is only for zh-crud-dev, zh-rest-dev, zh-web, zh-shop and zh-admin")
         if args.port != 0 and not 1024 <= args.port <= 65535:
             parser.error("--port must be 0 or 1024–65535")
     if args.action == "list":
         print("Extensions (name@version):")
-        for name, path in PACKAGES.items():
-            print(f"  {name}@{manifest(ROOT / 'examples' / path)['package_version']}")
+        for name, version in catalog():
+            print(f"  {name}@{version}")
         print("Templates: " + ", ".join(TEMPLATES))
         return
     target = args.directory.parent.resolve(strict=True) / args.directory.name
@@ -124,7 +152,18 @@ def run(argv=None):
             publish(archives, target)
         else:
             project = work / "project"
-            if args.template in DIRECT_STARTERS:
+            name = target.name.lower()
+            if not re.fullmatch(r"[a-z][a-z0-9_-]{0,62}", name):
+                name = "app"
+            if args.template == "starter":
+                cli("project", "init", "--template", "starter", "--name", name, "--project", project)
+            elif args.template in ("zh-hello", "zh-records", "zh-collections", "zh-filter", "zh-objects"):
+                project.mkdir(mode=0o700)
+                example = args.template.removeprefix("zh-")+".zh"
+                shutil.copyfile(ROOT / "examples/chinese" / example, project / "main.zh")
+                (project / "moraine.json").write_text(json.dumps({"version": 1, "name": name,
+                    "entry": "main.mor", "capabilities": ["heap", "stdout", "stderr"]})+"\n", encoding="utf-8")
+            elif args.template in DIRECT_STARTERS:
                 source, name, caps = DIRECT_STARTERS[args.template]
                 project.mkdir(mode=0o700)
                 shutil.copyfile(ROOT / "examples" / "zh-direct-stdlib" / source, project / "main.zh")
@@ -136,16 +175,25 @@ def run(argv=None):
             if args.port is not None:
                 entry = project / "main.zh"
                 source_text = entry.read_text(encoding="utf-8")
-                old = "(8765, 100000, 允许修改)"
+                if args.template in ("zh-web", "zh-shop", "zh-admin"):
+                    old, new = "网页.监听(0)", f"网页.监听({args.port})"
+                else:
+                    old, new = "(8765, 100000, 允许修改)", f"({args.port}, 100000, 允许修改)"
                 if source_text.count(old) != 1:
                     raise ValueError("development template port marker mismatch")
-                entry.write_text(source_text.replace(old, f"({args.port}, 100000, 允许修改)"), encoding="utf-8")
-            if (project / "main.zh").exists():
-                (project / "main.mor").write_bytes(cli("zh", "lower", "--project", project, project / "main.zh"))
+                entry.write_text(source_text.replace(old, new), encoding="utf-8")
             for alias, dep in manifest(project).get("dependencies", {}).items():
                 name = dep["path"].split("/")[-1]
-                paths = export(name, archives, work)
+                if args.template in ("zh-shop", "zh-admin") and name == "orm":
+                    cli("orm", "generate", project / "models.json", "-o", work / "models")
+                    paths = [work / "models/orm.morpkg"]
+                else:
+                    paths = export(name, archives, work)
                 cli("package", "install", "--project", project, "--alias", alias, *paths)
+            if (project / "main.zh").exists():
+                (project / "main.mor").write_bytes(cli("zh", "lower", "--project", project, project / "main.zh"))
+            if args.template in ("zh-shop", "zh-admin"):
+                shutil.copyfile(work / "models/schema.sql", project / "schema.sql")
             cli("project", "lock", "--project", project)
             cli("project", "check", "--locked", "--project", project)
             publish(project, target)

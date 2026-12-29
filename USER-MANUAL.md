@@ -1,0 +1,259 @@
+# Moraine 开发者使用手册
+
+Moraine 是 Apache-2.0 开源、静态类型的系统编程语言及源码 SDK，当前仍为 0.120.0 开发者预览。英文核心、中文源码前端、标准库和第三方扩展是不同层次；中文前端没有 AI 模型、Token 或在线依赖。本文介绍当前源码具备的能力与使用方式，不代表发行候选已发布到公开下载站，也不代表稳定 1.0。
+
+使用 `moraine web admin-demo` 运行本机 MySQL 团队管理 API，或用 `moraine new admin --template zh-admin` 创建项目。[多账号会话、角色权限和事务示例](examples/web/README.md#中文团队管理后台)
+
+用 `moraine new api --template zh-web --port 8765` 创建中文 API，再运行 `moraine dev --project api --serve`。保存源码并编译成功后自动重启。[开发模式与商城参数](examples/web/README.md)
+
+VS Code 启动语言服务后，在商城模板中输入 `设 数据 = 用户资料.` 可以查看查询、创建、更新等候选。输入 `.排序(` 后通过“触发建议”查看当前模型字段。[中文补全示例](CHINESE.md)
+
+使用 [中文开发指南](CHINESE.md) 练习格式化、跳转到包源码、查找引用、重命名和 LLDB 断点调试。升级前可用 `moraine upgrade --dry-run` 加完整的归档或签名源选项预览。使用 `moraine versions --verify` 校验本地已安装版本。
+
+## 1. 安装工具链
+
+需要多版本管理时，请先核验离线安装包，再使用 `python3 moraine-0.120.0-install.pyz --managed` 并执行打印的 PATH 设置。通过 `moraine versions` 查看，`moraine use 版本号` 切换。[升级、卸载及目录说明](INSTALL.md#多版本安装与切换)
+
+### 1.1 可执行的离线安装
+
+准备 Python 3.11/3.12 与本机 Clang/LLVM、C 工具链；macOS 若缺编译器，先由使用者从官方途径准备 Xcode Command Line Tools。Linux 可设置受信 LLVM 动态库 `MORAINE_LLVM_LIBRARY` 的绝对路径。当前测试矩阵及可选依赖见 [安装说明](INSTALL.md) 与 [验证记录](VALIDATION.md)。Windows 尚未验收。
+
+取得可信发布者提供的同版本 `moraine-0.120.0-install.pyz` 后，先核对独立可信渠道给出的 SHA-256，然后执行：
+
+~~~sh
+shasum -a 256 moraine-0.120.0-install.pyz
+python3 moraine-0.120.0-install.pyz
+export PATH="$HOME/.local/share/moraine/0.120.0:$PATH"
+moraine --version
+moraine doctor
+~~~
+
+Linux 可用 `sha256sum`。安装器内含已校验的 SDK 源码归档与中文插件，实际编译执行求和样例后才安装至新目录；不会覆盖旧版本或修改 shell 配置。亦可传 `--prefix /绝对路径/新目录` 并使用输出的 PATH。没有可信安装器时，可匿名 HTTPS 克隆公开仓库，检出可信提交 SHA，执行 [GitHub 源码入门](GETTING-STARTED.md)。不要用来自未知站点的程序验证自身。
+
+开发者候选可在独立临时目录构建并自检离线安装器（维护者流程，不是已发布产物）：
+
+~~~sh
+work="$(mktemp -d)"
+moraine release installer -o "$work/moraine-preview-install.pyz"
+python3 "$work/moraine-preview-install.pyz" --prefix "$work/installed"
+"$work/installed/moraine" --version
+~~~
+
+### 1.2 Rust/Go 式在线安装候选
+
+初次安装仍须独立验证可信 bootstrap 与签名公钥指纹，而不是直接执行未知网络脚本。版本化 bootstrap 支持：
+
+- 固定选择 SDK 版本；HTTPS 拉取签名索引和该版本归档；
+- 验证独立 Ed25519 签名、公钥指纹、索引期限及单调序号，核对归档长度、SHA-256 与内部清单；
+- 在独立临时目录真实编译运行中文样例，成功后才原子切换 `current`；保留已有版本；
+- 显式选择已接受且保留的本地版本进行回滚，不降低签名索引防回滚状态。不会自动安装系统依赖或改 PATH。
+
+以下是候选的使用命令形式，变量需指向实际审核过的发布者资料。静态文件来源应直接返回 HTTPS 200、精确 Content-Length，不使用跳转。GitHub Releases 下载链接若发生 CDN 重定向，当前候选不会跟随；可另行配置经审核的静态 HTTPS 来源（例如实际部署后的项目静态站点）。当前没有正式部署的 SDK HTTPS 地址、正式签名公钥或公开 bootstrap 下载链接，不要将示例当作真实公共服务。
+
+~~~sh
+# BOOTSTRAP：独立验证过 SHA-256 的本地 bootstrap.pyz
+# SDK_URL：实际获授权的 HTTPS SDK 索引目录
+# PUBLIC_KEY：独立渠道核对的 Ed25519 PEM 公钥
+# FINGERPRINT：公钥 SPKI DER 的 SHA-256（64 位小写十六进制）
+python3 "$BOOTSTRAP" install --url "$SDK_URL" --version "$VERSION" \
+  --public-key "$PUBLIC_KEY" --fingerprint "$FINGERPRINT"
+export PATH="$HOME/.local/share/moraine/sdk/current:$PATH"
+moraine --version
+python3 "$BOOTSTRAP" status
+python3 "$BOOTSTRAP" rollback --version "$PREVIOUS_VERSION"
+~~~
+
+在线候选需本机 OpenSSL Ed25519 支持，Python 和原生编译器仍由使用者准备。网络访问显式触发；不使用代理、不接受重定向，仅 HTTPS 固定来源文件，默认拒绝回环/私网，IPv6 未支持。同一安装根固定公钥，当前 SDK bootstrap 不提供自动密钥轮换。已接受索引及版本历史保存在用户目录（最多 32 个已观察版本），普通回滚不会降低序号。首次访问未过期旧签名、系统时钟或本机状态被同权限程序篡改并非可保证防御；没有透明日志或自动安全更新。签名确认来源与字节一致性；自检是隔离工作目录，不是 OS 权限沙箱，只有可信发布者的 SDK 才应被执行。严格源码归档清单若随新 SDK 变化，需更新并独立核验 bootstrap。
+
+### 1.3 发布者如何准备
+
+审核源码、分配新的 SDK 版本号（同一版本不得对应两份不同内容，当前未正式发行能力不可覆盖历史 0.100.0 归档），完整运行各平台 CI，再生成确定性源码归档和 bootstrap：
+
+~~~sh
+out="$(mktemp -d)"
+moraine release build -o "$out/moraine-source.tar.gz"
+moraine release verify "$out/moraine-source.tar.gz"
+moraine release bootstrap -o "$out/moraine-bootstrap.pyz"
+moraine release installer -o "$out/moraine-install.pyz"
+shasum -a 256 "$out/moraine-bootstrap.pyz" "$out/moraine-install.pyz"
+~~~
+
+发布者在独立受保护环境签发 SDK 索引，私钥不得进入仓库、SDK 或用户设备。下例要求事先取得正式私钥；仅列实际验证通过的平台。
+
+~~~sh
+# EXPIRES：UTC Unix 秒，未来且至多 90 天。
+# SEQUENCE：发行者严格单调递增的索引序号。
+moraine release sign-sdk --sequence "$SEQUENCE" --expires "$EXPIRES" \
+  --platform darwin-x86_64 --private-key "$SDK_SIGNING_KEY" \
+  --output "$out/signed-sdk" "$out/moraine-source.tar.gz"
+~~~
+
+可重复指定 `--platform`，多个不同版本归档可作为位置参数。输出本地 `sdk-index.json`、`sdk-index.sig`、按 SHA-256 命名的归档；单独分发 bootstrap、公钥及独立渠道核对的指纹和摘要。真正上线仍需审核发行版本、正式密钥治理、可信分发来源及平台验证；此命令不上传、不创建 Tag、不发布 GitHub Release。
+
+## 2. 创建第一个项目
+
+项目应与 SDK 保持独立，进入希望存放项目的目录：
+
+~~~sh
+moraine new hello
+cd hello
+moraine run
+# 修改 main.mor 后
+moraine project check
+moraine project lock
+moraine project run --locked
+moraine project test --locked
+~~~
+
+中文版本：
+
+~~~sh
+cd ..
+moraine new cn-hello --zh
+cd cn-hello
+moraine run
+~~~
+
+把 `main.zh` 修改为：
+
+~~~text
+函数 主() 返回 整数
+    输出 "你好，Moraine！"
+    返回 0
+~~~
+
+~~~sh
+moraine run --prepare
+moraine run
+~~~
+
+中文前端确定性生成普通 Moraine，`--prepare` 检查后更新派生入口与锁；普通 run 不擅自改锁。单文件可执行 `moraine zh check example.zh`、`moraine zh run example.zh`。详细语法见 [中文编程](CHINESE.md) 与 [核心语言规范](SPEC.md)。
+
+## 3. 编辑器与中文插件
+
+中文前端作为 SDK 的独立扩展随 SDK 安装，不需额外登录或模型，也不需要写入核心编译器。编辑器插件与中文前端不是同一个包。
+
+VS Code 1.82+ 可安装现有本地 VSIX。自行打包时从可信 SDK 副本的 `editors/vscode` 目录使用 Node 22+、npm：
+
+~~~sh
+npm ci --ignore-scripts
+npm test
+npm run package:local -- --out /tmp/moraine-language.vsix
+~~~
+
+执行 Install from VSIX，在可信项目选择 `Moraine: Select Local SDK`、`Moraine: Start Language Server`。语言服务 `moraine lsp`（stdio）不自动执行项目、编辑锁或下载包。Marketplace 尚未正式发布；其他编辑器的 VSIX 兼容性以实际支持为准。详见 [编辑器接入](editors/README.md)。
+
+## 4. Web、MySQL、ORM 与实际业务
+
+### 4.1 本机普通 Web
+
+~~~sh
+moraine quickstart list
+moraine new api --template zh-web
+cd api
+moraine project build --locked
+./.moraine/server
+~~~
+
+终端输出实际监听端口。另一终端访问 `curl --noproxy '*' http://127.0.0.1:端口/health`，Ctrl+C 停止。独立 Vue 3 示例见 [前后端联调](examples/vue-records/README.md)，Node 不是核心依赖。
+
+### 4.2 商城后端 MySQL 示例
+
+当前商城模板使用 **Web 0.9.0、ORM 0.13.0**。真实验证需已安装的 Oracle MySQL 8.x 客户端开发库与本地服务。自测优先使用 SDK 内置隔离 fixture：
+
+~~~sh
+moraine web demo
+# 或生成自己的独立商城工程
+moraine new shop --template zh-shop
+cd shop
+moraine project build --locked
+~~~
+
+`web demo` 使用独立临时 Unix socket、合成账号和数据库，不连接现有业务库。真正运行自己的工程，先在获授权数据库审阅并执行生成的 `schema.sql`，授予必要最小权限，按 [商城使用说明](examples/web/README.md) 提供权限 0600 的独立配置，再运行 `./.moraine/shop /绝对路径/config.json`。配置或凭据不得提交 Git。
+
+商城覆盖用户、商品、订单 CRUD，采购创建/详情/列表/统计，通过事务保持库存与采购记录一致。中文 ORM 当前写法：
+
+~~~text
+函数 用户订单(连接: 整数, 编号: 整数) 返回 结果<文本, 字节>
+    设 用户 = 用户资料.查询(编号)
+    设 订单列表 = 用户.关联查询(订单资料).排序(编号, 降序).限制(10).获取全部()
+    设 正文 = JSON.序列化(订单列表)
+    返回 成功(移动 正文)
+
+接口 获取 "/users/page" 用户分页
+    返回 统一分页 用户资料
+~~~
+
+模型及关系来自 schema 清单而非核心内置类型；父子需启用 objects，子模型显式 references/relations。支持 `.包含(订单资料, "orders")` 嵌套列表、一对多关系、条件分组 OR/AND、聚合统计、计数、排序、分页及中文 `事务(连接, 保存采购(...))` 自动提交/错误回滚。统一分页输出 `{total,page,limit,offset,items}`，默认 page=1、limit=20，每个父记录最多 127 子项，超限失败。详见 [ORM 模型清单](examples/orm/README.md) 与 [中文语法](CHINESE.md)。
+
+商城支持管理员令牌和可选的只读令牌，详见[权限配置与访问范围](examples/web/README.md)。以下常见业务 API 使用管理员令牌。
+
+- `GET /users/page`、`GET /products/page`：统一分页；
+- `GET /orders/page?user_id=1`、`GET /users/with-orders/page`：关联及包含；
+- `GET /purchases/page?user_id=1`、`GET /purchases/search/page?user_id=1&product_id=1`：过滤后分页；
+- `GET /products/available/page?name=茶杯&min=0&max=20`：筛选后的总数与分页。
+
+旧数组 API 保留。公网 TLS、每用户鉴权、审计、生产高并发与运维不在已验收范围；这是经过真实 DB/HTTP 验证的本地开发模板。
+
+### 4.3 桌面及其他目标
+
+另有 `desktop`/`zh-desktop` 原生 SDL2 画布、配置化聊天样例、SQLite CRUD、HTTP/TCP 和 QEMU 小内核演示。使用 `moraine quickstart list` 选择模板。桌面/模型、数据库和内核各有独立依赖，不包含生产级 GUI 框架或任意 AI 服务开箱能力；详见 [快速入门](GETTING-STARTED.md)。
+
+## 5. 使用和发布扩展
+
+生态包是普通源码模块。程序依赖由 `moraine.json` 声明精确版本，内容锁记录版本、相对路径与依赖指纹；运行、检查、LSP 不自动下载。
+
+~~~sh
+moraine quickstart list
+moraine add pricing --dry-run
+moraine add pricing
+moraine list
+~~~
+
+用 `moraine search` 查找内置包。独立中文库可执行 `moraine publish --cache ../cache` 发布到本地缓存，消费项目用 `moraine update 别名 --cache ../cache --dry-run` 预览升级。参见[两个工程的完整操作](PACKAGES.md#第三十六批--搜索发布和升级)。
+
+这是 SDK 随附的离线样例，并非远程包市场。用 `导入 定价 "pkg:pricing"` 或 `import pricing "pkg:pricing";`，按公开接口开发。SDK 扩展可导出独立归档：
+
+~~~sh
+moraine quickstart export pricing ./export-pricing
+moraine package verify ./export-pricing/pricing.morpkg
+moraine package interface ./export-pricing/pricing.morpkg
+~~~
+
+自己的库请新建 library 项目，填写 package_version、显式声明 capabilities 与依赖，公开 `pub fn` 或中文 `模块`/`公开 函数`，检查与打包：
+
+~~~sh
+moraine project init --template library --project my-library
+# 完成源码、清单及公开接口后
+moraine project lock --project my-library
+moraine project check --locked --project my-library
+moraine package pack --project my-library -o ./my-library.morpkg
+moraine package verify ./my-library.morpkg
+moraine package interface ./my-library.morpkg
+~~~
+
+依赖归档及接口对比见 [包接口检查和包规范](PACKAGES.md)。包内容 SHA-256 不等于作者签名或代码安全；消费者显式审核 capability，安装不执行脚本，不会授予权限。
+
+共享包正式发行需独立 Ed25519 签名仓库。已有 `registry trust`（独立公钥指纹）、`registry publish`（本地签名累积快照）、`registry fetch`（显式 HTTPS 获取）、`package resolve --trust`、`project lock` 的流程。密钥轮换、吊销及回滚状态见 [可信包仓库](REGISTRY.md)。SDK 与包仓库索引是不同签名域；不要将 SDK 签名自动当作任意第三方包的信任，亦不要将包签名当作 SDK 发布者认证。以下发行命令仅使用经独立确认的发布者信任和真实密钥，输出本地签名快照：
+
+~~~sh
+moraine registry trust --repo my-repo --public-key "$PACKAGE_PUBLIC_KEY" \
+  --fingerprint "$PACKAGE_FINGERPRINT" --trust publisher.json
+moraine registry publish --repo my-repo --sequence 1 --expires "$PACKAGE_EXPIRES" \
+  --private-key "$PACKAGE_PRIVATE_KEY" --trust publisher.json \
+  --output snapshot1 ./my-library.morpkg
+# 经授权部署到静态 HTTPS 之后，消费者建立自己的独立 trust 文件，再显式获取。
+moraine registry trust --repo my-repo --public-key "$PACKAGE_PUBLIC_KEY" \
+  --fingerprint "$PACKAGE_FINGERPRINT" --trust consumer.json
+moraine registry fetch --url "$PACKAGE_REPO_URL" --trust consumer.json --cache ./package-cache
+moraine package resolve --project ./app --cache ./package-cache --trust consumer.json
+moraine project lock --project ./app
+~~~
+
+后续签名快照使用高于已接受状态的 sequence 及 `--previous snapshot1`，新包使用新版本。消费者升级需要明确 `--update` 后重锁。当前尚无公开包索引、公共上传服务或 IDE 市场。发布者应先维护许可证、版本兼容说明、完整依赖和真实测试，再由获授权的静态 HTTPS 源分发签名快照。
+
+## 6. 预览版验收标准
+
+- 核心语言、中文前端、标准库与应用扩展分别演进；业务 ORM/Web 不硬编码入核心。
+- 使用者可重复初始化、安装普通扩展、锁定依赖、运行样例，错误明确。
+- 发布前审核版本与来源、各平台 CI、原生测试、业务样板、权限边界及文档。预览不承诺 1.0 兼容或生产安全。

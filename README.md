@@ -1,10 +1,21 @@
 # Moraine
 
-Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.100.0** is a developer SDK preview, not a stable language release or a production operating system.
+Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.120.0** is a developer SDK preview, not a stable language release or a production operating system.
 
-Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.100.0 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
+Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.120.0 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
+
+使用 `moraine web admin-demo` 运行本机 MySQL 团队管理 API，或用 `moraine new admin --template zh-admin` 创建项目。[登录、权限和事务示例](examples/web/README.md#中文团队管理后台)
+
+用 `moraine new api --template zh-web --port 8765` 创建中文 API，再运行 `moraine dev --project api --serve`。保存源码并编译成功后自动重启。[开发模式与商城参数](examples/web/README.md)
+
+试用中文包开发时，可以用 `moraine search` 查找包，用 `moraine publish --cache ../cache` 在本地共享库。参见[发布与升级示例](PACKAGES.md)。
 
 ## Start here / 从这里开始
+
+已有可信安装包时可直接[离线安装](INSTALL.md)，无需 Git。安装后用 `moraine new hello --zh` 创建中文工程，
+进入目录运行 `moraine run`。原生工程省略 `--zh`。在项目里运行 `moraine add pricing` 即可试用[中文定价包和离线依赖管理](PACKAGES.md)。使用 `moraine orm demo` 体验[中文商城、MySQL 模型包和迁移](examples/orm/README.md)。运行 `moraine web demo` 可通过真实 HTTP 请求试用[中文 Web 服务与 MySQL 商城](examples/web/README.md)。纯 HTTP 项目可用 `moraine new hello --template zh-web --port 8765`。以下是源码开发方式。
+
+**使用手册 / User guide:** [Moraine 开发者使用手册](USER-MANUAL.md)（安装、中文插件、Web/MySQL/ORM、扩展与签名发行流程）。源码包含版本化签名 SDK 在线 bootstrap 候选；正式公共下载服务、发布密钥与跨平台发行尚未部署。
 
 The source repository is public under Apache-2.0. Anonymous HTTPS clone and clean SDK smoke have been verified. / 源码已按 Apache-2.0 公开，匿名 HTTPS 克隆及干净 SDK 自检已经验证。
 
@@ -13,6 +24,8 @@ git clone https://github.com/bayon2025/moraine-lang.git
 cd moraine-lang
 ./moraine doctor
 ./moraine quickstart list
+./moraine frontend list
+./moraine zh 词典 std:mysql
 ```
 
 - [安装与快速入门](GETTING-STARTED.md)。
@@ -39,6 +52,9 @@ The SDK includes reusable HTTP parsing and a bounded multi-request local [HTTP d
 0.57 adds pure streaming SHA-256 and a native bounded read-only [morhash](examples/morhash) file digest tool. SHA-256 is not authentication. 0.57 增加纯标准库流式 SHA-256 文件摘要，不代表身份认证。
 
 ## Start here / 从这里开始
+
+已有可信安装包时可直接[离线安装](INSTALL.md)，无需 Git。安装后用 `moraine new hello --zh` 创建中文工程，
+进入目录运行 `moraine run`。原生工程省略 `--zh`。在项目里运行 `moraine add pricing` 即可试用[中文定价包和离线依赖管理](PACKAGES.md)。使用 `moraine orm demo` 体验[中文商城、MySQL 模型包和迁移](examples/orm/README.md)。以下是源码开发方式。
 
 Try a native terminal app first. No Rust, Node.js or QEMU is needed for this part. / 建议先做一个终端小程序，这一步不需要 Rust、Node.js 或 QEMU。
 
@@ -72,8 +88,8 @@ Expected output includes `Moraine SDK ready` and `PASS starter-output`. The SDK 
 ```sh
 python3 -m unittest discover -s tests -v
 out="$(mktemp -d)"
-./moraine release build -o "$out/moraine-0.100.0-sdk.tar.gz"
-./moraine release verify "$out/moraine-0.100.0-sdk.tar.gz"
+./moraine release build -o "$out/moraine-0.120.0-sdk.tar.gz"
+./moraine release verify "$out/moraine-0.120.0-sdk.tar.gz"
 ```
 
 The offline SDK has a strict file list and an internal SHA-256 manifest. It does not bundle Python, LLVM, GNU tools or QEMU. See [third-party tooling](THIRD_PARTY_NOTICES.md). Verification checks integrity against the manifest, not who published the archive. Use a trusted source for the archive's outer checksum.
@@ -158,7 +174,7 @@ with precise cross-package identity and exhaustive matching. See the
 
 0.91 validates a real local TLS [synthetic chat-completions client package](examples/model-client/README.md), including typed errors, bounded Bearer and actual JSON array/usage/schema processing; no real model, credential or external service.
 
-0.92 adds optional installed Oracle MySQL 8.x local Unix socket [prepared CRUD package](examples/mysql-records/README.md) with explicit db.mysql.local. No default server discovery, TCP, installation or credentials. Real integration requires existing client headers/library and an isolated server; unsupported platforms fail explicitly.
+0.92 adds optional installed Oracle MySQL 8.x local Unix socket [prepared CRUD package](examples/mysql-records/README.md) with explicit db.mysql.local. No default server discovery, installation or credentials. The current SDK also supports explicit identity-verified TCP/TLS and bounded synchronous connection pools. Real integration requires existing client headers/library and an isolated server; unsupported platforms fail explicitly.
 
 0.93 adds optional hosted SDL2 [native desktop canvas](examples/desktop-canvas/README.md) with real software drawing/readback, bounded own-window events and explicit `ui.desktop` capability. Native/Chinese locked packages share one compiler; no model or business-specific syntax. Linux dummy rendering is not visible desktop validation.
 
@@ -185,7 +201,7 @@ Optional [Vue 3 + Moraine REST development example](examples/vue-records/README.
 
 0.99.5 exposes `moraine quickstart list/create/export` directly and creates ready-to-build Chinese REST projects with optional explicit local ports; the older Python quickstart command remains compatible.
 
-0.99.6 adds read-only live `.zh` diagnostics on the same stdio language server, using the Chinese source map, exact locked packages and actual compiler checks for unsaved drafts. Chinese completion, navigation and formatter are not implemented.
+0.99.6 adds read-only live `.zh` diagnostics on the same stdio language server, using the Chinese source map, exact locked packages and actual compiler checks for unsaved drafts. Chinese completion and same-document navigation are available. Since 0.110.0, use `moraine fmt main.zh` or Format Document in VS Code with the language server running.
 
 0.99.7 provides an optional installable local VS Code-compatible language extension with both `.mor` and `.zh` grammars and explicit, trusted local SDK connection. See [editor extension](editors/README.md); no Marketplace publication or automatic SDK install.
 

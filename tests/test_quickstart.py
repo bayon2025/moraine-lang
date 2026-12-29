@@ -70,7 +70,7 @@ class Quickstart(unittest.TestCase):
         for template in ("zh-direct-codec","zh-direct-http","zh-direct-sqlite"):
             self.assertIn(template.encode(),listing)
             target=self.work/template
-            self.command(QUICK,"create",template,target)
+            self.command(CLI,"new",target,"--template",template)
             self.assertEqual(target.stat().st_mode&0o777,0o700)
             self.assertFalse((target/"vendor").exists())
             self.assertFalse((target/".moraine").exists())
@@ -90,10 +90,10 @@ class Quickstart(unittest.TestCase):
         project=self.work/"zh-direct-http";source=project/"main.zh"
         source.write_text(source.read_text().replace('"/health"','"/status"'))
         self.command(CLI,"zh","prepare","--project",project,"--locked",source)
-        self.command(CLI,"zh","run","--project",project,"--locked",source,code=1)
+        self.command(CLI,"run","--project",project,code=1)
         self.command(CLI,"project","build","--project",project,"--locked")
         import select
-        with subprocess.Popen([project/".moraine/directhttp"],cwd=project,stdout=subprocess.PIPE,stderr=subprocess.PIPE,bufsize=0) as proc:
+        with subprocess.Popen([*CLI,"run","--serve"],cwd=project,stdout=subprocess.PIPE,stderr=subprocess.PIPE,bufsize=0) as proc:
             try:
                 self.assertTrue(select.select([proc.stdout],[],[],10)[0])
                 port=int(proc.stdout.readline());client=http.client.HTTPConnection("127.0.0.1",port,timeout=3)

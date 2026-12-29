@@ -170,3 +170,41 @@ pub fn try_write_some(socket:i32,bytes:borrow [u8],offset:u32,count:u32)->i32 {
             words[4u32],words[5u32],words[6u32],words[7u32]);
     }
 }
+
+// Service opt-in: finish the current request, then stop accepting new work.
+extern "C" fn moraine_net_watch_stop() -> i32;
+extern "C" fn moraine_net_stopping() -> i32;
+pub fn watch_stop() -> i32 {
+    unsafe { return moraine_net_watch_stop(); }
+}
+pub fn stopping() -> bool {
+    unsafe { return moraine_net_stopping()==1; }
+}
+
+// Buffered multiplexed input. Leave an incomplete stream untouched until
+// next_input reports more data. Claim a complete frame before normal reads.
+extern "C" fn moraine_net_next(listener:i32,timeout:i32,limit:i32)->i32;
+extern "C" fn moraine_net_pending(token:i32)->i32;
+extern "C" fn moraine_net_peek(token:i32,offset:u32)->u64;
+extern "C" fn moraine_net_claim(listener:i32,token:i32,per_second:i32)->i32;
+pub fn next_input(listener:i32,timeout:i32,limit:i32)->i32 {
+    unsafe {return moraine_net_next(listener,timeout,limit);}
+}
+pub fn pending(token:i32)->i32 {
+    unsafe {return moraine_net_pending(token);}
+}
+pub fn peek(token:i32,offset:u32)->u64 {
+    unsafe {return moraine_net_peek(token,offset);}
+}
+pub fn claim(listener:i32,token:i32,per_second:i32)->i32 {
+    unsafe {return moraine_net_claim(listener,token,per_second);}
+}
+
+extern "C" fn moraine_net_random_word()->u64;
+pub fn random_word()->outcome<u32,u8> {
+    unsafe {
+        let n:u64=moraine_net_random_word();
+        if n>4294967295u64 {return err::<u32,u8>(1u8);}
+        return ok::<u32,u8>(narrow_u32(n));
+    }
+}

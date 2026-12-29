@@ -1,4 +1,103 @@
-# Moraine 0.19：从新项目到离线锁定
+# Moraine 离线包管理
+
+[完整开发者使用手册](USER-MANUAL.md#5-使用和发布扩展) · [独立签名仓库](REGISTRY.md)。SDK 签名索引与第三方包签名索引是不同信任域。
+
+在已安装 SDK 的路径之外创建项目。已有项目须声明 capabilities 并通过原有锁校验。
+下例中的 pricing 是一个用中文编写的普通包，源码见 [lib.zh](examples/zh-module-library/lib.zh)。
+
+~~~sh
+moraine new 商城 --zh
+cd 商城
+moraine add pricing --dry-run
+moraine add pricing
+moraine list
+~~~
+
+将 main.zh 改为
+
+~~~text
+导入 定价 "pkg:pricing"
+
+函数 主() 返回 整数
+    输出 定价.合计(6, 7)
+    返回 0
+~~~
+
+运行 `moraine run --prepare` 输出 42，之后可直接 `moraine run`。
+移除时先删掉导入和使用代码，运行 `moraine run --prepare` 同步生成入口，再执行
+`moraine remove pricing`。原生项目编辑 .mor 后用 `moraine project lock` 同步。
+
+| 命令 | 作用 |
+|---|---|
+| `moraine quickstart list` | 查看 SDK 随附的包和模板 |
+| `moraine add mysqlrecords --dry-run` | 检查版本、间接依赖及项目缺少的声明权限，不发布改动 |
+| `moraine add ./math.morpkg --dependency ./offset.morpkg --alias calc` | 安装显式归档及完整依赖，以 pkg:calc 导入 |
+| `moraine add number@1.0.0 --cache ../cache` | 从显式本地普通缓存安装指定版本，省略版本时选最高版本，依赖不全则失败 |
+| `moraine list` | 校验锁后显示直接依赖及间接依赖摘要 |
+| `moraine remove calc --dry-run` | 验证删除是否会破坏编译或中文草稿 |
+| `moraine remove calc` | 按别名移除包和它的私有依赖子树 |
+
+这些命令支持 `--project DIR`。add 按精确版本写入清单，不升级同名依赖，不修改权限。
+权限提示仅依据声明，用 `moraine project capabilities --locked` 查看实际导入后的编译审计。
+安装不执行包代码。缓存中的归档按内容验证，不代表签名；签名仓库继续使用
+`package resolve --trust`。快捷编辑仅支持新项目和归档安装的项目，不改写 resolve 管理的快照或手工路径包。
+
+编辑先在临时副本内检查再替换依赖、清单和锁，普通写入失败会尝试回滚。
+请勿同时编辑同一项目。中途强制退出可能留下 .moraine-resolve-lock 和 .moraine-backup-*，
+先检查恢复文件和锁状态，不要直接覆盖。
+
+
+## 第三十六批 · 搜索、发布和升级
+
+`moraine search` 列出 SDK 随附的包，`moraine search mysql` 按包名模糊查找，忽略大小写。加 `--cache DIR` 后只查指定缓存，按包名分组、版本从高到低显示。`--json` 返回含 name、version 和 source 的数组。SDK 中的 orm 是通用模型示例，商城模板另有按商城模型生成的专用 orm。
+
+### 用两个工程试用中文库
+
+在空目录创建 `author/moraine.json` 和 `author/lib.zh`，把以下内容分别写入两个文件。
+
+~~~json
+{"version":1,"name":"pricing","package_version":"0.1.0","entry":"lib.mor","capabilities":[]}
+~~~
+
+~~~text
+模块
+公开 函数 合计(数量: 整数, 单价: 整数) 返回 整数
+    返回 数量 * 单价
+~~~
+
+~~~sh
+moraine publish --project author --cache ./cache --dry-run
+moraine publish --project author --cache ./cache
+moraine search pricing --cache ./cache
+moraine new client --zh
+moraine add pricing --alias calc --project client --cache ./cache
+~~~
+
+把 `client/main.zh` 改为以下代码。
+
+~~~text
+导入 定价 "pkg:calc"
+函数 主() 返回 整数
+    输出 定价.合计(6, 7)
+    返回 0
+~~~
+
+运行 `moraine run --project client --prepare` 输出 42。在作者工程把版本改成 0.2.0、返回表达式改成 `数量 * 单价 + 1`，然后运行以下命令，最后一条会输出 43。
+
+~~~sh
+moraine publish --project author --cache ./cache
+moraine update calc --project client --cache ./cache --dry-run
+moraine update calc@0.2.0 --project client --cache ./cache
+moraine list --project client
+moraine run --project client
+~~~
+
+### 版本和信任范围
+
+- `publish --cache DIR` 只写本地普通缓存，不上传、不签名。缓存目录放在作者工程之外。命令在临时目录检查待发布的归档和精确依赖，间接依赖需要先发布。同名同版本的内容不可替换。
+- 包清单需要精确的 package_version。中文插件在临时目录把同名的独立模块 .zh 转成 .mor，无需手动生成入口。若已有 .mor，内容必须与本次生成结果一致。中文模块暂不导入其他普通包。原生包可携带锁定到内容摘要的依赖。
+- `update 别名` 默认从 SDK 选择版本，`--cache DIR` 改用指定缓存。省略版本时选择最高版本，包括跨主版本。指定版本时必须精确匹配。不降级，不接受同版本不同内容，不修改项目权限。建议先用 `--dry-run` 查看版本变化。升级会检查锁、原生工程与磁盘上的中文草稿，并保留原导入别名。仅支持普通归档安装的直接依赖。
+- 已导入的签名缓存可用 `moraine search --cache ./signed-cache --trust ./trust.json` 验签查询。签名快照仍用 `registry publish` 生成，签名依赖仍用 `package resolve --trust` 管理，详见[签名仓库](REGISTRY.md)。本地普通缓存不提供发布者身份保证。
 
 ## 创建工程
 

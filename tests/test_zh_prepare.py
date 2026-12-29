@@ -4,11 +4,13 @@ import json
 import pathlib
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-import moraine_zh
+from moraine_frontends import load
+moraine_zh = load("zh")
 
 ROOT=pathlib.Path(__file__).resolve().parents[1];CLI=ROOT/'moraine'
 
@@ -36,6 +38,24 @@ class PrepareTests(unittest.TestCase):
 
     def snapshot(self):
         return {str(p.relative_to(self.app)):(p.read_bytes(),p.stat().st_mode&0o777) for p in self.app.rglob('*') if p.is_file()}
+
+    def test_chinese_debug_line_table(self):
+        self.source.write_text('函数 翻倍(数字: 整数) 返回 整数\n    设 合计: 整数 = 数字 * 2\n'
+                               '    返回 合计\n\n函数 主() 返回 整数\n    输出 翻倍(21)\n    返回 0\n')
+        build=[CLI,"project","build","--project",self.app,"--debug-frontend","zh"]
+        self.cmd(*build,code=2)
+        self.assertIn("zh prepare",self.cmd(*build,"--locked",code=1).stderr.decode())
+        self.prepare()
+        exe=pathlib.Path(self.cmd(*build,"--locked").stdout.decode().strip())
+        self.assertEqual(self.cmd(exe).stdout,b'42\n')
+        if sys.platform=="darwin":
+            lines=self.cmd("dwarfdump","--debug-line",str(exe)+".debug").stdout
+        else:
+            lines=self.cmd("readelf","--debug-dump=decodedline",exe).stdout
+        self.assertIn(b"main.zh",lines)
+        self.source.unlink()
+        self.source.symlink_to(self.native)
+        self.cmd(*build,"--locked",code=1)
 
     def test_refresh_run_and_noop(self):
         self.source.write_text(self.source.read_text().replace('21','42'))

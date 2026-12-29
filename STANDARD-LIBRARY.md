@@ -196,6 +196,8 @@ std:cli.valid_text_arg(argc:i32,index:i32)->bool 复用 read_label 与严格UTF8
 
 0.91 std:json新增纯array_at真实元素偏移，std:httpclient新增有界HTTPS POST Bearer显式借用接口；业务modelclient独立软件包。安全凭据来源、外部端点授权、SSE/模型适配仍待验证，不能自动联网或泄露。
 
+当前 std:mysql 支持最多 8 个独立连接、同步池、显式 TCP/TLS（CA 与主机身份校验）以及多条件过滤和偏移分页。见[中文接口与参数约定](examples/mysql-records/README.md)。
+
 0.92 std:mysql是可选宿主Oracle8客户端窄桥，正常使用普通Moraine包/borrow/typed outcomes，db.mysql.local单独权限，与SQLite db.local和HTTP能力隔离。真实MySQL适配只有现有依赖与安全隔离server验收的平台，不是任意远程数据库或生产ORM。
 
 0.93 std:desktop 是窄SDL2原生宿主桥，普通Moraine模块提供有界窗口生命周期、软件矩形绘制、自己画布像素及队列输入事件。应用逻辑在独立desktopcanvas包，非语言业务关键字；根权限ui.desktop单独明确。未引入GUI布局/桌宠/模型产品。
@@ -281,7 +283,8 @@ JSON 文档中的整数值偏移，额外拒绝非法数字前缀及分隔符，
 在已有可选 Oracle 8.x 本机 Unix socket 连接上通过参数绑定真实处理
 BIGINT/UNSIGNED，检查 NULL、列种类、范围和句柄；MAX/MIN
 不是错误哨兵。不隐式转换负数为无符号或超限无符号为有符号，返回
-typed error 1。原 i32 及仅本机的凭据、连接、权限、语法、事务策略
+typed error 1。UPDATE 的 affected 现按匹配行数返回（CLIENT_FOUND_ROWS），相同值重写也计数。
+原 i32 及仅本机的凭据、连接、权限、语法、事务策略
 不变；不连接任何用户生产数据库。MySQL native 测试需要已安装的
 Oracle 8.x 客户端和隔离服务端，其他环境如实跳过。
 

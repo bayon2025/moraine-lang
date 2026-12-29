@@ -93,6 +93,10 @@ class Fetcher:
         self.remaining=MAX_CACHE_BYTES+MAX_INDEX+64
     def get(self,name,limit):
         require(name in (INDEX,SIGNATURE) or re.fullmatch(r'[0-9a-f]{64}\.morpkg',name),'unapproved download path')
+        return self._get(name,limit,'Moraine-registry/0.49')
+    def _get(self,name,limit,user_agent):
+        # The caller must validate the fixed relative filename before entering.
+        require(re.fullmatch(r'[A-Za-z0-9_.-]+',name) and name not in ('.','..'),'unapproved download path')
         conn=http.client.HTTPSConnection(self.host,self.port,timeout=IO_TIMEOUT,context=self.context)
         family,kind,proto,address=self.pinned
         def connect(_destination,timeout,source_address=None):
@@ -101,7 +105,7 @@ class Fetcher:
             except BaseException:sock.close();raise
         conn._create_connection=connect
         try:
-            conn.request('GET',self.path+name,headers={'Accept-Encoding':'identity','Connection':'close','User-Agent':'Moraine-registry/0.49'})
+            conn.request('GET',self.path+name,headers={'Accept-Encoding':'identity','Connection':'close','User-Agent':user_agent})
             response=conn.getresponse()
             require(response.status==200,'HTTPS repository response must be 200 (redirects refused): '+str(response.status))
             headers=response.headers

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "name": "shop",
+  "entry": "main.mor",
+  "capabilities": ["args","heap","stdout","stderr","db.mysql.local"],
+  "dependencies": {"orm": {"path":"vendor/orm","version":"0.1.0"}}
+}

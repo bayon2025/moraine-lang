@@ -1,0 +1,15 @@
+{
+  "version":"0.14.0",
+  "models":[
+    {"name":"Team","zh":"团队","table":"teams","objects":true,"decrement":"seats","fields":[
+      {"name":"name","zh":"名称","type":"text"},
+      {"name":"seats","zh":"名额","type":"i32"}
+    ]},
+    {"name":"Member","zh":"成员","table":"team_members","objects":true,
+     "relations":["team_id"],"belongs_to":["team_id"],"indexes":{"idx_team_member":["team_id","id"]},
+     "fields":[
+      {"name":"team_id","zh":"团队编号","type":"i32","references":"Team"},
+      {"name":"name","zh":"姓名","type":"text"}
+    ]}
+  ]
+}

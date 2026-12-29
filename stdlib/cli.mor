@@ -1,4 +1,4 @@
-// Hosted argument helpers built over std:io. No allocation, raw FFI or global state.
+// Hosted argument helpers built over std:io. No raw FFI or global state.
 import io "std:io";
 import utf8 "std:utf8";
 
@@ -83,4 +83,20 @@ pub fn valid_text_arg(argc:i32,index:i32)->bool {
         ok(n) {return true;}
         err(e) {return false;}
     }
+}
+
+// Read one explicit private config path, never an environment or default file.
+pub fn private_text(index:i32)->outcome<string_utf8,u8> {
+    using bytes=alloc_u8(8192u32);
+    if !buffer_ok(bytes) {return err::<string_utf8,u8>(1u8);}
+    let file:i32=io.open_private_arg(index,8192u32);
+    if file<0 {return err::<string_utf8,u8>(2u8);}
+    let n:u32=io.read_all(file,borrow mut bytes);
+    let closed:i32=io.close(file);
+    using output=string_utf8();
+    let valid:bool=closed==0 && n<=8192u32 && str_append(output,borrow bytes,n);
+    var i:u32=0u32;
+    while i<len(bytes) {bytes[i]=0u8;i=i+1u32;}
+    if !valid {return err::<string_utf8,u8>(3u8);}
+    return ok::<string_utf8,u8>(move output);
 }

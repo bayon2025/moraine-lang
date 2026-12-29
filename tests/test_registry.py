@@ -45,6 +45,16 @@ class RegistryTests(unittest.TestCase):
                   *(['--trust',self.trust] if trust else []),*(['--update'] if update else []),code=code)
     def run_app(self):
         return self.cmd(CLI,'project','run','--locked','--project',self.app)
+    def test_signed_search(self):
+        self.import_(self.sign("release",1,self.one,self.two))
+        cmd=[CLI,"search","number","--cache",self.cache]
+        self.cmd(*cmd,code=1)
+        result=json.loads(self.cmd(*cmd,"--trust",self.trust,"--json"))
+        self.assertEqual([r["version"] for r in result],["1.1.0","1.0.0"])
+        self.assertEqual(result[0]["source"],"signed")
+        (self.cache/"index.sig").write_bytes(b"invalid")
+        self.cmd(*cmd,"--trust",self.trust,code=1)
+
     def test_real_signed_native_and_locked_provenance(self):
         r1=self.sign('r1',1,self.one);r2=self.sign('r2',2,self.one,self.two)
         self.import_(r1);self.assertIn(b'unchanged',self.import_(r1));self.resolve()

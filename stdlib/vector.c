@@ -117,6 +117,22 @@ int32_t moraine_textvec_pop_move(struct moraine_textvec *v,struct moraine_vec *o
     *out=item;v->bytes-=item.cap;
     v->data[--v->len]=(struct moraine_vec){0};return 1;
 }
+/* Copy into a fresh descriptor. Never expose a pointer into a growable vector. */
+int32_t moraine_textvec_copy_at(const struct moraine_textvec *v,uint32_t index,struct moraine_vec *out) {
+    if(!valid_textvec(v)||index>=v->len||out->data||out->len||out->cap)return 0;
+    const struct moraine_vec *item=&v->data[index];
+    return append_valid(out,item->data,item->len);
+}
+int32_t moraine_textvec_replace_move(struct moraine_textvec *v,uint32_t index,struct moraine_vec *text) {
+    if(!valid_textvec(v)||index>=v->len||text->len>text->cap)return 0;
+    struct moraine_vec *item=&v->data[index];
+    if(item->cap>v->bytes||text->cap>LIMIT-(v->bytes-item->cap))return 0;
+    v->bytes=v->bytes-item->cap+text->cap;
+    free(item->data);
+    *item=*text;
+    *text=(struct moraine_vec){0};
+    return 1;
+}
 int32_t moraine_textvec_at_len(const struct moraine_textvec *v,uint32_t index,uint32_t *out) {
     if(!valid_textvec(v)||index>=v->len)return 0;
     *out=v->data[index].len;return 1;
@@ -127,4 +143,32 @@ int32_t moraine_textvec_clear(struct moraine_textvec *v) {
 }
 int32_t moraine_textvec_drop(struct moraine_textvec *v) {
     moraine_textvec_clear(v);if(v->data)free(v->data);*v=(struct moraine_textvec){0};return 1;
+}
+
+int32_t moraine_vec_remove_at(struct moraine_vec *v,uint32_t i,uint32_t width) {
+    if(i>=v->len || v->len>v->cap || v->cap>max_elements(width))return 0;
+    unsigned char *at=v->data+(size_t)i*width;
+    memmove(at,at+width,(size_t)(v->len-i-1)*width);
+    --v->len;
+    return 1;
+}
+int32_t moraine_vec_contains(const struct moraine_vec *v,const void *item,uint32_t width) {
+    if(!max_elements(width)||v->len>v->cap||v->cap>max_elements(width))return 0;
+    for(uint32_t i=0;i<v->len;i++)
+        if(!memcmp(v->data+(size_t)i*width,item,width))return 1;
+    return 0;
+}
+int32_t moraine_textvec_remove_at(struct moraine_textvec *v,uint32_t i) {
+    if(!valid_textvec(v)||i>=v->len||v->bytes<v->data[i].cap)return 0;
+    v->bytes-=v->data[i].cap;
+    free(v->data[i].data);
+    memmove(v->data+i,v->data+i+1,(v->len-i-1)*sizeof *v->data);
+    v->data[--v->len]=(struct moraine_vec){0};
+    return 1;
+}
+int32_t moraine_textvec_contains(const struct moraine_textvec *v,const unsigned char *src,uint32_t n) {
+    if(!valid_textvec(v))return 0;
+    for(uint32_t i=0;i<v->len;i++)
+        if(v->data[i].len==n && (!n || !memcmp(v->data[i].data,src,n)))return 1;
+    return 0;
 }

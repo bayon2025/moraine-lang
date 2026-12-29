@@ -2,7 +2,7 @@
 from pathlib import Path
 
 CAPABILITIES = frozenset(('stdout','stderr','file.read','file.private.read','file.write','fs.directory',
-                          'net.loopback','net.loopback.client','db.local','db.mysql.local','ui.desktop','task.parallel','ffi','unsafe','heap','args','clock.read'))
+                          'net.loopback','net.loopback.client','db.local','db.mysql.local','db.mysql.tls','ui.desktop','task.parallel','ffi','unsafe','heap','args','clock.read'))
 IO = {
     'moraine_os_arg_byte': ('args',), 'moraine_os_arg_equal': ('args',),
     'moraine_os_open_arg': ('args','file.read'), 'moraine_os_open_private_arg': ('args','file.read','file.private.read'), 'moraine_os_read': ('file.read',),
@@ -89,6 +89,7 @@ def report(graph, parsed, project):
                     mark('ui.desktop',t)
                 elif name.startswith('moraine_mysql_') and t.origin==STD_MODULES['std:mysql']:
                     mark('db.mysql.local',t)
+                    if name=='moraine_mysql_open_tls':mark('db.mysql.tls',t)
                 elif name.startswith('moraine_db_') and t.origin==STD_MODULES['std:sqlite']:
                     mark('db.local',t)
                 elif name=='moraine_clock_read' and t.origin==STD_MODULES['std:time']:

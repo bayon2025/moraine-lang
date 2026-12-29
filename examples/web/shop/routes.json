@@ -1,0 +1,12 @@
+[
+  ["GET",    "/orders",    "订单列表"],
+  ["GET",    "/products/range", "库存筛选"],
+  ["GET",    "/users/purchases/:id", "关联采购"],
+  ["GET",    "/purchases/summary", "采购统计"],
+  ["GET",    "/products", "商品列表"],
+  ["POST",   "/products", "创建商品"],
+  ["GET",    "/products/:id", "查询商品"],
+  ["POST",   "/purchases", "下单"],
+  ["GET",    "/purchases/search", "筛选采购"],
+  ["GET",    "/purchases", "采购列表"]
+]

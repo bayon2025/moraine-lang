@@ -1,0 +1,300 @@
+"""Real isolated HTTPS SDK installation, update, rollback and negative trust cases."""
+import contextlib
+import http.server
+import json
+import os
+from pathlib import Path
+import shutil
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+import moraine_release as release
+import moraine_sdk as sdk
+from moraine_registry import public_der, openssl
+
+ROOT=Path(__file__).resolve().parents[1]
+CLI=ROOT/"moraine"
+
+@unittest.skipUnless(shutil.which("openssl"),"OpenSSL Ed25519 required")
+class SignedSDKTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        work=tempfile.TemporaryDirectory(prefix="moraine-online-sdk-test-")
+        cls.addClassCleanup(work.cleanup);cls.work=Path(work.name).resolve()
+        cls.bootstrap=cls.work/"bootstrap.pyz"
+        release.build_bootstrap(cls.bootstrap)
+        second=cls.work/"repeat.pyz";release.build_bootstrap(second)
+        if cls.bootstrap.read_bytes()!=second.read_bytes():raise AssertionError("bootstrap bytes differ")
+        cls.key=cls.work/"sign.pem";cls.pub=cls.work/"public.pem"
+        subprocess.run(["openssl","genpkey","-algorithm","Ed25519","-out",cls.key],check=True,capture_output=True)
+        cls.key.chmod(0o600)
+        subprocess.run(["openssl","pkey","-in",cls.key,"-pubout","-out",cls.pub],check=True,capture_output=True)
+        cls.fp=release.sha(public_der(cls.pub))
+        cls.tls_key=cls.work/"tls-key.pem";cls.cert=cls.work/"tls-cert.pem"
+        subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-keyout",cls.tls_key,"-out",cls.cert,
+            "-days","2","-subj","/CN=synthetic-loopback","-addext","subjectAltName=IP:127.0.0.1"],
+            check=True,capture_output=True)
+        cls.host=sdk.host_platform()
+        cls.one=cls.work/"one.tar.gz";summary=release.build_release(cls.one,ROOT)
+        cls.v1=summary["version"]
+        version=cls.v1.split(".")
+        cls.v2=".".join([*version[:-1],str(int(version[-1])+1)])
+        cls.v3=".".join([*version[:-1],str(int(version[-1])+2)])
+        source=cls.work/"source";source.mkdir()
+        for name in release.ALLOWED:
+            if (ROOT/name).is_file():
+                dest=source/name;dest.parent.mkdir(parents=True,exist_ok=True)
+                dest.write_bytes(release.read_file(ROOT,name,release.MAX_FILE))
+        (source/"moraine_version.py").write_text(f'VERSION = "{cls.v2}"\nSDK_FORMAT = 1\nSTABILITY = "preview"\n')
+        cls.two=cls.work/"two.tar.gz";release.build_release(cls.two,source)
+        (source/"moraine_version.py").write_text(f'VERSION = "{cls.v3}"\nSDK_FORMAT = 1\nSTABILITY = "preview"\n')
+        (source/"examples/chinese/sum.zh").write_text("函数 主() 返回 整数\n    输出 1\n    返回 0\n")
+        cls.bad=cls.work/"bad.tar.gz";release.build_release(cls.bad,source)
+        cls.r1=cls.work/"r1";cls.r2=cls.work/"r2";cls.r3=cls.work/"r3"
+        expires=int(time.time())+3600
+        for seq,out,archives in [(1,cls.r1,[cls.one]),(2,cls.r2,[cls.one,cls.two]),(3,cls.r3,[cls.one,cls.two,cls.bad])]:
+            subprocess.run([CLI,"release","sign-sdk","--sequence",str(seq),"--expires",str(expires),
+                            "--platform",cls.host,"--private-key",cls.key,"--output",out,*archives],
+                            check=True,capture_output=True,timeout=90)
+        cls.conflict=cls.work/"conflict"
+        sdk.sign_index([cls.one], [cls.host], 2,expires,cls.key,cls.conflict)
+        # An authorized publisher can intentionally withdraw a version from a
+        # newer index, but installed/historically observed bytes stay pinned.
+        cls.other=cls.work/"other"
+        sdk.sign_index([cls.one], [next(p for p in sdk.PLATFORMS if p!=cls.host)], 2,expires,cls.key,cls.other)
+        # A validly signed index must still not replace an observed version's bytes.
+        (source/"moraine_version.py").write_text(f'VERSION = "{cls.v2}"\nSDK_FORMAT = 1\nSTABILITY = "preview"\n')
+        (source/"README.md").write_text("replacement bytes for same version")
+        changed=cls.work/"replacement.tar.gz";release.build_release(changed,source)
+        cls.replacement=cls.work/"replacement"
+        sdk.sign_index([cls.one,changed],[cls.host],3,expires,cls.key,cls.replacement)
+        cls.expired=cls.work/"expired";shutil.copytree(cls.r1,cls.expired)
+        data=json.loads((cls.expired/sdk.INDEX).read_bytes());data["expires"]=int(time.time())-1
+        raw=release.canonical_json(data);(cls.expired/sdk.INDEX).write_bytes(raw)
+        (cls.expired/sdk.SIGNATURE).write_bytes(openssl("pkeyutl","-sign","-inkey",cls.key,"-rawin","-in",cls.expired/sdk.INDEX))
+
+    def setUp(self):
+        self.work2=tempfile.TemporaryDirectory(prefix="moraine-sdk-install-test-")
+        self.addCleanup(self.work2.cleanup);self.local=Path(self.work2.name).resolve()
+        self.root=self.local/"SDK with space"
+
+    def cmd(self,*args,code=0):
+        got=subprocess.run([sys.executable,self.bootstrap,*args],cwd=self.local,capture_output=True,text=True,timeout=180)
+        self.assertEqual(got.returncode,code,got.stderr)
+        self.assertNotIn("Traceback",got.stderr)
+        return got.stdout if code==0 else got.stderr
+
+    @contextlib.contextmanager
+    def server(self,repo,mutate=None):
+        requests=[]
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version="HTTP/1.1"
+            def log_message(self,*args):pass
+            def do_GET(self):
+                requests.append(self.path)
+                name=self.path.removeprefix("/sdk/")
+                if "/" in name or self.path!="/sdk/"+name or not (repo/name).is_file():
+                    self.send_error(404);return
+                data=(repo/name).read_bytes()
+                status=200;headers=[("Content-Length",str(len(data))),("Connection","close")]
+                if mutate:status,headers,data=mutate(name,status,headers,data)
+                try:
+                    self.send_response(status)
+                    for key,value in headers:self.send_header(key,value)
+                    self.end_headers();self.wfile.write(data)
+                except (OSError,ssl.SSLError):pass
+                self.close_connection=True
+        server=http.server.ThreadingHTTPServer(("127.0.0.1",0),Handler);server.daemon_threads=True
+        context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);context.load_cert_chain(str(self.cert),str(self.tls_key))
+        server.socket=context.wrap_socket(server.socket,server_side=True)
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        try:yield f"https://127.0.0.1:{server.server_port}/sdk",requests
+        finally:server.shutdown();server.server_close();thread.join(timeout=3)
+
+    def install(self,url,version,code=0,fp=None,allow=True):
+        return self.cmd("install","--root",self.root,"--url",url,"--version",version,
+            "--public-key",self.pub,"--fingerprint",fp or self.fp,"--ca-file",self.cert,
+            *(["--allow-loopback"] if allow else []),code=code)
+
+    def active(self):
+        return (self.root/"current").readlink().as_posix().removeprefix("versions/")
+
+    def test_offline_manager(self):
+        installer=self.local/"offline.pyz"
+        release.build_installer(installer)
+        subprocess.run([sys.executable,installer,"--managed",self.root],check=True,
+                       cwd=self.local,capture_output=True,timeout=90)
+        cli=self.root/"current"/"moraine"
+        def call(*args,code=0):
+            result=subprocess.run([cli,*args],cwd=self.local,capture_output=True,text=True,timeout=90)
+            self.assertEqual(result.returncode,code,result.stderr)
+            self.assertNotIn("Traceback",result.stderr)
+            return result.stdout if not code else result.stderr
+        def upgrade(path,code=0):
+            return call("upgrade","--archive",path,"--sha256",release.sha(path.read_bytes()),code=code)
+        self.assertIn("active="+self.v1,call("versions"))
+        self.assertEqual(json.loads(call("versions","--json","--verify"))["verified"],[self.v1])
+        call("rollback",code=1)
+        before=(self.root/sdk.STATE).read_bytes()
+        preview=["upgrade","--archive",self.two,"--sha256",release.sha(self.two.read_bytes()),"--dry-run"]
+        empty=self.local/"empty"
+        self.assertIn("preview=install",call(*preview,"--root",empty))
+        self.assertFalse(empty.exists())
+        self.assertIn("preview=upgrade",call(*preview))
+        self.assertEqual(before,(self.root/sdk.STATE).read_bytes())
+        self.assertFalse((self.root/"versions"/self.v2).exists())
+        self.assertEqual(self.active(),self.v1)
+        self.assertIn("SHA-256",call("upgrade","--archive",self.two,"--sha256","0"*64,code=1))
+        self.assertIn("self-test",upgrade(self.bad,1))
+        self.assertEqual(self.active(),self.v1)
+        upgrade(self.two)
+        self.assertEqual(self.active(),self.v2)
+        self.assertIn("downgrade",upgrade(self.one,1))
+        self.assertIn("select another",call("uninstall",self.v2,code=1))
+        self.assertIn("preview=keep",call(*preview))
+        self.assertEqual(json.loads(call("versions","--json","--verify"))["verified"],[self.v1,self.v2])
+        call("rollback")
+        self.assertEqual(call("--version").strip(),"Moraine "+self.v1)
+        state=(self.root/sdk.STATE).read_bytes()
+        other=self.root/"versions"/self.v2
+        extra=other/"user.txt"
+        extra.write_text("keep")
+        self.assertIn("unlisted",call("versions","--verify",code=1))
+        self.assertIn("unlisted",call("uninstall",self.v2,code=1))
+        self.assertEqual(extra.read_text(),"keep")
+        extra.unlink()
+        self.assertIn("Would uninstall",call("uninstall",self.v2,"--dry-run"))
+        with patch("moraine_sdk.write_atomic",side_effect=OSError("write failed")):
+            with self.assertRaisesRegex(OSError,"write failed"):
+                sdk.uninstall(self.root,self.v2,False)
+        self.assertEqual((self.root/sdk.STATE).read_bytes(),state)
+        call("use",self.v2)
+        call("use",self.v1)
+        call("uninstall",self.v2)
+        self.assertFalse(other.exists())
+        self.assertFalse((self.root/"receipts"/(self.v2+".json")).exists())
+        self.assertIn(self.v2,sdk.read_state(self.root)["seen"])
+        self.assertNotIn(self.v2,call("versions"))
+        call("use",self.v2,code=1)
+        upgrade(self.two)
+        self.assertEqual(self.active(),self.v2)
+        self.assertIn("separate root",self.install("https://localhost/sdk",self.v2,code=1))
+
+    def test_install_update_rollback_and_same_sequence(self):
+        with self.server(self.r1) as (url,calls):
+            out=self.cmd("upgrade","--dry-run","--root",self.root,"--url",url,"--version",self.v1,
+                         "--public-key",self.pub,"--fingerprint",self.fp,"--ca-file",self.cert,"--allow-loopback")
+            self.assertIn("preview=install",out)
+            self.assertFalse((self.root/sdk.STATE).exists())
+            calls.clear()
+            out=self.install(url,self.v1);self.assertIn("export PATH=",out)
+            self.assertEqual(len(calls),3)
+        self.assertEqual(self.active(),self.v1)
+        cli=self.root/"current"/"moraine"
+        self.assertEqual(subprocess.check_output([cli,"--version"],text=True).strip(),"Moraine "+self.v1)
+        subprocess.run([cli,"new","hello","--zh"],cwd=self.local,check=True,capture_output=True,timeout=60)
+        ran=subprocess.check_output([cli,"run"],cwd=self.local/"hello",text=True,timeout=60)
+        self.assertIn("你好，世界！",ran)
+        # Use the installed SDK rather than the source checkout for real package
+        # and application development, including the current 28–30 feature set.
+        subprocess.run([cli,"add","pricing"],cwd=self.local/"hello",check=True,capture_output=True,timeout=60)
+        (self.local/"hello"/"main.zh").write_text('导入 定价 "pkg:pricing"\n\n函数 主() 返回 整数\n    输出 定价.合计(6, 7)\n    返回 0\n')
+        prepared=subprocess.check_output([cli,"run","--prepare"],cwd=self.local/"hello",text=True,timeout=60)
+        self.assertIn("42",prepared.splitlines())
+        self.assertEqual(subprocess.check_output([cli,"run"],cwd=self.local/"hello",text=True,timeout=60).strip(),"42")
+        subprocess.run([cli,"new","shop","--template","zh-shop"],cwd=self.local,check=True,capture_output=True,timeout=60)
+        listed=subprocess.check_output([cli,"list"],cwd=self.local/"shop",text=True,timeout=60)
+        self.assertIn("web@0.9.0",listed);self.assertIn("orm@0.13.0",listed)
+        subprocess.run([cli,"project","check","--locked"],cwd=self.local/"shop",check=True,capture_output=True,timeout=60)
+        from test_mysql import fixture
+        if fixture.installed():
+            web=subprocess.check_output([cli,"web","demo"],cwd=self.local,text=True,timeout=120)
+            self.assertIn("GET /orders/page?user_id=1 200",web)
+            self.assertIn("GET /users/with-orders/page 200",web)
+            self.assertIn("临时数据库已清理",web)
+        self.assertIn("separate root",self.cmd("upgrade","--root",self.root,"--archive",self.two,
+            "--sha256",release.sha(self.two.read_bytes()),code=1))
+        with self.server(self.r2) as (url,calls):
+            subprocess.run([cli,"upgrade","--url",url,"--version",self.v2,"--public-key",self.pub,
+                            "--fingerprint",self.fp,"--ca-file",self.cert,"--allow-loopback"],
+                           check=True,capture_output=True,timeout=120)
+            self.assertEqual(len(calls),3)
+        self.assertEqual(self.active(),self.v2)
+        state=(self.root/sdk.STATE).read_bytes()
+        self.cmd("rollback","--root",self.root,"--version",self.v1)
+        self.assertEqual(self.active(),self.v1)
+        self.assertEqual((self.root/sdk.STATE).read_bytes(),state)
+        self.assertIn("active="+self.v1,self.cmd("status","--root",self.root))
+        with self.server(self.r1) as (url,calls):
+            self.assertIn("rollback",self.install(url,self.v1,code=1));self.assertEqual(len(calls),2)
+        with self.server(self.conflict) as (url,calls):
+            self.assertIn("same sequence",self.install(url,self.v1,code=1));self.assertEqual(len(calls),2)
+        with self.server(self.r2) as (url,calls):self.install(url,self.v2)
+        self.assertEqual(self.active(),self.v2)
+        with self.server(self.replacement) as (url,calls):
+            self.assertIn("replacement",self.install(url,self.v2,code=1));self.assertEqual(len(calls),2)
+        # Installed-content tampering stops a local rollback.
+        (self.root/"versions"/self.v1/"README.md").write_text("local tampering")
+        self.assertIn("digest",self.cmd("rollback","--root",self.root,"--version",self.v1,code=1))
+        self.assertEqual(self.active(),self.v2)
+
+    def test_denials_before_archive_and_native_selftest(self):
+        with self.server(self.r1) as (url,calls):
+            self.assertIn("fingerprint",self.install(url,self.v1,code=1,fp="0"*64))
+            self.assertEqual(calls,[])
+            self.install(url,self.v1)
+        state=(self.root/sdk.STATE).read_bytes()
+        def badsig(name,status,headers,data):
+            return status,headers,(b"x"*64 if name==sdk.SIGNATURE else data)
+        with self.server(self.r2,mutate=badsig) as (url,calls):
+            self.install(url,self.v2,code=1);self.assertEqual(len(calls),2)
+        with self.server(self.expired) as (url,calls):
+            self.assertIn("expired",self.install(url,self.v1,code=1));self.assertEqual(len(calls),2)
+        with self.server(self.other) as (url,calls):
+            self.assertIn("platform",self.install(url,self.v1,code=1));self.assertEqual(len(calls),2)
+        with self.server(self.r2) as (url,calls):
+            self.assertIn("absent",self.install(url,"999.999.999",code=1));self.assertEqual(len(calls),2)
+        def tamper(name,status,headers,data):
+            return status,headers,(b"x"+data[1:] if name.endswith(".tar.gz") else data)
+        with self.server(self.r2,mutate=tamper) as (url,calls):
+            self.assertIn("SHA-256",self.install(url,self.v2,code=1));self.assertEqual(len(calls),3)
+        with self.server(self.r1) as (url,calls):
+            self.install(url,self.v1,code=1,allow=False);self.assertEqual(calls,[])
+        def duplicated_length(name,status,headers,data):
+            return status,headers+[("Content-Length",str(len(data)))],data
+        with self.server(self.r2,mutate=duplicated_length) as (url,calls):
+            self.assertIn("Content-Length",self.install(url,self.v2,code=1));self.assertEqual(len(calls),1)
+        def redirect(name,status,headers,data):
+            return 302,[("Location","https://example.invalid"),("Content-Length","0")],b""
+        with self.server(self.r2,mutate=redirect) as (url,calls):
+            self.assertIn("redirect",self.install(url,self.v2,code=1));self.assertEqual(len(calls),1)
+        with self.server(self.r3) as (url,calls):
+            self.assertIn("self-test",self.install(url,self.v3,code=1));self.assertEqual(len(calls),3)
+        self.assertEqual(self.active(),self.v1)
+        self.assertEqual((self.root/sdk.STATE).read_bytes(),state)
+        self.assertFalse((self.root/"versions"/self.v2).exists())
+        self.assertFalse((self.root/"versions"/self.v3).exists())
+
+    def test_pointer_failure_retries_without_reinstall(self):
+        with self.server(self.r1) as (url,_):self.install(url,self.v1)
+        with self.server(self.r2) as (url,_):
+            # Expiry can occur during a long native self-test. Recheck before
+            # publishing, rather than accepting an already expired index.
+            with patch("moraine_sdk.fresh_index",side_effect=[None,ValueError("expired after self-test")]):
+                with self.assertRaisesRegex(ValueError,"expired after self-test"):
+                    sdk.install(self.root,url,self.pub,self.fp,self.v2,self.cert,True)
+            self.assertEqual(self.active(),self.v1)
+            self.assertFalse((self.root/"versions"/self.v2).exists())
+            with patch("moraine_sdk.switch",side_effect=OSError("synthetic pointer failure")):
+                with self.assertRaisesRegex(OSError,"synthetic pointer"):
+                    sdk.install(self.root,url,self.pub,self.fp,self.v2,self.cert,True)
+            self.assertEqual(self.active(),self.v1)
+            self.assertTrue((self.root/"versions"/self.v2/"moraine").is_file())
+            self.install(url,self.v2)
+            self.assertEqual(self.active(),self.v2)

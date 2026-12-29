@@ -60,6 +60,15 @@ def load_cache(root,owned_lock=False,trust=None):
     return entries
 
 
+def checked_merge(existing,values):
+    combined={**existing,**values};identities={}
+    require(len(combined)<=MAX_CACHE_FILES and sum(len(v[5]) for v in combined.values())<=MAX_CACHE_BYTES,'cache capacity exceeded')
+    for sha,value in combined.items():
+        config=value[0];key=(config['name'],config['package_version'])
+        require(identities.setdefault(key,sha)==sha,'same-version cache content conflict: '+key[0]+'@'+key[1])
+    return combined
+
+
 def cache_add(path,paths):
     require(1<=len(paths)<=MAX_CACHE_FILES,'supply 1..128 archives')
     values={};size=0
@@ -74,11 +83,7 @@ def cache_add(path,paths):
     added=[]
     try:
         existing=load_cache(root,owned_lock=True)
-        combined={**existing,**values};identities={}
-        require(len(combined)<=MAX_CACHE_FILES and sum(len(v[5]) for v in combined.values())<=MAX_CACHE_BYTES,'cache capacity exceeded')
-        for sha,value in combined.items():
-            config=value[0];key=(config['name'],config['package_version'])
-            require(identities.setdefault(key,sha)==sha,'same-version cache content conflict: '+key[0]+'@'+key[1])
+        combined=checked_merge(existing,values)
         # Temporary writes live inside our exclusive lock directory, never visible as archive entries.
         for sha,value in sorted(values.items()):
             if sha in existing:continue

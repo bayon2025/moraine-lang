@@ -30,6 +30,45 @@ class FormatterTests(unittest.TestCase):
         p.write_text(text)
         return p
 
+    def test_zh_cli_preserves_literals_blocks_and_spelling(self):
+        original = ('函数  主（ ） 返回 整数  \r\n'
+                    '    # 保留  注释\r\n'
+                    '    输出  "😀  # // ，\\u0031"//  内容\r\n'
+                    '    设 数量：整数＝- 1+2*3\r\n'
+                    '    若 数量<10 且 数量>0\r\n'
+                    '        返回  数量- 5\r\n    返回 0')
+        path = self.work / "示例.zh"
+        path.write_bytes(original.encode())
+        self.cli("fmt", "--check", path, code=1)
+        self.assertEqual(path.read_bytes(), original.encode())
+        self.cli("fmt", path)
+        self.assertEqual(path.read_bytes(), (
+            '函数 主（） 返回 整数\r\n'
+            '    # 保留  注释\r\n'
+            '    输出 "😀  # // ，\\u0031"  //  内容\r\n'
+            '    设 数量： 整数 ＝ -1 + 2 * 3\r\n'
+            '    若 数量 < 10 且 数量 > 0\r\n'
+            '        返回 数量 - 5\r\n    返回 0\r\n').encode())
+        self.cli("fmt", "--check", path)
+
+    def test_zh_invalid_mixed_batch(self):
+        native = self.source("fn f()->unit{}")
+        for invalid in ['  输出 1', '输出 "abc', '返回 (1]', '设 a = 列表<整数()']:
+            path = self.source(invalid, "错误.zh")
+            self.assertIn("1:", self.cli("fmt", native, path, code=1).stderr)
+            self.assertEqual(path.read_text(), invalid)
+            self.assertEqual(native.read_text(), "fn f()->unit{}")
+
+    def test_zh_examples_and_generics(self):
+        from moraine_frontends import load
+        fmt = load("zh").format_source
+        self.assertEqual(fmt("设 项=数据 . make : : < 结果 < 整数,字节 > > (1,2)"),
+                         "设 项 = 数据.make::<结果<整数, 字节>>(1, 2)\n")
+        for path in (ROOT / "examples").rglob("*.zh"):
+            with self.subTest(path=path):
+                formatted = fmt(path.read_text())
+                self.assertEqual(fmt(formatted), formatted)
+
     def test_known_syntax_and_comment_literal_roundtrip(self):
         original = '''// license:  keep exact spaces
 import stats  "std:stats";  // trailing import

@@ -117,6 +117,35 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"file count limit"):release.verify_release(self.one)
         self.assertFalse(self.two.exists())
 
+    def test_install_and_run_without_source_checkout(self):
+        import subprocess
+        installer=self.work/'Moraine SDK.pyz'
+        sdk=self.work/'Installed SDK'
+        release.build_installer(installer)
+        def command(*argv,code=0,cwd=self.work):
+            result=subprocess.run(argv,cwd=cwd,capture_output=True,timeout=90)
+            self.assertEqual(result.returncode,code,result.stderr.decode(errors="replace"))
+            self.assertNotIn(b'Traceback',result.stderr)
+            return result.stdout
+        install=[sys.executable,installer,'--prefix',sdk]
+        command(*install)
+        command(*install,code=1)
+        cli=sdk/'moraine'
+        command(cli,'new','中文 项目','--zh')
+        app=self.work/'中文 项目'
+        command(cli,'new','中文 项目','--zh',code=1)
+        self.assertIn('你好，世界！',command(cli,'run',cwd=app).decode())
+        source=app/'main.zh'
+        source.write_text(source.read_text().replace('你好，世界！','第一次修改'))
+        command(cli,'run',cwd=app,code=1)
+        self.assertIn('第一次修改',command(cli,'run','--prepare',cwd=app).decode())
+        lock=(app/'moraine.lock').read_bytes()
+        source.write_text('函数 主() 返回 整数\n    返回 真\n')
+        command(cli,'run','--prepare',cwd=app,code=1)
+        self.assertEqual((app/'moraine.lock').read_bytes(),lock)
+        command(cli,'new','native')
+        self.assertEqual(command(cli,'run','--project','native'),b'Moraine SDK ready\n')
+
     def test_real_repository_release(self):
         # Run against the actual allowlisted release tree, including this test.
         first=release.build_release(self.one,ROOT)

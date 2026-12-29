@@ -1,10 +1,16 @@
 # 可选 IDE 接入约定（0.97 预览）
 
+0.108.0 起，中文插件支持同文件函数和作用域内变量的前缀补全、结构成员、ORM 模型和查询链补全。输入点号或执行“触发建议”查看候选。补全按原文的 UTF-16 范围替换标识符，保留光标附近的其他代码。[用商城模板体验](CHINESE.md)
+
+
+从 0.103.0 开始，中文插件对可映射的未定义变量和函数报告 E1002、E1003。遇到唯一的近似名称时，语言服务器通过 `textDocument/codeAction` 提供带文档版本的单处快速修复。启动语言服务后可在错误处按 `⌘.` 或 `Ctrl+.` 查看建议。[示例与匹配规则](CHINESE.md)
+
+
 SDK 默认不安装任何编辑器扩展，也不修改已有 IDE。0.99.7 另提供可选的本地 VSIX 源码、锁定客户端和手动安装方法。适配器应保存用户明确选择的 **SDK 绝对目录**，调用目录下的 `moraine`，不要用工作区或随便找到的同名程序覆盖。首次接入显示 `moraine --version` 和 `moraine doctor --json` 的结果；不要用医生检查替代实际构建。
 
 ## 语言服务
 
-0.99.6 起同一个 `moraine lsp` 接受 `.zh` / `moraine-zh`：未保存缓冲采用现有中文映射和编译器，只读诊断，锁定项目检查现有归档和能力，不写项目。UTF-16、版本化消息及关闭清理同 `.mor`。中文 completion 返回空列表，definition/hover 返回 null；不要展示原生语义能力为已支持中文。
+0.99.6 起同一个 `moraine lsp` 接受 `.zh` / `moraine-zh`：未保存缓冲采用现有中文映射和编译器，只读诊断，锁定项目检查现有归档和能力，不写项目。UTF-16、版本化消息及关闭清理同 `.mor`。中文插件按显式导入的模块提供词典成员补全，例如输入 数据库.绑定 可筛选 MySQL 绑定函数。0.109.0 起支持同文件中文定义跳转、悬停和函数参数提示。
 
 - 启动 `moraine lsp`，工作目录为编辑器批准的工程目录。输入和输出是 stdio JSON-RPC：`Content-Length: <UTF-8 字节数>\r\n\r\n` 后跟 JSON，stdout 只用于协议。编辑器的构建日志不能混进这一流。
 - 先发 `initialize`（本机 `file:` URI 作为 `rootUri` 或 `workspaceFolders`），读取 `serverInfo` 和能力，再发 `initialized`。位置编码为 UTF-16；使用版本化的 didOpen/didChange/didClose、publishDiagnostics。已有 completion、definition、hover，以服务端实际通告为准。
@@ -19,9 +25,12 @@ SDK 默认不安装任何编辑器扩展，也不修改已有 IDE。0.99.7 另�
 | 操作 | 参数（除 SDK 可执行文件） |
 |---|---|
 | 静态检查 | `project check --locked --project PROJECT` |
+| 中文调试构建 | `project build --locked --debug-frontend zh --project PROJECT`，写入中文入口的 DWARF 行号和标量变量名。 |
+| 中文引用与改名 | `textDocument/references`、`prepareRename`、`rename`。仅对受支持的文档内符号返回版本化编辑。包公开函数支持跨文件导航及引用，不可改名。 |
 | 调试构建（不启动） | `project build --debug --locked --project PROJECT` |
 | 编译 | `project build --locked --project PROJECT` |
 | 运行 / 测试 | `project run --locked --project PROJECT` 或 `project test --locked --project PROJECT` |
+| 格式化文档 | 0.110.0 起支持 `textDocument/formatting`，仅读取已打开的 .zh 和 .mor 缓冲区，返回 UTF-16 范围的编辑，格式一致时返回空列表。 |
 | 只检查格式 | `fmt --check FILE`，退出 1 表示需格式化或输入无效，阅读 stderr 区分。 |
 | 修改格式 | `fmt FILE`，须用户要求；编辑器应处理未保存缓冲，不要和外部写盘竞态。 |
 | 创建项目 / 刷新锁 | `project init --template starter --project PROJECT` / `project lock --project PROJECT`，都写文件，作为显式动作。 |

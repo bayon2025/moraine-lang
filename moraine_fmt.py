@@ -1,5 +1,6 @@
 """Syntax-aware Moraine formatter. Only whitespace changes; imports are not opened."""
 import argparse
+import moraine_frontends as frontends
 import os
 import secrets
 import stat
@@ -156,6 +157,19 @@ def format_source(source):
     return output
 
 
+def format_document(path, source):
+    if path.suffix == ".mor":
+        return format_source(source)
+    plugin = frontends.load(frontends.for_suffix(path.suffix))
+    formatter = getattr(plugin, "format_source", None)
+    if not callable(formatter):
+        raise ValueError("frontend does not support formatting")
+    result = formatter(source)
+    if len(result.encode("utf-8")) > MAX_SOURCE:
+        raise ValueError("formatted source exceeds formatter size limit")
+    return result
+
+
 def open_source(path, stack):
     """Descriptor-relative access denies symlinks in every supplied component."""
     absolute = path.absolute()
@@ -165,8 +179,8 @@ def open_source(path, stack):
     for part in absolute.parts[1:-1]:
         fd = os.open(part, flags, dir_fd=fd)
         stack.callback(os.close, fd)
-    if absolute.suffix != ".mor":
-        raise ValueError("expected a .mor source file")
+    if absolute.suffix != ".mor" and not frontends.for_suffix(absolute.suffix):
+        raise ValueError("expected a .mor or registered frontend source file")
     file_fd = os.open(absolute.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
     with os.fdopen(file_fd, "rb") as stream:
         info = os.fstat(stream.fileno())
@@ -230,7 +244,7 @@ def main(argv=None):
                     continue
                 seen.add(key)
                 source = raw.decode("utf-8")
-                formatted = format_source(source).encode("utf-8")
+                formatted = format_document(path, source).encode("utf-8")
                 if raw != formatted:
                     if not args.check and info.st_nlink != 1:
                         raise ValueError("refusing to replace a multiply linked source")

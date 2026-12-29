@@ -71,6 +71,18 @@ jobs:
           tar -xzf "$artifact_dir/$filename" -C "$work"
           python "$work/moraine-$version/tools/sdk_smoke.py"
           (cd "$artifact_dir" && sha256sum "$filename" > "$filename.sha256" && sha256sum --check "$filename.sha256")
+          installer="moraine-${version}-install.pyz"
+          python moraine.py release installer -o "$artifact_dir/$installer"
+          python moraine.py release installer -o "$work/second.pyz"
+          cmp "$artifact_dir/$installer" "$work/second.pyz"
+          python "$artifact_dir/$installer" --prefix "$work/installed"
+          (cd "$artifact_dir" && sha256sum "$installer" > "$installer.sha256" && sha256sum --check "$installer.sha256")
+          bootstrap="moraine-$version-bootstrap.pyz"
+          python moraine.py release bootstrap -o "$artifact_dir/$bootstrap"
+          python moraine.py release bootstrap -o "$work/second-bootstrap.pyz"
+          cmp "$artifact_dir/$bootstrap" "$work/second-bootstrap.pyz"
+          python "$artifact_dir/$bootstrap" --help
+          (cd "$artifact_dir" && sha256sum "$bootstrap" > "$bootstrap.sha256" && sha256sum --check "$bootstrap.sha256")
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Upload runner artifact (not a published release)

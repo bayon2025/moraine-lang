@@ -1,6 +1,7 @@
 """Dependency-free, synchronous Moraine language server over JSON-RPC stdio."""
 import json
 import platform
+import moraine_frontends as frontends
 import re
 import sys
 from dataclasses import dataclass
@@ -51,6 +52,11 @@ DOCS = {
     'vec':'Create a fixed-width integer vector with vec::<T>(); integer widths share a checked 1 MiB byte limit. vec::<string_utf8>() owns text elements with explicit transfers.',
     'textvec_push_move':'Move the UTF-8 allocation into a text vector, resetting the source owner to empty only on success. Failure preserves both.',
     'textvec_pop_move':'Move the last text allocation into a fresh/unallocated empty text owner. Failure preserves both.',
+    'vec_contains':'Check a vector for an integer or exact UTF-8 text.',
+    'vec_remove_at':'Remove a zero-based element, preserving order. Return false outside bounds.',
+    'map_contains':'Check whether a map contains the key.',
+    'textvec_copy_at':'Copy an indexed string into a fresh empty text owner. Return false on failure.',
+    'textvec_replace_move':'Replace an indexed string and empty the source on success.',
     'textvec_at_len':'Return the byte length at an index without exposing a borrowed element or pointer.',
     'textvec_payload_capacity':'Total retained text allocation capacity in bytes, bounded to 1 MiB.',
     'vec_take':'Pop a typed outcome<T,u8> for every integer vector; empty is err(1u8). Legacy byte vec_pop remains unchanged.',
@@ -332,7 +338,7 @@ class Server:
 
     def workspace_path(self,uri,allow_root=False):
         p=uri_path(uri)
-        if p.suffix not in ('.mor','.zh'):raise ValueError('document must be a .mor or .zh file')
+        if p.suffix!='.mor' and not frontends.for_suffix(p.suffix):raise ValueError('unsupported document suffix')
         if not self.roots:
             if not allow_root:raise ValueError('open a document or initialize a workspace first')
             if not p.parent.is_dir():raise ValueError('document directory does not exist')
@@ -362,6 +368,9 @@ class Server:
         self.initialized=True
         return {'serverInfo':{'name':'Moraine','version':VERSION},'capabilities':{
             'positionEncoding':'utf-16','textDocumentSync':{'openClose':True,'change':2},
+            'documentFormattingProvider':True,'referencesProvider':True,'renameProvider':{'prepareProvider':True},
+            'signatureHelpProvider':{'triggerCharacters':['(',',','（','，']},
+            'codeActionProvider':{'codeActionKinds':['quickfix']},
             'completionProvider':{'triggerCharacters':['.',':']},'definitionProvider':True,'hoverProvider':True}}
 
     def overlays(self):
@@ -380,31 +389,43 @@ class Server:
                 package_graph=resolve_project(manifest,config)
         return Modules(path,overlays=self.overlays(),project_root=root,package_graph=package_graph)
 
-    def chinese_diagnostics(self,path,text):
-        from moraine_zh import ZhError,decode_message,diagnose_overlay
+    def frontend_project(self,path):
         workspace=self.project_root(path)
         project=next((p for p in path.parents if (p==workspace or workspace in p.parents)
                       and ((p/'moraine.json').exists() or (p/'moraine.json').is_symlink())),None)
+        return project
+
+    def frontend_diagnostics(self,path,text,name):
+        return frontends.load(name).diagnostics(text,path,self.frontend_project(path),self.target,span)
+
+    def package_symbols(self,path,spec):
+        """Read the public entry from the same verified graph as diagnostics."""
+        from moraine_packages import resolve_project,read_json
+        project=self.frontend_project(path)
+        if not project or not spec.startswith('pkg:'):return {}
         try:
-            diagnose_overlay(text,path,project,self.target)
-        except ZhError as err:
-            rows=text.split('\n');row=max(0,min(err.token.row-1,len(rows)-1))
-            start=sum(len(line)+1 for line in rows[:row]);length=len(rows[row].removesuffix('\r'))
-            a=start+max(0,min(err.token.col-1,length));b=start+max(0,min(err.token.end-1,length))
-            return [{'range':span(text,a,max(a,b)),'severity':1,'source':'moraine-zh','message':decode_message(err.message)}]
-        except (Error,OSError,UnicodeError,RecursionError,ValueError) as err:
-            return [{'range':span(text,0,0),'severity':1,'source':'moraine-zh','message':'中文项目无法检查：'+str(err)}]
-        return []
+            manifest=project/'moraine.json'
+            graph=resolve_project(manifest,read_json(manifest),locked=True)
+            if path!=graph.project.entry.with_suffix(path.suffix):return {}
+            if any(pkg is not graph.project and not pkg.content_digest for pkg in graph.packages.values()):return {}
+            target=graph.import_path(graph.project.entry,spec)
+            self.workspace_path(target.as_uri())
+            source=graph.read_source(target).decode('utf-8')
+            if self.documents.get(target,{}).get('text',source)!=source:return {}
+            return {key:(symbol.detail,{'uri':target.as_uri(),
+                    'range':span(source,symbol.token.pos,symbol.token.pos+len(key))})
+                    for key,symbol in Index(target,source).members.items() if symbol.public and symbol.kind==3}
+        except (OSError,ValueError,Error,RecursionError):return {}
 
     def diagnostics(self):
         overlays=self.overlays();errors={};seen=set()
         for path in sorted(overlays):
-            if path.suffix=='.zh':
+            if frontends.for_suffix(path.suffix):
                 try:
                     self.workspace_path(path.as_uri())
-                    errors[path]=self.chinese_diagnostics(path,overlays[path])
-                except (ValueError,OSError):
-                    errors[path]=[{'range':span(overlays[path],0,0),'severity':1,'source':'moraine-zh','message':'中文文档路径无效'}]
+                    errors[path]=self.frontend_diagnostics(path,overlays[path],frontends.for_suffix(path.suffix))
+                except (ValueError,OSError,ImportError,SyntaxError) as err:
+                    errors[path]=[{'range':span(overlays[path],0,0),'severity':1,'source':'moraine','message':str(err)}]
                 continue
             graph=None
             try:
@@ -430,7 +451,9 @@ class Server:
         targets=set(overlays)|set(errors)
         for path in sorted(targets|self.published):
             data={'uri':self.uris.get(path,path.as_uri()),'diagnostics':errors.get(path,[])}
-            if path in self.documents:data['version']=self.documents[path]['version']
+            if path in self.documents:
+                data['version']=self.documents[path]['version']
+                self.documents[path]['diagnostics']=data['diagnostics']
             self.send({'method':'textDocument/publishDiagnostics','params':data})
         for path in self.published-targets:self.uris.pop(path,None)
         self.published=targets
@@ -529,9 +552,130 @@ class Server:
                 if match and self.owner_fields(index,match[1])[0]:return match[1]
         return None
 
+    def code_actions(self,params):
+        uri=params['textDocument']['uri']
+        path=self.workspace_path(uri)
+        doc=self.documents.get(path)
+        if not doc or self.uris.get(path)!=uri or not frontends.for_suffix(path.suffix):return []
+        context=params['context']
+        if context.get('only') and 'quickfix' not in context['only']:return []
+        text=doc['text']
+        start=offset(text,params['range']['start'])
+        end=offset(text,params['range']['end'])
+        actions=[]
+        # Use only server-produced edits from the current document version.
+        for item in doc.get('diagnostics',[]):
+            replacement=item.get('data',{}).get('replacement')
+            if not replacement:continue
+            target=item['range']
+            a=offset(text,target['start']);b=offset(text,target['end'])
+            if not (start<=end and start<b and (end>a or start==end==a)):continue
+            if context.get('diagnostics') and not any(
+                d.get('range')==target and d.get('message')==item['message']
+                for d in context['diagnostics'] if isinstance(d,dict)):continue
+            edit={'textDocument':{'uri':uri,'version':doc['version']},
+                  'edits':[{'range':target,'newText':replacement}]}
+            actions.append({'title':f'将「{text[a:b]}」改为「{replacement}」',
+                            'kind':'quickfix','diagnostics':[item],
+                            'edit':{'documentChanges':[edit]}})
+        return actions
+
+    def package_references(self,path,text,caret,include):
+        """Reverse navigation is confined to the direct consumer of this installed package."""
+        from moraine_packages import read_json,resolve_project,safe_read
+        workspace=self.project_root(path)
+        vendor=next((p for p in path.parents if p.name=='vendor' and workspace in p.parents),None)
+        if not vendor:return []
+        index=Index(path,text)
+        token,_=index.word(caret)
+        member=index.members.get(token.text) if token else None
+        if not member or not member.public or member.kind!=3 or member.token!=token:return []
+        root=vendor.parent;manifest=root/'moraine.json'
+        try:
+            graph=resolve_project(manifest,read_json(manifest),locked=True)
+            specs={'pkg:'+name for name,pkg in graph.project.dependencies.items()
+                   if pkg.entry==path and pkg.content_digest}
+            if not specs or graph.read_source(path).decode('utf-8')!=text:return []
+            result=[]
+            for name,suffix in frontends.FRONTENDS.items():
+                source=graph.project.entry.with_suffix(suffix)
+                self.workspace_path(source.as_uri())
+                hook=getattr(frontends.load(name),'package_uses',None)
+                if not hook:continue
+                draft=self.documents.get(source)
+                if not draft and not source.exists():continue
+                content=draft['text'] if draft else safe_read(root,source.relative_to(root),MAX_DOC).decode('utf-8')
+                for a,b in hook(content,specs,token.text):
+                    result.append({'uri':self.uris.get(source,source.as_uri()),'range':span(content,a,b)})
+            if include and result:
+                result.insert(0,{'uri':self.uris[path],'range':span(text,token.pos,token.pos+len(token.text))})
+            return result
+        except (OSError,ValueError,Error,RecursionError):return []
+
+    def refactor(self,method,params):
+        path=self.workspace_path(params['textDocument']['uri'])
+        doc=self.documents.get(path)
+        frontend=frontends.for_suffix(path.suffix)
+        refs=method.endswith('/references')
+        if refs and doc and not frontend:
+            return self.package_references(path,doc['text'],offset(doc['text'],params['position']),
+                                           params.get('context',{}).get('includeDeclaration',True))
+        if not doc or not frontend:return [] if refs else None
+        plugin=frontends.load(frontend)
+        if not hasattr(plugin,'occurrences'):return [] if refs else None
+        uri=self.uris[path];text=doc['text']
+        new=params['newName'] if method.endswith('/rename') else None
+        if method.endswith('/rename') and not isinstance(new,str):raise ValueError('expected newName')
+        try:
+            hit=plugin.occurrences(text,offset(text,params['position']),
+                lambda spec:self.package_symbols(path,spec),new)
+        except ValueError as e:raise RpcError(-32803,str(e)) from None
+        if not hit:return [] if refs else None
+        name,start,key,uses,external,writable=hit
+        if refs:
+            include=params.get('context',{}).get('includeDeclaration',True)
+            return ([external] if external and include else [])+[
+                {'uri':uri,'range':span(text,a,b)} for a,b in uses if include or a!=key]
+        if not writable:return None
+        if new is None:return {'range':span(text,start,start+len(name)),'placeholder':name}
+        chunks=[];last=0
+        for a,b in uses:
+            chunks.extend((text[last:a],new));last=b
+        updated=''.join(chunks)+text[last:]
+        if self.frontend_diagnostics(path,text,frontend) or self.frontend_diagnostics(path,updated,frontend):
+            raise RpcError(-32803,'重命名前后均须通过中文检查，请检查命名冲突和源码诊断')
+        edits=[{'range':span(text,a,b),'newText':new} for a,b in uses]
+        return {'documentChanges':[{'textDocument':{'uri':uri,'version':doc['version']},'edits':edits}]}
+
     def language(self,method,params):
         path=self.workspace_path(params['textDocument']['uri'])
-        if path.suffix=='.zh':return [] if method.endswith('/completion') else None
+        if method=='textDocument/formatting':
+            from moraine_fmt import format_document
+            if path not in self.documents:return []
+            text=self.documents[path]['text']
+            try:
+                formatted=format_document(path,text)
+            except (Error,ValueError,RecursionError) as err:
+                raise RpcError(-32803,err.message if isinstance(err,Error) else str(err)) from None
+            if formatted==text:return []
+            return [{'range':span(text,0,len(text)),'newText':formatted}]
+        frontend=frontends.for_suffix(path.suffix)
+        if frontend:
+            completion=method.endswith('/completion')
+            if path not in self.documents:return [] if completion else None
+            try:
+                plugin=frontends.load(frontend)
+            except (ImportError,OSError,SyntaxError,ValueError):
+                return [] if completion else None
+            text=self.documents[path]['text']
+            caret=offset(text,params['position'])
+            resolve=lambda spec:self.package_symbols(path,spec)
+            if completion:
+                complete=getattr(plugin,'complete',None)
+                return complete(text,caret,span,resolve) if complete else []
+            inspect=getattr(plugin,'inspect_draft',None)
+            return inspect(method,text,caret,self.uris[path],span,resolve) if inspect else None
+        if method.endswith('/signatureHelp'):return None
         index=self.index(path)
         if not index:return [] if method.endswith('/completion') else None
         caret=offset(index.text,params['position'])
@@ -652,7 +796,10 @@ class Server:
             elif method in ('initialized','$/setTrace','textDocument/didSave'):result=None
             elif method in ('textDocument/didOpen','textDocument/didChange','textDocument/didClose'):
                 self.document_event(method,params);result=None
-            elif method in ('textDocument/completion','textDocument/definition','textDocument/hover'):
+            elif method in ('textDocument/references','textDocument/prepareRename','textDocument/rename'):
+                result=self.refactor(method,params)
+            elif method=='textDocument/codeAction':result=self.code_actions(params)
+            elif method in ('textDocument/formatting','textDocument/completion','textDocument/definition','textDocument/hover','textDocument/signatureHelp'):
                 result=self.language(method,params)
             else:raise RpcError(-32601,'Method not found')
             if has_id:self.send({'id':key,'result':result})

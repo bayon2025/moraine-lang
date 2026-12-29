@@ -1,8 +1,15 @@
-// Optional hosted Oracle MySQL 8.x client; only explicitly selected private Unix socket.
+// Optional hosted Oracle MySQL 8.x client; explicit private Unix socket or identity-verified TCP/TLS.
 import utf8 "std:utf8";
 extern "C" fn moraine_mysql_reset() -> i32;
 extern "C" fn moraine_mysql_byte(kind: i32, byte: u64) -> i32;
 extern "C" fn moraine_mysql_open() -> i32;
+extern "C" fn moraine_mysql_pool_open(count:i32) -> i32;
+extern "C" fn moraine_mysql_open_tls(port:i32, count:i32) -> i32;
+extern "C" fn moraine_mysql_pool_idle(pool:i32) -> i32;
+extern "C" fn moraine_mysql_pool_size(pool:i32) -> i32;
+extern "C" fn moraine_mysql_acquire(pool:i32) -> i32;
+extern "C" fn moraine_mysql_release(pool:i32, conn:i32) -> i32;
+extern "C" fn moraine_mysql_pool_close(pool:i32) -> i32;
 extern "C" fn moraine_mysql_close(conn: i32) -> i32;
 extern "C" fn moraine_mysql_begin(conn: i32) -> i32;
 extern "C" fn moraine_mysql_commit(conn: i32) -> i32;
@@ -53,30 +60,67 @@ fn stage(kind: i32, bytes: borrow [u8]) -> i32 {
     return 0;
 }
 
-fn connect(socket: borrow [u8], user: borrow [u8], password: borrow [u8], schema: borrow [u8]) -> i32 {
-    if stage(1, borrow socket) != 0 {
-        return -2;
-    }
-    if stage(2, borrow user) != 0 {
-        return -1;
-    }
-    if stage(3, borrow password) != 0 {
-        return -1;
-    }
-    if stage(4, borrow schema) != 0 {
-        return -1;
-    }
+fn credentials(user:borrow [u8], password:borrow [u8], schema:borrow [u8]) -> bool {
+    return stage(2,borrow user)==0 && stage(3,borrow password)==0 && stage(4,borrow schema)==0;
+}
+
+fn local(socket:borrow [u8], user:borrow [u8], password:borrow [u8], schema:borrow [u8], count:i32) -> i32 {
+    if stage(1,borrow socket)!=0 {return -2;}
+    if !credentials(borrow user,borrow password,borrow schema) {return -1;}
     unsafe {
-        return moraine_mysql_open();
+        if count==0 {return moraine_mysql_open();}
+        return moraine_mysql_pool_open(count);
     }
 }
-// Explicit canonical absolute socket in caller-owned private parent directory;
-// username/password/schema mandatory, no defaults, TCP, discovery or ambient auth.
-pub fn open(socket: borrow [u8], user: borrow [u8], password: borrow [u8], schema: borrow [u8]) -> i32 {
+
+pub fn open(socket:borrow [u8], user:borrow [u8], password:borrow [u8], schema:borrow [u8]) -> i32 {
     clear();
-    let status: i32 = connect(borrow socket, borrow user, borrow password, borrow schema);
+    let status:i32=local(borrow socket,borrow user,borrow password,borrow schema,0);
     clear();
     return status;
+}
+
+pub fn pool_open(socket:borrow [u8], user:borrow [u8], password:borrow [u8], schema:borrow [u8], count:i32) -> i32 {
+    if count<1 {return -1;}
+    clear();
+    let status:i32=local(borrow socket,borrow user,borrow password,borrow schema,count);
+    clear();
+    return status;
+}
+
+fn tls(host:borrow [u8], port:i32, ca:borrow [u8], user:borrow [u8], password:borrow [u8], schema:borrow [u8], count:i32) -> i32 {
+    clear();
+    var status:i32=-1;
+    if stage(6,borrow host)==0 && stage(7,borrow ca)==0 && credentials(borrow user,borrow password,borrow schema) {
+        unsafe {status=moraine_mysql_open_tls(port,count);}
+    }
+    clear();
+    return status;
+}
+
+pub fn open_tls(host:borrow [u8], port:i32, ca:borrow [u8], user:borrow [u8], password:borrow [u8], schema:borrow [u8]) -> i32 {
+    return tls(borrow host,port,borrow ca,borrow user,borrow password,borrow schema,0);
+}
+
+pub fn pool_open_tls(host:borrow [u8], port:i32, ca:borrow [u8], user:borrow [u8], password:borrow [u8], schema:borrow [u8], count:i32) -> i32 {
+    if count<1 {return -1;}
+    return tls(borrow host,port,borrow ca,borrow user,borrow password,borrow schema,count);
+}
+
+pub fn pool_idle(pool:i32) -> i32 {
+    unsafe {return moraine_mysql_pool_idle(pool);}
+}
+pub fn pool_size(pool:i32) -> i32 {
+    unsafe {return moraine_mysql_pool_size(pool);}
+}
+pub fn acquire(pool:i32) -> i32 {
+    unsafe {return moraine_mysql_acquire(pool);}
+}
+pub fn release(pool:i32, conn:i32) -> i32 {
+    unsafe {return moraine_mysql_release(pool,conn);}
+}
+pub fn pool_close(pool:i32) -> i32 {
+    unsafe {return moraine_mysql_pool_close(pool);}
 }
 
 pub fn close(conn: i32) -> i32 {

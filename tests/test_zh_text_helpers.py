@@ -36,6 +36,26 @@ class ChineseTextHelperTests(unittest.TestCase):
         return r.stdout
     def src(self,text):
         path=self.root/'main.zh';path.write_text(text,encoding='utf-8');return path
+    def test_readonly_arguments_and_forward_calls(self):
+        explicit=HELPER+MAIN
+        short=explicit.replace("quote(借用 值)", "quote(值)").replace("拼接(借用 名字)", "拼接(名字)")
+        self.assertEqual(self.cmd(CLI,'zh','transpile',self.src(explicit)),
+                         self.cmd(CLI,'zh','transpile',self.src(short)))
+        imports,helper=short.split("函数 拼接",1)
+        helper,main=helper.split("函数 主",1)
+        forward=imports+"函数 主"+main.replace("包装: 结果<文本, 字节>", "包装")+"函数 拼接"+helper
+        self.assertEqual(json.loads(self.cmd(CLI,'zh','run',self.src(forward))),{'name':'中文😀'})
+        self.cmd(CLI,'zh','check',self.src(short.replace('拼接(名字)','拼接(1)')),code=1)
+
+    def test_inferred_owned_result(self):
+        helper=HELPER.replace('引号: 文本 = 尝试','引号 = 尝试')
+        named=MAIN.replace('包装: 结果<文本, 字节>', '包装').replace('匹配 移动 包装','匹配 包装')
+        direct=named.replace('设 包装 = 拼接(借用 名字)\n    匹配 包装','匹配 拼接(借用 名字)')
+        for main in (named,direct):
+            self.assertEqual(json.loads(self.cmd(CLI,'zh','run',self.src(helper+main))),{'name':'中文😀'})
+        reused=named.replace('    匹配 包装','    匹配 包装\n        成功 值\n            输出 值\n        失败 错因\n            返回 1\n    匹配 包装')
+        self.cmd(CLI,'zh','check',self.src(helper+reused),code=1)
+
     def test_helper_typed_result_and_explicit_append(self):
         self.assertEqual(json.loads(self.cmd(CLI,'zh','run',self.src(HELPER+MAIN))),{'name':'中文😀'})
         source=HELPER+MAIN.replace('中文😀','A\\u0000B\\n中')

@@ -106,6 +106,204 @@ class LanguageServerTests(unittest.TestCase):
                 if not f.closed:f.close()
         self.addCleanup(clean)
 
+    def test_document_formatting_uses_only_open_buffer(self):
+        c=self.client
+        self.assertTrue(c.init(self.root)['capabilities']['documentFormattingProvider'])
+        path=self.root/'草稿.zh'
+        path.write_text('旧内容')
+        def edits():
+            return c.request('textDocument/formatting',{'textDocument':{'uri':path.as_uri()},
+                'options':{'tabSize':2,'insertSpaces':False}})
+        self.assertEqual(edits()['result'],[])
+        source='函数 主( ) 返回 整数\n    返回 0#😀'
+        c.open(path,source);c.diag(path,1)
+        change,=edits()['result']
+        self.assertEqual(change['range']['end'],{'line':1,'character':11})
+        self.assertEqual(change['newText'],'函数 主() 返回 整数\n    返回 0  #😀\n')
+        c.change(path,2,{'text':change['newText']});c.diag(path,2)
+        self.assertEqual(edits()['result'],[])
+        c.change(path,3,{'text':'返回 ('});c.diag(path,3)
+        self.assertEqual(edits()['error']['code'],-32803)
+        self.assertEqual(path.read_text(),'旧内容')
+        path=self.root/'native.mor'
+        c.open(path,'fn main()->i32{return 0;}');c.diag(path,1)
+        self.assertIn('    return 0;',edits()['result'][0]['newText'])
+        self.assertEqual(c.stop(),(0,b''))
+
+    def test_chinese_rename_and_references(self):
+        c=self.client;c.init(self.root)
+        path=self.root/'引用.zh'
+        text=('函数 加一(数字: 整数) 返回 整数\n    返回 数字 + 1\n'
+              '函数 主() 返回 整数\n    设 数字 = 3\n    输出 "数字😀" # 数字\n'
+              '    若 真\n        设 数字 = 2\n        输出 数字\n    返回 加一(数字)\n')
+        c.open(path,text);self.assertEqual(c.diag(path,1),[])
+        where=p(text,'加一(数字)',4)
+        args={'textDocument':{'uri':path.as_uri()},'position':where,'context':{'includeDeclaration':False}}
+        self.assertEqual(c.ask('prepareRename',path,where)['result']['placeholder'],'数字')
+        self.assertEqual(len(c.request('textDocument/references',args)['result']),1)
+        for needle,lines in [('加一(',[0,8]),('数字:',[0,1]),('数字 = 2',[6,7]),('数字 = 3',[3,8])]:
+            hits=c.ask('references',path,p(text,needle))['result']
+            self.assertEqual([r['range']['start']['line'] for r in hits],lines)
+        for bad in ['返回','3a','加一','x.y','']:
+            self.assertIn('error',c.request('textDocument/rename',dict(args,newName=bad)))
+        edit,=c.request('textDocument/rename',dict(args,newName='总数'))['result']['documentChanges']
+        self.assertEqual(edit['textDocument']['version'],1)
+        self.assertEqual([e['range']['start']['line'] for e in edit['edits']],[3,8])
+        self.assertFalse(path.exists())
+        self.assertEqual(c.stop(),(0,b''))
+
+    def test_frontend_member_completion(self):
+        c=self.client;c.init(self.root)
+        path=self.root/'查询.zh'
+        text='导入 库 "std:mysql"\n函数 主() 返回 整数\n    返回 库.绑定\n    # 库.关闭\n'
+        c.open(path,text);c.diag(path,1)
+        items=c.ask('completion',path,p(text,'库.绑定',4))['result']
+        self.assertEqual({i['detail'] for i in items if i['label']=='绑定文本'},{'std:mysql.bind_text'})
+        self.assertTrue(all(i['label'].startswith('绑定') for i in items))
+        self.assertEqual(c.ask('completion',path,p(text,'# 库.',4))['result'],[])
+        self.assertEqual(c.stop(),(0,b''))
+
+    def test_chinese_draft_symbols(self):
+        c=self.client;c.init(self.root)
+        path=self.root/'补全😀.zh'
+        text="""结构 账户
+    姓名: 文本
+    函数 显示() 返回 整数
+        输出 自己.姓名
+        返回 0
+函数 以前() 返回 整数
+    设 用户秘密 = 0
+    返回 用户秘密
+函数 显示用户(用户编号: 整数) 返回 整数
+    常量 用户类型 = 1
+    若 真
+        设 用户临时 = 1
+        输出 用户临时
+    设 当前 = 账户("甲")
+    输出 当前.姓名
+    输出 用户编号
+    设 用户后置 = 0
+    输出 "😀用户"
+    # 输出 用户
+    返回 计算金额(用户编号)
+函数 计算金额(数量: 整数) 返回 整数
+    返回 数量
+"""
+        c.open(path,text);c.diag(path,1)
+        def at(needle,shift=None):
+            return {item['label']:item for item in c.ask('completion',path,
+                p(text,needle,len(needle) if shift is None else shift))['result']}
+        self.assertEqual(set(at("输出 用户编号",5)),{"用户编号","用户类型"})
+        self.assertIn("用户临时",at("输出 用户临时",5))
+        self.assertEqual(set(at("当前.")),{"姓名","显示"})
+        self.assertEqual(at("自己.姓")["姓名"]["kind"],5)
+        self.assertEqual(at('输出 "😀用户'),{})
+        self.assertEqual(at("# 输出 用户"),{})
+        method=at("返回 计算")["计算金额"]
+        self.assertIn("数量: 整数",method["detail"])
+        self.assertEqual(method["textEdit"],{"range":{"start":p(text,"计算金额"),"end":p(text,"计算金额",4)},"newText":"计算金额"})
+        self.assertFalse(path.exists())
+        self.assertEqual(c.stop(),(0,b''))
+
+    def test_chinese_shop_completions(self):
+        c=self.client;c.init(self.root)
+        path=self.root/'商城.zh'
+        text=(ROOT/'examples/web/shop/main.zh').read_text()
+        c.open(path,text);c.diag(path,1)
+        def labels(needle):
+            return {item["label"] for item in c.ask('completion',path,p(text,needle,len(needle)))['result']}
+        self.assertEqual(labels("设 总数 = 用户资料."),{"查询","创建","更新","删除","分页查询"})
+        self.assertEqual(labels("设 总数 = 用户."),{"姓名","编号","关联查询"})
+        self.assertEqual(labels("用户.关联查询(订单资料).排序("),{"编号","用户编号","标题","金额"})
+        self.assertEqual(labels("用户.关联查询(订单资料).排序(编号, "),{"升序","降序"})
+        self.assertEqual(labels("商品资料.查询().条件("),{"编号","库存","名称"})
+        self.assertEqual(labels(".条件组()\n            ."),{"条件"})
+        steps=labels(".分页(页码, 条数)\n        .")
+        self.assertTrue({"获取","获取全部"}<=steps)
+        self.assertFalse(steps & {"分页","偏移","限制","计数","求和","排序"})
+        text+="\n函数 草稿(连接: 整数) 返回 整数\n    设 错误 = ?\n    设 草稿数据 = 商品资料.查询().求和(\n"
+        c.change(path,2,{"text":text});c.diag(path,2)
+        self.assertEqual(labels("草稿数据 = 商品资料.查询().求和("),{"库存","编号"})
+        self.assertFalse(path.exists())
+        self.assertEqual(c.stop(),(0,b''))
+
+    def test_chinese_navigation_and_signature(self):
+        c=self.client
+        self.assertIn("，",c.init(self.root)["capabilities"]["signatureHelpProvider"]["triggerCharacters"])
+        path=self.root/"草稿😀.zh"
+        text="""结构 资料
+    姓名: 文本
+    函数 年龄() 返回 整数
+        返回 18
+函数 入口(编号: 整数) 返回 整数
+    设 客户 = 资料("甲")
+    若 真
+        设 编号 = 3
+        输出 编号
+    输出 客户.姓名
+    输出 客户.年龄()
+    输出 "编号"
+    # 输出 编号
+    返回 合计(合计(1, 2)，编号)
+函数 合计(数量: 整数, 单价: 整数) 返回 整数
+    返回 数量 * 单价
+"""
+        c.open(path,text);c.diag(path,1)
+        def ask(kind,needle,shift):
+            return c.ask(kind,path,p(text,needle,shift))["result"]
+        def definition(needle,shift,decl,col,size):
+            self.assertEqual(ask("definition",needle,shift),{"uri":path.as_uri(),
+                "range":{"start":p(text,decl,col),"end":p(text,decl,col+size)}})
+        definition("输出 编号",4,"设 编号",2,2)
+        definition("，编号",2,"入口(编号",3,2)
+        definition("客户.姓名",4,"姓名: 文本",0,2)
+        definition("客户.年龄",4,"函数 年龄",3,2)
+        definition("返回 合计",4,"函数 合计",3,2)
+        self.assertIn("资料.姓名: 文本",ask("hover","客户.姓名",4)["contents"]["value"])
+        self.assertEqual(ask("hover","，编号",2)["contents"]["value"],"编号: 整数")
+        self.assertIsNone(ask("hover",'输出 "编号"',5))
+        self.assertIsNone(ask("definition","# 输出 编号",6))
+        sig=ask("signatureHelp","，编号",1)
+        self.assertEqual(sig["activeParameter"],1)
+        self.assertEqual(sig["signatures"][0]["parameters"],[{"label":"数量: 整数"},{"label":"单价: 整数"}])
+        self.assertIsNone(ask("signatureHelp","输出 客户",2))
+        text=(ROOT/"examples/web/shop/main.zh").read_text()
+        c.change(path,2,{"text":text});c.diag(path,2)
+        definition("用户资料.查询()\n        .排序(编号",len("用户资料.查询()\n        .排序(编"),"编号: 整数 映射",0,2)
+        sig=ask("signatureHelp","查询订单整页(用户号, ",len("查询订单整页(用户号, "))
+        self.assertEqual(sig["signatures"][0]["parameters"][1]["label"],"页码: 整数")
+        sig=ask("signatureHelp",".分页(页码, ",len(".分页(页码, "))
+        self.assertEqual(sig["signatures"][0]["label"],"分页(页码, 条数)")
+        self.assertFalse(path.exists())
+        self.assertFalse(c.marker.exists())
+        self.assertEqual(c.stop(),(0,b''))
+
+    def test_chinese_quickfix(self):
+        c=self.client
+        self.assertIn('quickfix',c.init(self.root)['capabilities']['codeActionProvider']['codeActionKinds'])
+        path=self.root/'修正😀.zh'
+        text='函数 主() 返回 整数\n    设 用户姓名 = 42\n    输出 用户姓明\n    返回 0\n'
+        c.open(path,text)
+        d=c.diag(path,1)[0]
+        self.assertEqual(d['code'],'E1002')
+        self.assertEqual(d['range'],{'start':p(text,'用户姓明'),'end':p(text,'用户姓明',4)})
+        d['data']={'replacement':'忽略客户端伪造值'}
+        def fixes(where,only='quickfix'):
+            return c.request('textDocument/codeAction',{'textDocument':{'uri':path.as_uri()},
+                'range':where,'context':{'diagnostics':[d],'only':[only]}})['result']
+        self.assertEqual(fixes(d['range'],'refactor'),[])
+        self.assertEqual(fixes({'start':p(text,'主'),'end':p(text,'主')}),[])
+        action,=fixes(d['range'])
+        edit,=action['edit']['documentChanges']
+        self.assertEqual(edit['textDocument'],{'uri':path.as_uri(),'version':1})
+        change,=edit['edits']
+        self.assertEqual(change,{'range':d['range'],'newText':'用户姓名'})
+        c.change(path,2,{'range':change['range'],'text':change['newText']})
+        self.assertEqual(c.diag(path,2),[])
+        self.assertEqual(fixes(d['range']),[])
+        self.assertFalse(path.exists())
+        self.assertEqual(c.stop(),(0,b''))
+
     def test_chinese_live_diagnostics_unicode_recovery_and_no_execution(self):
         c=self.client;c.init(self.root)
         path=self.root/'未保存😀.zh'
@@ -147,6 +345,19 @@ class LanguageServerTests(unittest.TestCase):
                     for p in project.rglob('*') if p.is_file()}
         before=snapshot()
         c.open(path,valid);self.assertEqual(c.diag(path,1),[])
+        where=p(valid,'记录.serve_rest_dev',3)
+        def exports():
+            return [v['label'] for v in c.ask('completion',path,where)['result']]
+        self.assertIn('serve_rest_dev',exports())
+        pkg_member=p(valid,'serve_rest_dev',4)
+        references=c.ask('references',path,pkg_member)['result']
+        self.assertEqual([r['uri'] for r in references],[(project/'vendor/recordcrud/api.mor').as_uri(),path.as_uri()])
+        self.assertIsNone(c.ask('prepareRename',path,pkg_member)['result'])
+        self.assertNotIn('earlier',exports())
+        member=p(valid,'serve_rest_dev',3)
+        self.assertIn('pub fn serve_rest_dev',c.ask('hover',path,member)['result']['contents']['value'])
+        self.assertEqual(c.ask('definition',path,member)['result']['uri'],(project/'vendor/recordcrud/api.mor').as_uri())
+        self.assertEqual(c.ask('signatureHelp',path,p(valid,'100000'))['result']['activeParameter'],1)
         invalid=valid.replace('8765,','真,')
         c.change(path,2,{'text':invalid})
         d=c.diag(path,2)[0];self.assertIn('expected i32, found bool',d['message'])
@@ -154,12 +365,19 @@ class LanguageServerTests(unittest.TestCase):
         c.change(path,3,{'text':valid});self.assertEqual(c.diag(path,3),[])
         self.assertEqual(snapshot(),before);self.assertFalse((project/'.moraine').exists())
         mod=project/'vendor/recordcrud/api.mor';data=mod.read_bytes()
+        c.open(mod,data.decode());c.diag(mod,1)
+        declaration=p(data.decode(),'fn serve_rest_dev(',4)
+        self.assertEqual(c.ask('references',mod,declaration)['result'],references)
+        c.send('textDocument/didClose',{'textDocument':{'uri':mod.as_uri()}})
         mod.write_bytes(data+b'\n// tamper\n')
         c.change(path,4,{'text':valid});self.assertIn('checksum mismatch',c.diag(path,4)[0]['message'])
+        self.assertEqual(exports(),[])
+        self.assertIsNone(c.ask('definition',path,member)['result'])
         mod.write_bytes(data)
         c.change(path,5,{'text':valid});self.assertEqual(c.diag(path,5),[])
         lockdata=lock.read_bytes();lock.unlink()
         c.change(path,6,{'text':valid});self.assertIn('missing or invalid moraine.lock',c.diag(path,6)[0]['message'])
+        self.assertEqual(exports(),[])
         self.assertFalse(lock.exists());lock.write_bytes(lockdata)
         c.change(path,7,{'text':valid});self.assertEqual(c.diag(path,7),[])
         self.assertEqual(snapshot(),before);self.assertFalse(c.marker.exists())
@@ -581,7 +799,8 @@ class LanguageServerTests(unittest.TestCase):
         pkg=json.loads((path/'package.json').read_text())
         self.assertEqual(pkg['contributes']['languages'][0]['extensions'],['.mor'])
         self.assertEqual(pkg['main'],'./extension.js')
-        self.assertEqual(pkg['version'],'0.100.0')
+        from moraine_version import VERSION
+        self.assertEqual(pkg['version'],VERSION)
         self.assertEqual(pkg['dependencies']['vscode-languageclient'],'9.0.1')
         self.assertEqual(pkg['devDependencies']['@vscode/vsce'],'4.1.1')
         self.assertEqual(pkg['overrides']['@vscode/vsce']['minimatch'],'11.0.28')

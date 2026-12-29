@@ -85,7 +85,7 @@ def inspect(archive,dependencies=()):
                     from moraine import RESULT_OWNER_KINDS
                     return {"owned_outcome":{"ok":good if good in RESULT_OWNER_KINDS else type_contract(good),"err":type_contract(bad)}}
                 return {"outcome":{"ok":type_contract(good),"err":type_contract(bad)}}
-            if t in TYPES or t in BORROWS or outcome_types(t) or re.fullmatch(r"[iu](?:8|16|32|64)\[[0-9]+\]",t):
+            if t=="u8[]" or t in TYPES or t in BORROWS or outcome_types(t) or re.fullmatch(r"[iu](?:8|16|32|64)\[[0-9]+\]",t):
                 return t
             require(t in nominal,"unsupported public type in source interface: "+t)
             add_nominal(t)

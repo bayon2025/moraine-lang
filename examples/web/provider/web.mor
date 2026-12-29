@@ -1,0 +1,920 @@
+import bytes "std:bytes";
+import writer "std:jsonwrite";
+import http "std:http";
+import net "std:net";
+import json "std:json";
+
+pub owned struct Request {
+    socket:i32, method:i32, size:u32, count:u32, header:alloc_u8, body:alloc_u8, role:i32, scope:string_utf8, api:bool, account:u8, base:u32, current:u32
+}
+
+pub fn listen(port:i32)->i32 {
+    let server:i32=net.listen(port);
+    if server<=0 {return server;}
+    if net.watch_stop()!=0 {
+        let ignored:i32=net.close(server);
+        return -1;
+    }
+    return server;
+}
+pub fn port(server:i32)->i32 {return net.local_port(server);}
+pub fn close(socket:i32)->i32 {return net.close(socket);}
+
+// Zero means graceful stop. Timeouts while idle do not stop the server.
+pub fn accept(server:i32)->i32 {
+    while !net.stopping() {
+        let socket:i32=net.accept(server,net.deadline(250));
+        if !net.timed_out(socket) {return socket;}
+    }
+    return 0;
+}
+
+pub owned struct Access {
+    admin:string_utf8, reader:string_utf8, users:alloc_u8
+}
+
+fn same(a:borrow [u8],b:borrow [u8])->bool {
+    if len(a)!=len(b) {return false;}
+    var i:u32=0u32;
+    while i<len(a) {
+        if a[i]!=b[i] {return false;}
+        i=i+1u32;
+    }
+    return true;
+}
+
+pub fn credentials(data:borrow [u8])->outcome<Access,u8> {
+    let key:[u8;5]=[116u8,111u8,107u8,101u8,110u8];
+    let optional:[u8;12]=[114u8,101u8,97u8,100u8,101u8,114u8,95u8,116u8,111u8,107u8,101u8,110u8];
+    using admin=try config_text(borrow data,slice(key,0u32,5u32));
+    if len(admin)<32u32 || len(admin)>128u32 {return err::<Access,u8>(1u8);}
+    using reader=string_utf8();
+    if json.member(borrow data,0u32,len(data),slice(optional,0u32,12u32))!=json.absent() {
+        using token=try config_text(borrow data,slice(optional,0u32,12u32));
+        if len(token)<32u32 || len(token)>128u32 || same(borrow token,borrow admin) {
+            return err::<Access,u8>(1u8);
+        }
+        if !str_append(reader,borrow token,len(token)) {return err::<Access,u8>(2u8);}
+    }
+    using users=alloc_u8(0u32);
+    using access=Access(move admin,move reader,move users);
+    return ok::<Access,u8>(move access);
+}
+
+pub fn read(socket:i32)->outcome<Request,u8> {
+    using admin=string_utf8();
+    using reader=string_utf8();
+    using users=alloc_u8(0u32);
+    using access=Access(move admin,move reader,move users);
+    using scope=string_utf8();
+    using result=read_authenticated(socket,borrow access,borrow scope);
+    return move result;
+}
+
+pub fn read_authenticated(socket:i32,access:borrow Access,permission:borrow [u8])->outcome<Request,u8> {
+    using empty=string_utf8();
+    using result=receive(socket,borrow access,borrow permission,false,borrow empty,borrow empty,0u64,0u64,borrow empty);
+    return move result;
+}
+
+// Static credentials are accepted only by the login endpoint in session mode.
+pub fn read_session(socket:i32,access:borrow Access,scope:borrow [u8],admin:borrow [u8],reader:borrow [u8],admin_end:u64,reader_end:u64)->outcome<Request,u8> {
+    using empty=string_utf8();
+    using result=receive(socket,borrow access,borrow scope,true,borrow admin,borrow reader,admin_end,reader_end,borrow empty);
+    return move result;
+}
+
+fn receive(socket:i32,access:borrow Access,permission:borrow [u8],api:bool,admin:borrow [u8],reader:borrow [u8],admin_end:u64,reader_end:u64,sessions:borrow [u8])->outcome<Request,u8> {
+    using header=alloc_u8(2048u32);
+    using body=alloc_u8(8192u32);
+    if !buffer_ok(header) || !buffer_ok(body) {
+        let ignored:i32=http.respond_json_error(socket,503,net.deadline(1000));
+        return err::<Request,u8>(1u8);
+    }
+    let n:i32=http.request_rest_query(socket,borrow mut header,borrow mut body,net.deadline(3000));
+    if n<0 {
+        if api && (n==-400 || n==-413 || n==-415 || n==-417) {
+            let failed:i32=api_error(socket,-n);
+            return err::<Request,u8>(2u8);
+        }
+        let ignored:i32=http.respond_rest_error(socket,-n,net.deadline(1000));
+        return err::<Request,u8>(2u8);
+    }
+    let size:u32=http.received_size(borrow header);
+    let method:i32=http.rest_query_method(borrow header,size);
+    var role:i32=0;
+    using scope=string_utf8();
+    let login:[u8;11]=[47u8,97u8,117u8,116u8,104u8,47u8,108u8,111u8,103u8,105u8,110u8];
+    let entering:bool=http.rest_route_is(borrow header,size,slice(login,0u32,11u32));
+    var account:u8=0u8;
+    var base:u32=0u32;
+    var current:u32=session_capacity();
+    if len(sessions)==session_capacity() {
+        // Legacy owners get one slot each. Named accounts have four slots each.
+        if entering {
+            if len(access.users)==0u32 {
+                if http.bearer_matches(borrow header,size,borrow access.admin) {role=2;}
+                else {if http.bearer_matches(borrow header,size,borrow access.reader) {role=1;base=72u32;}}
+            } else {
+                var pos:u32=0u32;
+                while pos<len(access.users) {
+                    if http.bearer_range(borrow header,size,borrow access.users,pos+3u32,widen_u32(access.users[pos+2u32])) {
+                        role=to_i32(to_f64(widen_u32(access.users[pos+1u32])));
+                        account=access.users[pos];
+                        base=pos/131u32*288u32;
+                    }
+                    pos=pos+131u32;
+                }
+            }
+        } else {
+            var slot:u32=0u32;
+            var limit:u32=len(access.users)/131u32*288u32;
+            if limit==0u32 {limit=144u32;}
+            while slot<limit {
+                if !vacant(borrow sessions,slot) && http.bearer_range(borrow header,size,borrow sessions,slot+8u32,64u32) {
+                    current=slot;
+                    if len(access.users)==0u32 {
+                        base=slot;
+                        if slot==0u32 {role=2;} else {role=1;}
+                    } else {
+                        let row:u32=slot/288u32*131u32;
+                        base=slot/288u32*288u32;
+                        account=access.users[row];
+                        role=to_i32(to_f64(widen_u32(access.users[row+1u32])));
+                    }
+                }
+                slot=slot+72u32;
+            }
+        }
+    } else {
+        if !api || entering {
+            if http.bearer_matches(borrow header,size,borrow access.admin) {role=2;}
+            else {if http.bearer_matches(borrow header,size,borrow access.reader) {role=1;}}
+        } else {
+            if !expired(admin_end) && http.bearer_matches(borrow header,size,borrow admin) {role=2;}
+            else {if !expired(reader_end) && http.bearer_matches(borrow header,size,borrow reader) {role=1;}}
+        }
+    }
+    if role==1 {
+        if len(permission)==0u32 || len(permission)>128u32 || !str_append(scope,borrow permission,len(permission)) {
+            let failed:i32=http.respond_json_error(socket,503,net.deadline(1000));
+            return err::<Request,u8>(3u8);
+        }
+    }
+    using request=Request(socket,method,size,to_u32(to_f64(n)),move header,move body,role,move scope,api,account,base,current);
+    return ok::<Request,u8>(move request);
+}
+
+pub fn authorized(req:borrow Request,token:borrow [u8])->bool {
+    return http.bearer_matches(borrow req.header,req.size,borrow token);
+}
+pub fn path(req:borrow Request,pattern:[u8])->bool {
+    return http.rest_route_is(borrow req.header,req.size,pattern);
+}
+pub fn method(req:borrow Request)->i32 {return req.method;}
+pub fn path_id(req:borrow Request,prefix:[u8])->outcome<i32,u8> {
+    let n:u32=try http.rest_path_u32(borrow req.header,req.size,prefix);
+    if n==0u32 || n>2147483647u32 {return err::<i32,u8>(2u8);}
+    return ok::<i32,u8>(to_i32(to_f64(n)));
+}
+pub fn query_number(req:borrow Request,key:[u8])->outcome<i32,u8> {
+    let n:u32=try http.rest_query_number(borrow req.header,req.size,key);
+    if n>2147483647u32 {return err::<i32,u8>(3u8);}
+    return ok::<i32,u8>(to_i32(to_f64(n)));
+}
+pub fn query_text(req:borrow Request,key:[u8])->outcome<string_utf8,u8> {
+    using bytes=alloc_u8(256u32);
+    if !buffer_ok(bytes) {return err::<string_utf8,u8>(4u8);}
+    let n:u32=try http.rest_query_value(borrow req.header,req.size,key,borrow mut bytes);
+    using result=string_utf8();
+    if !str_append(result,borrow bytes,n) {return err::<string_utf8,u8>(4u8);}
+    return ok::<string_utf8,u8>(move result);
+}
+
+fn position(data:borrow [u8],size:u32,key:[u8])->outcome<u32,u8> {
+    let at:u32=json.member(borrow data,0u32,size,key);
+    if at>=size {return err::<u32,u8>(1u8);}
+    return ok::<u32,u8>(at);
+}
+fn extract(data:borrow [u8],size:u32,key:[u8])->outcome<string_utf8,u8> {
+    let at:u32=try position(borrow data,size,key);
+    using bytes=alloc_u8(1024u32);
+    if !buffer_ok(bytes) {return err::<string_utf8,u8>(3u8);}
+    let n:u32=json.decode_string(borrow data,at,size,borrow mut bytes);
+    using result=string_utf8();
+    if n>1024u32 || !str_append(result,borrow bytes,n) {return err::<string_utf8,u8>(2u8);}
+    return ok::<string_utf8,u8>(move result);
+}
+pub fn config_text(data:borrow [u8],key:[u8])->outcome<string_utf8,u8> {
+    if !json.validate(borrow data,len(data)) {return err::<string_utf8,u8>(1u8);}
+    using result=extract(borrow data,len(data),key);
+    return move result;
+}
+pub fn field_text(req:borrow Request,key:[u8])->outcome<string_utf8,u8> {
+    using result=extract(borrow req.body,req.count,key);
+    return move result;
+}
+pub fn field_int(req:borrow Request,key:[u8])->outcome<i32,u8> {
+    let at:u32=try position(borrow req.body,req.count,key);
+    match json.integer(borrow req.body,at,req.count) {
+        ok(n) {return ok::<i32,u8>(n);}
+        err(e) {return err::<i32,u8>(2u8);}
+    }
+}
+pub fn field_long(req:borrow Request,key:[u8])->outcome<i64,u8> {
+    let at:u32=try position(borrow req.body,req.count,key);
+    return json.integer_i64(borrow req.body,at,req.count);
+}
+
+// Return the sent status for application logs; negative means a transport failure.
+pub fn error(req:borrow Request,status:i32)->i32 {
+    if req.api {return api_error(req.socket,status);}
+    return send_error(req.socket,status);
+}
+fn send_error(socket:i32,status:i32)->i32 {
+    let deadline:u64=net.deadline(2000);
+    if status==401 {
+        if net.write_text(socket,"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",deadline)!=0 {return -1;}
+        return 401;
+    }
+    if status!=400 && status!=403 && status!=404 && status!=409 && status!=413 && status!=503 {return -2;}
+    if http.respond_json_error(socket,status,deadline)!=0 {return -1;}
+    return status;
+}
+pub fn respond(req:borrow Request,status:i32,data:borrow [u8])->i32 {
+    return send_respond(req.socket,status,borrow data);
+}
+fn send_respond(socket:i32,status:i32,data:borrow [u8])->i32 {
+    let sent:i32=http.respond_json_status(socket,status,borrow data,len(data),net.deadline(2000));
+    if sent==-2 {return send_error(socket,503);}
+    if sent!=0 {return -1;}
+    return status;
+}
+pub fn success(req:borrow Request,status:i32)->i32 {
+    using data=string_utf8();
+    if !str_append(data,"{\"ok\":true}") {return error(borrow req,503);}
+    return respond(borrow req,status,borrow data);
+}
+
+pub fn get_only(req:borrow Request)->i32 {
+    if http.respond_error(req.socket,405,net.deadline(1000))!=0 {return -1;}
+    return 405;
+}
+pub fn collection_only(req:borrow Request)->i32 {
+    if http.respond_json_error(req.socket,405,net.deadline(1000))!=0 {return -1;}
+    return 405;
+}
+pub fn item_only(req:borrow Request)->i32 {
+    if net.write_text(req.socket,"HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, PUT, DELETE\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",net.deadline(1000))!=0 {return -1;}
+    return 405;
+}
+
+// 监听
+pub fn zh_e79b91e590ac(port:i32)->i32 {return listen(port);}
+
+// 端口
+pub fn zh_e7abafe58fa3(server:i32)->i32 {return port(server);}
+
+// 关闭
+pub fn zh_e585b3e997ad(socket:i32)->i32 {return close(socket);}
+
+// 接受连接
+pub fn zh_e68ea5e58f97e8bf9ee68ea5(server:i32)->i32 {return accept(server);}
+
+// 读取请求
+pub fn zh_e8afbbe58f96e8afb7e6b182(socket:i32)->outcome<Request,u8> {using result=read(socket);return move result;}
+
+// 验证令牌
+pub fn zh_e9aa8ce8af81e4bba4e7898c(req:borrow Request,token:borrow [u8])->bool {return authorized(borrow req,borrow token);}
+
+// 匹配路径
+pub fn zh_e58cb9e9858de8b7afe5be84(req:borrow Request,pattern:[u8])->bool {return path(borrow req,pattern);}
+
+// 请求方法
+pub fn zh_e8afb7e6b182e696b9e6b395(req:borrow Request)->i32 {return method(borrow req);}
+
+// 路径编号
+pub fn zh_e8b7afe5be84e7bc96e58fb7(req:borrow Request,prefix:[u8])->outcome<i32,u8> {return path_id(borrow req,prefix);}
+
+// 查询整数
+pub fn zh_e69fa5e8afa2e695b4e695b0(req:borrow Request,key:[u8])->outcome<i32,u8> {return query_number(borrow req,key);}
+
+// 查询文本
+pub fn zh_e69fa5e8afa2e69687e69cac(req:borrow Request,key:[u8])->outcome<string_utf8,u8> {using result=query_text(borrow req,key);return move result;}
+
+// 配置文本
+pub fn zh_e9858de7bdaee69687e69cac(data:borrow [u8],key:[u8])->outcome<string_utf8,u8> {using result=config_text(borrow data,key);return move result;}
+
+// 文本字段
+pub fn zh_e69687e69cace5ad97e6aeb5(req:borrow Request,key:[u8])->outcome<string_utf8,u8> {using result=field_text(borrow req,key);return move result;}
+
+// 整数字段
+pub fn zh_e695b4e695b0e5ad97e6aeb5(req:borrow Request,key:[u8])->outcome<i32,u8> {return field_int(borrow req,key);}
+
+// 长整数字段
+pub fn zh_e995bfe695b4e695b0e5ad97e6aeb5(req:borrow Request,key:[u8])->outcome<i64,u8> {return field_long(borrow req,key);}
+
+// 错误
+pub fn zh_e99499e8afaf(req:borrow Request,status:i32)->i32 {return error(borrow req,status);}
+
+// 响应
+pub fn zh_e5938de5ba94(req:borrow Request,status:i32,data:borrow [u8])->i32 {return respond(borrow req,status,borrow data);}
+
+// 成功响应
+pub fn zh_e68890e58a9fe5938de5ba94(req:borrow Request,status:i32)->i32 {return success(borrow req,status);}
+
+// 仅读取
+pub fn zh_e4bb85e8afbbe58f96(req:borrow Request)->i32 {return get_only(borrow req);}
+
+// 仅列表方法
+pub fn zh_e4bb85e58897e8a1a8e696b9e6b395(req:borrow Request)->i32 {return collection_only(borrow req);}
+
+// 仅详情方法
+pub fn zh_e4bb85e8afa6e68385e696b9e6b395(req:borrow Request)->i32 {return item_only(borrow req);}
+
+// Inspect the frame without consuming it. The normal read path remains
+// responsible for validating JSON and constructing the owned request.
+fn frame(socket:i32,header:borrow mut [u8])->i32 {
+    let available:i32=net.pending(socket);
+    if available==-4 {return -408;}
+    if available==-3 {return -503;}
+    if available<=0 {return -400;}
+    let count:u32=to_u32(to_f64(available));
+    var at:u32=0u32;
+    while at<count && at<2048u32 {
+        let byte:u64=net.peek(socket,at);
+        if byte>255u64 {return -400;}
+        let status:i32=http.rest_query_header_byte(borrow mut header,at,narrow_u8(narrow_u32(byte)));
+        if status<0 {return status;}
+        at=at+1u32;
+        if status==1 {
+            let size:i32=http.rest_query_body_size(borrow header,at);
+            if size<0 {return size;}
+            if size>8192 {return -413;}
+            if count-at<to_u32(to_f64(size)) {return 0;}
+            return 1;
+        }
+    }
+    if at==2048u32 {return -431;}
+    return 0;
+}
+
+// Positive socket, zero for stop, negative HTTP status for a handled
+// rejection, or a negative transport error (-1 through -4).
+pub fn accept_ready(server:i32,limit:i32,per_second:i32)->i32 {
+    if per_second<1 {return -2;}
+    using header=alloc_u8(2048u32);
+    if !buffer_ok(header) {return -1;}
+    while !net.stopping() {
+        let socket:i32=net.next_input(server,3000,limit);
+        if socket<=0 {return socket;}
+        var result:i32=frame(socket,borrow mut header);
+        if result==1 {
+            let claimed:i32=net.claim(server,socket,per_second);
+            if claimed==0 {return socket;}
+            if claimed==-3 {result=-429;} else {result=-503;}
+        }
+        if result<0 {
+            if result==-429 {
+                let sent:i32=net.write_text(socket,"HTTP/1.1 429 Too Many Requests\r\nRetry-After: 1\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",net.deadline(100));
+            } else {
+                let sent:i32=http.respond_rest_error(socket,-result,net.deadline(100));
+            }
+            let closed:i32=net.close(socket);
+            return result;
+        }
+    }
+    return 0;
+}
+
+pub fn access_log(method_code:i32,status:i32)->outcome<string_utf8,u8> {
+    using verb=try writer.integer(method_code);
+    using code=try writer.integer(status);
+    using out=string_utf8();
+    if !str_append(out,"{\"method_code\":") || !str_append(out,borrow verb,len(verb)) ||
+       !str_append(out,",\"status\":") || !str_append(out,borrow code,len(code)) ||
+       !str_append(out,"}") {return err::<string_utf8,u8>(1u8);}
+    return ok::<string_utf8,u8>(move out);
+}
+
+// 接收就绪请求
+pub fn zh_e68ea5e694b6e5b0b1e7bbaae8afb7e6b182(server:i32,limit:i32,per_second:i32)->i32 {return accept_ready(server,limit,per_second);}
+
+// 访问日志
+pub fn zh_e8aebfe997aee697a5e5bf97(method_code:i32,status:i32)->outcome<string_utf8,u8> {using result=access_log(method_code,status);return move result;}
+
+// Shared request validation. Bounds for text are UTF-8 byte counts.
+pub fn positive_id(req:borrow Request,key:[u8])->outcome<i32,u8> {
+    let value:i32=try field_int(borrow req,key);
+    if value<=0 {return err::<i32,u8>(2u8);}
+    return ok::<i32,u8>(value);
+}
+pub fn required_text(req:borrow Request,key:[u8],maximum:u32)->outcome<string_utf8,u8> {
+    using value=try field_text(borrow req,key);
+    if len(value)==0u32 || len(value)>maximum {return err::<string_utf8,u8>(2u8);}
+    return ok::<string_utf8,u8>(move value);
+}
+pub fn offset(req:borrow Request)->outcome<i32,u8> {
+    let key:[u8;6]=[111u8,102u8,102u8,115u8,101u8,116u8];
+    match query_number(borrow req,slice(key,0u32,6u32)) {
+        ok(n) {return ok::<i32,u8>(n);}
+        err(e) {
+            if e==1u8 {return ok::<i32,u8>(0);}
+            return err::<i32,u8>(e);
+        }
+    }
+}
+
+// One bit per supported method, in method_code order. Only constant
+// protocol text reaches the header, never a caller-supplied string.
+pub fn reject_method(req:borrow Request,mask:i32)->i32 {
+    if mask<1 || mask>31 {return -2;}
+    let deadline:u64=net.deadline(1000);
+    if net.write_text(req.socket,"HTTP/1.1 405 Method Not Allowed\r\nAllow: ",deadline)!=0 {return -1;}
+    var bits:i32=mask;
+    var index:i32=1;
+    var comma:bool=false;
+    while bits>0 {
+        if bits%2==1 {
+            if comma && net.write_text(req.socket,", ",deadline)!=0 {return -1;}
+            if index==1 && net.write_text(req.socket,"GET",deadline)!=0 {return -1;}
+            if index==2 && net.write_text(req.socket,"POST",deadline)!=0 {return -1;}
+            if index==3 && net.write_text(req.socket,"PUT",deadline)!=0 {return -1;}
+            if index==4 && net.write_text(req.socket,"PATCH",deadline)!=0 {return -1;}
+            if index==5 && net.write_text(req.socket,"DELETE",deadline)!=0 {return -1;}
+            comma=true;
+        }
+        index=index+1;
+        bits=bits/2;
+    }
+    if req.api {return api_error(req.socket,405);}
+    if net.write_text(req.socket,"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",deadline)!=0 {return -1;}
+    return 405;
+}
+
+// 正整数字段
+pub fn zh_e6ada3e695b4e695b0e5ad97e6aeb5(req:borrow Request,key:[u8])->outcome<i32,u8> {return positive_id(borrow req,key);}
+
+// 必填文本
+pub fn zh_e5bf85e5a1abe69687e69cac(req:borrow Request,key:[u8],maximum:u32)->outcome<string_utf8,u8> {using value=required_text(borrow req,key,maximum);return move value;}
+
+// 分页偏移
+pub fn zh_e58886e9a1b5e5818fe7a7bb(req:borrow Request)->outcome<i32,u8> {return offset(borrow req);}
+
+// 拒绝方法
+pub fn zh_e68b92e7bb9de696b9e6b395(req:borrow Request,mask:i32)->i32 {return reject_method(borrow req,mask);}
+
+pub fn response_handle(req:borrow Request)->i32 {return req.socket;}
+// 响应句柄
+pub fn zh_e5938de5ba94e58fa5e69f84(req:borrow Request)->i32 {return response_handle(borrow req);}
+
+// The caller chooses the missing-row convention. List errors always mean 503.
+fn send_result(socket:i32,data:outcome<string_utf8,u8>,detail:bool)->i32 {
+    match move data {
+        ok(body) {return send_respond(socket,200,borrow body);}
+        err(reason) {
+            if detail && reason==2u8 {return send_error(socket,404);}
+            return send_error(socket,503);
+        }
+    }
+}
+
+pub fn list_response(socket:i32,data:outcome<string_utf8,u8>)->i32 {
+    return send_result(socket,move data,false);
+}
+// 列表响应
+pub fn zh_e58897e8a1a8e5938de5ba94(socket:i32,data:outcome<string_utf8,u8>)->i32 {
+    return list_response(socket,move data);
+}
+
+pub fn detail_response(socket:i32,data:outcome<string_utf8,u8>)->i32 {
+    return send_result(socket,move data,true);
+}
+// 详情响应
+pub fn zh_e8afa6e68385e5938de5ba94(socket:i32,data:outcome<string_utf8,u8>)->i32 {
+    return detail_response(socket,move data);
+}
+
+pub fn positive_query(req:borrow Request,key:[u8])->outcome<i32,u8> {
+    let value:i32=try query_number(borrow req,key);
+    if value<=0 {return err::<i32,u8>(2u8);}
+    return ok::<i32,u8>(value);
+}
+// 正整数查询参数
+pub fn zh_e6ada3e695b4e695b0e69fa5e8afa2e58f82e695b0(req:borrow Request,key:[u8])->outcome<i32,u8> {
+    return positive_query(borrow req,key);
+}
+
+pub fn nonnegative_int(req:borrow Request,key:[u8])->outcome<i32,u8> {
+    let value:i32=try field_int(borrow req,key);
+    if value<0 {return err::<i32,u8>(2u8);}
+    return ok::<i32,u8>(value);
+}
+// 非负整数字段
+pub fn zh_e99d9ee8b49fe695b4e695b0e5ad97e6aeb5(req:borrow Request,key:[u8])->outcome<i32,u8> {
+    return nonnegative_int(borrow req,key);
+}
+
+pub fn nonnegative_long(req:borrow Request,key:[u8])->outcome<i64,u8> {
+    let value:i64=try field_long(borrow req,key);
+    if value<0i64 {return err::<i64,u8>(2u8);}
+    return ok::<i64,u8>(value);
+}
+// 非负长整数字段
+pub fn zh_e99d9ee8b49fe995bfe695b4e695b0e5ad97e6aeb5(req:borrow Request,key:[u8])->outcome<i64,u8> {
+    return nonnegative_long(borrow req,key);
+}
+
+pub fn body_text(req:borrow Request)->outcome<string_utf8,u8> {
+    using data=string_utf8();
+    if !str_append(data,borrow req.body,req.count) {return err::<string_utf8,u8>(1u8);}
+    return ok::<string_utf8,u8>(move data);
+}
+// 正文文本
+pub fn zh_e6ada3e69687e69687e69cac(req:borrow Request)->outcome<string_utf8,u8> {
+    using data=body_text(borrow req);
+    return move data;
+}
+
+
+// Unified, one-based pagination. Older array list responses remain unchanged.
+pub fn page_start(page:i32,limit:i32)->outcome<i32,u8> {
+    if page<1 || limit<1 || limit>20 {return err::<i32,u8>(1u8);}
+    if page-1>2147483647/limit {return err::<i32,u8>(1u8);}
+    return ok::<i32,u8>((page-1)*limit);
+}
+
+fn optional_number(req:borrow Request,key:[u8],fallback:i32)->outcome<i32,u8> {
+    match query_number(borrow req,key) {
+        ok(n) {return ok::<i32,u8>(n);}
+        err(reason) {
+            if reason==1u8 {return ok::<i32,u8>(fallback);}
+            return err::<i32,u8>(reason);
+        }
+    }
+}
+
+pub fn page_number(req:borrow Request)->outcome<i32,u8> {
+    let key:[u8;4]=[112u8,97u8,103u8,101u8];
+    let page:i32=try optional_number(borrow req,slice(key,0u32,4u32),1);
+    if page<1 {return err::<i32,u8>(1u8);}
+    return ok::<i32,u8>(page);
+}
+
+pub fn page_limit(req:borrow Request)->outcome<i32,u8> {
+    let key:[u8;5]=[108u8,105u8,109u8,105u8,116u8];
+    let limit:i32=try optional_number(borrow req,slice(key,0u32,5u32),20);
+    if limit<1 || limit>20 {return err::<i32,u8>(1u8);}
+    return ok::<i32,u8>(limit);
+}
+
+// If supplied, offset is only an assertion, not an independent page selector.
+pub fn request_page_offset(req:borrow Request,page:i32,limit:i32)->outcome<i32,u8> {
+    let expected:i32=try page_start(page,limit);
+    let key:[u8;6]=[111u8,102u8,102u8,115u8,101u8,116u8];
+    let offset:i32=try optional_number(borrow req,slice(key,0u32,6u32),expected);
+    if offset!=expected {return err::<i32,u8>(1u8);}
+    return ok::<i32,u8>(offset);
+}
+
+pub fn page_data(total:i64,page:i32,limit:i32,items:borrow [u8])->outcome<string_utf8,u8> {
+    let offset:i32=try page_start(page,limit);
+    if total<0i64 || len(items)>8192u32 || !json.validate(borrow items,len(items)) {
+        return err::<string_utf8,u8>(1u8);
+    }
+    let count:u32=json.array_count(borrow items,0u32,len(items));
+    if count==json.invalid() || count>20u32 {return err::<string_utf8,u8>(1u8);}
+    // All comparisons near the bounded i32 offset are exact in f64.
+    // For very large totals the branch can only require one full page.
+    let rest:f64=to_f64(total)-to_f64(offset);
+    var expected:i32=0;
+    if rest>0.0 {
+        expected=limit;
+        if rest<to_f64(limit) {expected=to_i32(rest);}
+    }
+    if count!=to_u32(to_f64(expected)) {return err::<string_utf8,u8>(1u8);}
+    using nt=try writer.integer_i64(total);
+    using np=try writer.integer(page);
+    using nl=try writer.integer(limit);
+    using no=try writer.integer(offset);
+    using out=string_utf8();
+    if !str_append(out,"{\"total\":") || !str_append(out,borrow nt,len(nt)) ||
+       !str_append(out,",\"page\":") || !str_append(out,borrow np,len(np)) ||
+       !str_append(out,",\"limit\":") || !str_append(out,borrow nl,len(nl)) ||
+       !str_append(out,",\"offset\":") || !str_append(out,borrow no,len(no)) ||
+       !str_append(out,",\"items\":") || !str_append(out,borrow items,len(items)) ||
+       !str_append(out,"}") || len(out)>8192u32 {return err::<string_utf8,u8>(1u8);}
+    return ok::<string_utf8,u8>(move out);
+}
+// 分页页码
+pub fn zh_e58886e9a1b5e9a1b5e7a081(req:borrow Request)->outcome<i32,u8> {return page_number(borrow req);}
+// 分页条数
+pub fn zh_e58886e9a1b5e69da1e695b0(req:borrow Request)->outcome<i32,u8> {return page_limit(borrow req);}
+// 分页起点
+pub fn zh_e58886e9a1b5e8b5b7e782b9(req:borrow Request,page:i32,limit:i32)->outcome<i32,u8> {return request_page_offset(borrow req,page,limit);}
+// 分页数据
+pub fn zh_e58886e9a1b5e695b0e68dae(total:i64,page:i32,limit:i32,items:borrow [u8])->outcome<string_utf8,u8> {using result=page_data(total,page,limit,borrow items);return move result;}
+
+pub fn signed_in(req:borrow Request)->bool {return req.role==1 || req.role==2;}
+pub fn admin_access(req:borrow Request)->bool {return req.role==2;}
+pub fn permitted(req:borrow Request,permission:[u8])->bool {
+    if req.role==2 {return true;}
+    if req.role!=1 || req.method!=1 || len(req.scope)!=len(permission) {return false;}
+    var i:u32=0u32;
+    while i<len(permission) {
+        if req.scope[i]!=permission[i] {return false;}
+        i=i+1u32;
+    }
+    return true;
+}
+// 读取凭据
+pub fn zh_e8afbbe58f96e587ade68dae(data:borrow [u8])->outcome<Access,u8> {using value=credentials(borrow data);return move value;}
+// 认证请求
+pub fn zh_e8aea4e8af81e8afb7e6b182(socket:i32,access:borrow Access,permission:borrow [u8])->outcome<Request,u8> {using value=read_authenticated(socket,borrow access,borrow permission);return move value;}
+// 已登录
+pub fn zh_e5b7b2e799bbe5bd95(req:borrow Request)->bool {return signed_in(borrow req);}
+// 管理员
+pub fn zh_e7aea1e79086e59198(req:borrow Request)->bool {return admin_access(borrow req);}
+// 有权限
+pub fn zh_e69c89e69d83e99990(req:borrow Request,permission:[u8])->bool {return permitted(borrow req,permission);}
+
+// Called for application errors after parsing. For 405 the Allow header is in progress.
+fn api_error(socket:i32,status:i32)->i32 {
+    let before:u64=net.deadline(2000);
+    if status==400 {
+        if net.write_text(socket,"HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: 24\r\n\r\n{\"ok\":false,\"error\":400}",before)!=0 {return -1;}
+        return status;
+    }
+    if status==401 {
+        if net.write_text(socket,"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: 24\r\n\r\n{\"ok\":false,\"error\":401}",before)!=0 {return -1;}
+        return status;
+    }
+    if status==403 {
+        if net.write_text(socket,"HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: 24\r\n\r\n{\"ok\":false,\"error\":403}",before)!=0 {return -1;}
+        return status;
+    }
+    if status==404 {
+        if net.write_text(socket,"HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: 24\r\n\r\n{\"ok\":false,\"error\":404}",before)!=0 {return -1;}
+        return status;
+    }
+    if status==405 {
+        if net.write_text(socket,"\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: 24\r\n\r\n{\"ok\":false,\"error\":405}",before)!=0 {return -1;}
+        return status;
+    }
+    if status==409 {
+        if net.write_text(socket,"HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: 24\r\n\r\n{\"ok\":false,\"error\":409}",before)!=0 {return -1;}
+        return status;
+    }
+    if status==417 {
+        if net.write_text(socket,"HTTP/1.1 417 Expectation Failed\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: 24\r\n\r\n{\"ok\":false,\"error\":417}",before)!=0 {return -1;}
+        return status;
+    }
+    if status==415 {
+        if net.write_text(socket,"HTTP/1.1 415 Unsupported Media Type\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: 24\r\n\r\n{\"ok\":false,\"error\":415}",before)!=0 {return -1;}
+        return status;
+    }
+    if status==413 {
+        if net.write_text(socket,"HTTP/1.1 413 Content Too Large\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: 24\r\n\r\n{\"ok\":false,\"error\":413}",before)!=0 {return -1;}
+        return status;
+    }
+    if status==503 {
+        if net.write_text(socket,"HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: 24\r\n\r\n{\"ok\":false,\"error\":503}",before)!=0 {return -1;}
+        return status;
+    }
+    return -2;
+}
+
+pub fn session_token()->outcome<string_utf8,u8> {
+    using entropy=alloc_u8(32u32);
+    using digits=alloc_u8(64u32);
+    if !buffer_ok(entropy) || !buffer_ok(digits) {return err::<string_utf8,u8>(1u8);}
+    var i:u32=0u32;
+    while i<32u32 {
+        var word:u32=try net.random_word();
+        var j:u32=0u32;
+        while j<4u32 {
+            entropy[i]=narrow_u8(word%256u32);
+            word=word/256u32;
+            j=j+1u32;
+            i=i+1u32;
+        }
+    }
+    let size:u32=try bytes.hex_encode(borrow entropy,32u32,borrow mut digits);
+    using value=string_utf8();
+    if size!=64u32 || !str_append(value,borrow digits,size) {return err::<string_utf8,u8>(2u8);}
+    return ok::<string_utf8,u8>(move value);
+}
+pub fn session_until()->u64 {
+    let now:u64=net.deadline(1);
+    if now==0u64 {return 0u64;}
+    return now+900000u64;
+}
+pub fn expired(deadline:u64)->bool {
+    let now:u64=net.deadline(1);
+    return now==0u64 || now>=deadline;
+}
+pub fn session_reply(req:borrow Request,token:borrow [u8])->i32 {
+    using body=string_utf8();
+    if len(token)!=64u32 || !str_append(body,"{\"token\":\"") || !str_append(body,borrow token,len(token)) ||
+       !str_append(body,"\",\"expires_in\":900}") {return error(borrow req,503);}
+    return respond(borrow req,200,borrow body);
+}
+// 会话请求
+pub fn zh_e4bc9ae8af9de8afb7e6b182(socket:i32,access:borrow Access,scope:borrow [u8],admin:borrow [u8],reader:borrow [u8],admin_end:u64,reader_end:u64)->outcome<Request,u8> { using value=read_session(socket,borrow access,borrow scope,borrow admin,borrow reader,admin_end,reader_end); return move value; }
+// 新会话
+pub fn zh_e696b0e4bc9ae8af9d()->outcome<string_utf8,u8> { using value=session_token(); return move value; }
+// 会话期限
+pub fn zh_e4bc9ae8af9de69c9fe99990()->u64 { return session_until(); }
+// 会话过期
+pub fn zh_e4bc9ae8af9de8bf87e69c9f(deadline:u64)->bool { return expired(deadline); }
+// 登录响应
+pub fn zh_e799bbe5bd95e5938de5ba94(req:borrow Request,token:borrow [u8])->i32 { return session_reply(borrow req,borrow token); }
+
+// Optional accounts array. Each row is id, role, token length, then up to 128 ASCII bytes.
+pub fn accounts(data:borrow [u8])->outcome<Access,u8> {
+    let end:u32=len(data);
+    if !json.validate(borrow data,end) {return err::<Access,u8>(1u8);}
+    let list:[u8;8]=[97u8,99u8,99u8,111u8,117u8,110u8,116u8,115u8];
+    let start:u32=json.member(borrow data,0u32,end,slice(list,0u32,8u32));
+    if start==json.absent() {
+        using old=credentials(borrow data);
+        return move old;
+    }
+    let key:[u8;5]=[116u8,111u8,107u8,101u8,110u8];
+    let optional:[u8;12]=[114u8,101u8,97u8,100u8,101u8,114u8,95u8,116u8,111u8,107u8,101u8,110u8];
+    if start>=end || json.member(borrow data,0u32,end,slice(key,0u32,5u32))!=json.absent() ||
+       json.member(borrow data,0u32,end,slice(optional,0u32,12u32))!=json.absent() {return err::<Access,u8>(1u8);}
+    let count:u32=json.array_count(borrow data,start,end);
+    if count<1u32 || count>16u32 {return err::<Access,u8>(1u8);}
+    let idkey:[u8;2]=[105u8,100u8];
+    let rolekey:[u8;4]=[114u8,111u8,108u8,101u8];
+    using users=alloc_u8(count*131u32);
+    using label=alloc_u8(6u32);
+    using token=alloc_u8(128u32);
+    if !buffer_ok(users) || !buffer_ok(label) || !buffer_ok(token) {return err::<Access,u8>(2u8);}
+    var index:u32=0u32;
+    while index<count {
+        let at:u32=json.array_at(borrow data,start,end,index);
+        if at>=end || json.object_count(borrow data,at,end)!=3u32 {return err::<Access,u8>(1u8);}
+        let idpos:u32=json.member(borrow data,at,end,slice(idkey,0u32,2u32));
+        let rolepos:u32=json.member(borrow data,at,end,slice(rolekey,0u32,4u32));
+        let secret:u32=json.member(borrow data,at,end,slice(key,0u32,5u32));
+        if idpos>=end || rolepos>=end || secret>=end {return err::<Access,u8>(1u8);}
+        var id:i32=0; match json.integer(borrow data,idpos,end) {ok(value) {id=value;} err(e) {return err::<Access,u8>(1u8);}}
+        if id<1 || id>255 {return err::<Access,u8>(1u8);}
+        let base:u32=index*131u32;
+        users[base]=narrow_u8(to_u32(to_f64(id)));
+        let n:u32=json.decode_string(borrow data,rolepos,end,borrow mut label);
+        if n==5u32 && label[0u32]==97u8 && label[1u32]==100u8 && label[2u32]==109u8 && label[3u32]==105u8 && label[4u32]==110u8 {
+            users[base+1u32]=2u8;
+        } else {
+            if n!=6u32 || label[0u32]!=114u8 || label[1u32]!=101u8 || label[2u32]!=97u8 || label[3u32]!=100u8 || label[4u32]!=101u8 || label[5u32]!=114u8 {return err::<Access,u8>(1u8);}
+            users[base+1u32]=1u8;
+        }
+        let size:u32=json.decode_string(borrow data,secret,end,borrow mut token);
+        if size<32u32 || size>128u32 {return err::<Access,u8>(1u8);}
+        users[base+2u32]=narrow_u8(size);
+        var i:u32=0u32;
+        while i<size {
+            if token[i]<33u8 || token[i]>126u8 {return err::<Access,u8>(1u8);}
+            users[base+3u32+i]=token[i];
+            i=i+1u32;
+        }
+        var prior:u32=0u32;
+        while prior<base {
+            if users[prior]==users[base] {return err::<Access,u8>(1u8);}
+            if users[prior+2u32]==users[base+2u32] {
+                var diff:bool=false;
+                i=0u32;
+                while i<size {
+                    if users[prior+3u32+i]!=token[i] {diff=true;}
+                    i=i+1u32;
+                }
+                if !diff {return err::<Access,u8>(1u8);}
+            }
+            prior=prior+131u32;
+        }
+        index=index+1u32;
+    }
+    using admin=string_utf8();
+    using reader=string_utf8();
+    using access=Access(move admin,move reader,move users);
+    return ok::<Access,u8>(move access);
+}
+
+// 16 accounts x 4 slots, each with an eight-byte deadline and 64 token bytes.
+pub fn session_capacity()->u32 {return 4608u32;}
+fn vacant(table:borrow [u8],at:u32)->bool {
+    match bytes.read_le(borrow table,at,8u32) {
+        ok(until) {return expired(until);}
+        err(reason) {return true;}
+    }
+}
+pub fn read_accounts(socket:i32,access:borrow Access,scope:borrow [u8],table:borrow [u8])->outcome<Request,u8> {
+    if len(table)!=session_capacity() {return err::<Request,u8>(1u8);}
+    using empty=string_utf8();
+    using result=receive(socket,borrow access,borrow scope,true,borrow empty,borrow empty,0u64,0u64,borrow table);
+    return move result;
+}
+
+// Session mutations are scoped by the authenticated request, not a supplied ID.
+pub fn account_identity(req:borrow Request)->i32 {
+    if !signed_in(borrow req) {return error(borrow req,401);}
+    using body=string_utf8();
+    if !str_append(body,"{\"role\":\"") {return error(borrow req,503);}
+    if req.role==2 {
+        if !str_append(body,"admin\"") {return error(borrow req,503);}
+    } else {
+        if !str_append(body,"reader\"") {return error(borrow req,503);}
+    }
+    if req.account!=0u8 {
+        using id=writer.integer(to_i32(to_f64(widen_u32(req.account))));
+        match move id {
+            ok(value) {
+                if !str_append(body,",\"account_id\":") || !str_append(body,borrow value,len(value)) {return error(borrow req,503);}
+            }
+            err(reason) {return error(borrow req,503);}
+        }
+    }
+    if !str_append(body,"}") {return error(borrow req,503);}
+    return respond(borrow req,200,borrow body);
+}
+fn clear_slot(table:borrow mut [u8],slot:u32)->bool {
+    if slot>len(table) || len(table)-slot<72u32 {return false;}
+    var pos:u32=slot;
+    while pos<slot+72u32 {
+        table[pos]=0u8;
+        pos=pos+1u32;
+    }
+    return true;
+}
+fn open_session(req:borrow Request,table:borrow mut [u8])->i32 {
+    var slot:u32=req.base;
+    if req.account!=0u8 {
+        while slot<req.base+288u32 && !vacant(borrow table,slot) {slot=slot+72u32;}
+        if slot==req.base+288u32 {return error(borrow req,409);}
+    }
+    if slot>len(table) || len(table)-slot<72u32 {return error(borrow req,503);}
+    using generated=session_token();
+    match move generated {
+        ok(token) {
+            let until:u64=session_until();
+            if until==0u64 {return error(borrow req,503);}
+            match bytes.write_le(borrow mut table,slot,8u32,until) {
+                ok(written) {
+                    var i:u32=0u32;
+                    while i<64u32 {
+                        table[slot+8u32+i]=token[i];
+                        i=i+1u32;
+                    }
+                    let status:i32=session_reply(borrow req,borrow token);
+                    if status!=200 {let ignored:bool=clear_slot(borrow mut table,slot);}
+                    return status;
+                }
+                err(reason) {return error(borrow req,503);}
+            }
+        }
+        err(reason) {return error(borrow req,503);}
+    }
+}
+pub fn session_action(req:borrow Request,table:borrow mut [u8])->i32 {
+    let login_path:[u8;11]=[47u8,97u8,117u8,116u8,104u8,47u8,108u8,111u8,103u8,105u8,110u8];
+    let login:bool=path(borrow req,slice(login_path,0u32,11u32));
+    let one_path:[u8;12]=[47u8,97u8,117u8,116u8,104u8,47u8,108u8,111u8,103u8,111u8,117u8,116u8];
+    let one:bool=path(borrow req,slice(one_path,0u32,12u32));
+    let all_path:[u8;16]=[47u8,97u8,117u8,116u8,104u8,47u8,108u8,111u8,103u8,111u8,117u8,116u8,45u8,97u8,108u8,108u8];
+    let all:bool=path(borrow req,slice(all_path,0u32,16u32));
+    if !login && !one && !all {return 0;}
+    if req.method!=2 {return reject_method(borrow req,2);}
+    if !signed_in(borrow req) {return error(borrow req,401);}
+    if len(table)!=session_capacity() {return error(borrow req,503);}
+    if login {return open_session(borrow req,borrow mut table);}
+    if req.current>=len(table) {return error(borrow req,401);}
+    if one {
+        if !clear_slot(borrow mut table,req.current) {return error(borrow req,503);}
+    } else {
+        var slot:u32=req.base;
+        var end:u32=slot+72u32;
+        if req.account!=0u8 {end=slot+288u32;}
+        while slot<end {
+            if !clear_slot(borrow mut table,slot) {return error(borrow req,503);}
+            slot=slot+72u32;
+        }
+    }
+    return success(borrow req,200);
+}
+
+// 读取账号
+pub fn zh_e8afbbe58f96e8b4a6e58fb7(data:borrow [u8])->outcome<Access,u8> {using value=accounts(borrow data);return move value;}
+
+// 会话容量
+pub fn zh_e4bc9ae8af9de5aeb9e9878f()->u32 {return session_capacity();}
+
+// 账号请求
+pub fn zh_e8b4a6e58fb7e8afb7e6b182(socket:i32,access:borrow Access,scope:borrow [u8],table:borrow [u8])->outcome<Request,u8> {using result=read_accounts(socket,borrow access,borrow scope,borrow table);return move result;}
+
+// 账号会话操作
+pub fn zh_e8b4a6e58fb7e4bc9ae8af9de6938de4bd9c(req:borrow Request,table:borrow mut [u8])->i32 {return session_action(borrow req,borrow mut table);}
+
+// 账号身份
+pub fn zh_e8b4a6e58fb7e8baabe4bbbd(req:borrow Request)->i32 {return account_identity(borrow req);}

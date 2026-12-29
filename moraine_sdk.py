@@ -1,0 +1,569 @@
+"""Explicit, version-pinned signed SDK installation candidate (macOS/Linux)."""
+import argparse
+import contextlib
+try:
+    import fcntl
+except ImportError:
+    fcntl=None
+import http.client
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shlex
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+from moraine_release import (MAX_GZIP, MAX_FILE, REQUIRED, ALLOWED, valid_version, canonical_json,
+                             parse_json, require, sha, read_file, verified_payload, manifest_for,
+                             normalized_mode)
+from moraine_registry import public_der, verify_signature, openssl
+from moraine_fetch import origin, pin_ipv4, tls_context, wall_deadline, Fetcher
+
+INDEX="sdk-index.json"
+SIGNATURE="sdk-index.sig"
+STATE="state.json"
+HASH=re.compile(r"[0-9a-f]{64}\Z")
+PLATFORMS=frozenset(("darwin-x86_64","darwin-arm64","linux-x86_64","linux-arm64"))
+MAX_INDEX=65536
+MAX_VERSIONS=32
+MAX_AGE=90*86400
+MAX_STATE=65536
+
+def host_platform():
+    system=platform.system().lower()
+    machine=platform.machine().lower()
+    if machine=="aarch64":machine="arm64"
+    return system+"-"+machine
+
+def requirements(signed=True):
+    host=host_platform()
+    require(fcntl is not None and host in PLATFORMS,"unsupported SDK host platform")
+    require(sys.version_info[:2] in ((3,11),(3,12)),"Python 3.11 or 3.12 is required")
+    if signed:require(shutil.which("openssl") is not None,"OpenSSL with Ed25519 support is required")
+    lib=os.environ.get("MORAINE_LLVM_LIBRARY")
+    require(shutil.which("clang") is not None or
+            (lib and Path(lib).is_absolute() and Path(lib).is_file() and shutil.which("cc")),
+            "Clang or explicit LLVM library plus C compiler required; no automatic installation")
+    return host
+
+def digest_text(value):
+    return isinstance(value,str) and HASH.fullmatch(value)
+
+def index_shape(index):
+    require(isinstance(index,dict) and set(index)=={"format","channel","sequence","expires","releases"} and
+            type(index["format"]) is int and index["format"]==1 and index["channel"]=="moraine-sdk" and
+            type(index["sequence"]) is int and 1<=index["sequence"]<=2**53-1 and
+            type(index["expires"]) is int and 1<=index["expires"]<=2**53-1,"invalid SDK index")
+    rows=index["releases"]
+    require(isinstance(rows,list) and 1<=len(rows)<=MAX_VERSIONS,"invalid SDK version count")
+    versions=set()
+    for row in rows:
+        require(isinstance(row,dict) and set(row)=={"version","sha256","size","platforms"} and
+                valid_version(row["version"]) and digest_text(row["sha256"]) and
+                type(row["size"]) is int and 1<=row["size"]<=MAX_GZIP,"invalid SDK index entry")
+        targets=row["platforms"]
+        require(isinstance(targets,list) and 1<=len(targets)<=len(PLATFORMS) and
+                all(isinstance(t,str) and t in PLATFORMS for t in targets) and targets==sorted(set(targets)),
+                "invalid SDK platform list")
+        require(row["version"] not in versions,"duplicate SDK version")
+        versions.add(row["version"])
+    require([row["version"] for row in rows]==sorted(versions),"SDK releases must be sorted")
+    return index
+
+def fresh_index(index):
+    now=int(time.time())
+    require(now<index["expires"]<=now+MAX_AGE,"SDK index expired or expiry exceeds 90 days")
+
+def state_shape(value):
+    require(isinstance(value,dict) and type(value.get("format")) is int,"invalid SDK installation state")
+    if value["format"]==2:
+        require(set(value)=={"format","versions","seen"},"invalid offline SDK state")
+    else:
+        require(value["format"]==1 and set(value)=={"format","fingerprint","sequence","index_sha256","versions","seen"} and
+                digest_text(value["fingerprint"]) and type(value["sequence"]) is int and
+                1<=value["sequence"]<=2**53-1 and digest_text(value["index_sha256"]),"invalid signed SDK state")
+    require(isinstance(value["versions"],dict) and 1<=len(value["versions"])<=MAX_VERSIONS,
+            "invalid SDK installation state")
+    require(isinstance(value["seen"],dict) and 1<=len(value["seen"])<=MAX_VERSIONS and
+            all(valid_version(v) and digest_text(h) for v,h in value["seen"].items()) and
+            set(value["versions"])<=set(value["seen"]),"invalid observed SDK version history")
+    for version,row in value["versions"].items():
+        require(valid_version(version) and isinstance(row,dict) and set(row)=={"archive_sha256","receipt_sha256"} and
+                all(digest_text(v) for v in row.values()) and value["seen"][version]==row["archive_sha256"],"invalid SDK receipt state")
+    return value
+
+def directory(path,create=False):
+    if create:
+        try:path.mkdir(mode=0o700)
+        except FileExistsError:pass
+    info=path.lstat()
+    require(stat.S_ISDIR(info.st_mode) and not path.is_symlink() and
+            info.st_uid==os.getuid() and not info.st_mode&0o022,
+            "SDK directory must be owned by the current user, non-linked and not group/world writable")
+    return path
+
+def root_path(root,create=False):
+    root=root.expanduser().absolute()
+    if create:root.parent.mkdir(parents=True,exist_ok=True)
+    root=root.parent.resolve(strict=True)/root.name
+    return directory(root,create)
+
+@contextlib.contextmanager
+def locked(root,preview=False):
+    if preview and not os.path.lexists(root/".install.lock"):
+        # Read-only snapshot. Actual installation always rechecks under a lock.
+        yield
+        return
+    flags=os.O_RDONLY if preview else os.O_RDWR|os.O_CREAT
+    fd=os.open(root/".install.lock",flags|os.O_NOFOLLOW|os.O_NONBLOCK,0o600)
+    try:
+        info=os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink==1 and info.st_uid==os.getuid() and not info.st_mode&0o077,
+                "invalid SDK install lock")
+        try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:raise ValueError("another SDK operation is running") from None
+        yield
+    finally:os.close(fd)
+
+def sync_dir(path):
+    fd=os.open(path,os.O_RDONLY|os.O_DIRECTORY)
+    try:os.fsync(fd)
+    finally:os.close(fd)
+
+def write_atomic(path,data):
+    fd,name=tempfile.mkstemp(prefix=".sdk-state-",dir=path.parent)
+    try:
+        with os.fdopen(fd,"wb") as stream:stream.write(data);stream.flush();os.fsync(stream.fileno())
+        os.replace(name,path);sync_dir(path.parent)
+    finally:
+        if os.path.exists(name):os.unlink(name)
+
+def read_state(root):
+    path=root/STATE
+    if not path.exists() and not path.is_symlink():return None
+    info=path.lstat()
+    require(info.st_uid==os.getuid() and not info.st_mode&0o077,"SDK state permissions are unsafe")
+    data=read_file(root,STATE,MAX_STATE)
+    value=state_shape(parse_json(data));require(canonical_json(value)==data,"SDK state is not canonical")
+    return value
+
+def active(root,state):
+    pointer=root/"current"
+    if not pointer.exists() and not pointer.is_symlink():return None
+    require(pointer.is_symlink(),"SDK current pointer is not a managed symbolic link")
+    link=os.readlink(pointer)
+    require(link.startswith("versions/") and valid_version(link.removeprefix("versions/")),
+            "invalid SDK current version pointer")
+    version=link.removeprefix("versions/")
+    require(state and version in state["versions"],"active SDK is not recorded in state")
+    directory(directory(root/"versions")/version)
+    return version
+
+def switch(root,version):
+    # Construct a relative symlink in a private adjacent temporary directory;
+    # only the current pointer changes, never any existing SDK directory.
+    with tempfile.TemporaryDirectory(prefix=".sdk-current-",dir=root) as work:
+        staged=Path(work)/"current"
+        staged.symlink_to("versions/"+version)
+        pointer=root/"current"
+        require(not pointer.exists() or pointer.is_symlink(),"refusing to replace unmanaged current path")
+        previous=os.readlink(pointer) if pointer.is_symlink() else None
+        os.replace(staged,pointer)
+        try:sync_dir(root)
+        except OSError as exc:
+            try:
+                if previous is None:pointer.unlink()
+                else:
+                    old=Path(work)/"previous";old.symlink_to(previous);os.replace(old,pointer)
+                sync_dir(root)
+            except OSError as cleanup:
+                raise OSError("SDK pointer durability/restore failed; inspect status before retrying") from cleanup
+            raise exc
+
+def verify_installed(root,version,state):
+    target=directory(directory(root/"versions")/version)
+    receipt_dir=directory(root/"receipts")
+    row=state["versions"][version]
+    raw=read_file(receipt_dir,version+".json",MAX_FILE)
+    require(sha(raw)==row["receipt_sha256"],"installed SDK receipt mismatch")
+    receipt=parse_json(raw)
+    require(isinstance(receipt,dict) and set(receipt)=={"archive_sha256","manifest"} and
+            receipt["archive_sha256"]==row["archive_sha256"] and canonical_json(receipt)==raw,
+            "invalid installed SDK receipt")
+    manifest=receipt["manifest"]
+    require(isinstance(manifest,dict) and set(manifest)=={"format","version","files"} and
+            manifest["format"]==1 and manifest["version"]==version and isinstance(manifest["files"],list) and
+            len(manifest["files"])<=len(ALLOWED),"invalid installed manifest")
+    files={}
+    for item in manifest["files"]:
+        require(isinstance(item,dict) and set(item)=={"path","mode","size","sha256"} and
+                isinstance(item["path"],str) and item["path"] in ALLOWED and item["path"] not in files,
+                "unexpected installed SDK path")
+        path=item["path"];files[path]=read_file(target,path,MAX_FILE)
+        require(stat.S_IMODE((target/path).stat().st_mode)==normalized_mode(path),"installed SDK mode mismatch: "+path)
+    # Existing pre-admin receipts have the prior inventory. New archives are
+    # always validated by verified_payload with the full current allowlist.
+    required=REQUIRED
+    if version_key(version)<(0,120,0):
+        required={name for name in REQUIRED if not name.startswith("examples/web/admin/")
+                  and name!="tests/test_admin.py"}
+    require(required<=files.keys() and manifest_for(version,files)==manifest,"installed SDK file digest mismatch")
+    # Runtime bytecode caches are benign generated data; all other files must
+    # belong to the verified inventory. The self-test uses a fresh cache path.
+    allowed_dirs={str(parent) for name in files for parent in Path(name).parents if str(parent)!="."}
+    def fail_walk(error):raise error
+    for folder,dirs,names in os.walk(target,followlinks=False,onerror=fail_walk):
+        relative=Path(folder).relative_to(target)
+        for name in dirs[:]:
+            child=Path(folder)/name
+            require(not child.is_symlink(),"linked installed SDK directory")
+            if name=="__pycache__":
+                for item in child.iterdir():
+                    match=re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*)[.]cpython-[0-9]+(?:[.]opt-[12])?[.]pyc",item.name)
+                    require(match and str(relative/(match[1]+".py")) in files and
+                            not item.is_symlink() and item.is_file() and item.stat().st_nlink==1,
+                            "unexpected file in bytecode cache: "+str(item))
+                dirs.remove(name);continue
+            require(str(relative/name) in allowed_dirs,"unlisted installed SDK directory")
+        for name in names:
+            require(str(relative/name) in files,"unlisted installed SDK file")
+    return target
+
+def selftest(target,version):
+    with tempfile.TemporaryDirectory(prefix="moraine-sdk-probe-") as work:
+        env=os.environ.copy()
+        for key in ("PYTHONPATH","PYTHONHOME","PYTHONSTARTUP","PYTHONPYCACHEPREFIX"):
+            env.pop(key,None)
+        env["PYTHONDONTWRITEBYTECODE"]="1"
+        cmd=[sys.executable,"-B","-X","pycache_prefix="+work,str(target/"moraine.py")]
+        for args,expected in ((["--version"],"Moraine "+version),
+                               (["zh","run",str(target/"examples/chinese/sum.zh")],"55")):
+            probe=subprocess.run(cmd+args,cwd=work,env=env,stdin=subprocess.DEVNULL,capture_output=True,timeout=90)
+            require(probe.returncode==0 and probe.stdout.decode("utf-8",errors="replace").strip()==expected,
+                    "SDK native self-test failed; inspect prerequisites and keep the previous version")
+
+def signed_fetch(url,key,fingerprint,version,host,state,ca,allow_loopback):
+    der=public_der(key)
+    require(digest_text(fingerprint) and sha(der)==fingerprint,"independent SDK signing-key fingerprint mismatch")
+    require(state is None or state["fingerprint"]==fingerprint,"SDK signing key differs from pinned installation state")
+    hostname,port,path=origin(url,allow_loopback,ca)
+    context=tls_context(ca)
+    with wall_deadline(60):
+        client=Fetcher(hostname,port,path,pin_ipv4(hostname,port,allow_loopback),context)
+        client.remaining=MAX_INDEX+64+MAX_GZIP
+        raw=client._get(INDEX,MAX_INDEX,"Moraine-sdk/1")
+        signature=client._get(SIGNATURE,64,"Moraine-sdk/1")
+        verify_signature(raw,signature,der)
+        index=index_shape(parse_json(raw));require(canonical_json(index)==raw,"SDK index is not canonical")
+        fresh_index(index)
+        if state:
+            require(index["sequence"]>=state["sequence"],"SDK index rollback refused")
+            if index["sequence"]==state["sequence"]:
+                require(sha(raw)==state["index_sha256"],"conflicting SDK index at the same sequence")
+            for item in index["releases"]:
+                known=state["seen"].get(item["version"])
+                require(not known or known==item["sha256"],"SDK version archive replacement refused")
+        row=next((r for r in index["releases"] if r["version"]==version),None)
+        require(row is not None,"requested SDK version is absent from signed index")
+        require(host in row["platforms"],"SDK release is not authorized for this host platform")
+        data=client._get(row["sha256"]+".tar.gz",row["size"],"Moraine-sdk/1")
+        require(len(data)==row["size"] and sha(data)==row["sha256"],"SDK archive size or SHA-256 mismatch")
+    summary,files=verified_payload(data)
+    require(summary["version"]==version,"SDK archive version does not match signed index")
+    return index,sha(raw),row,files
+
+@contextlib.contextmanager
+def manager_root(root,preview):
+    # An initial preview must not create the SDK home, state or pointer.
+    if preview and not os.path.lexists(root.expanduser()):
+        yield root.expanduser().absolute()
+        return
+    root=root_path(root,not preview)
+    with locked(root,preview):yield root
+
+
+def preview_upgrade(root,state,next_state,version,checksum):
+    current=active(root,state)
+    require(len(next_state["seen"])<=MAX_VERSIONS,"observed SDK version history reached limit")
+    if version in next_state["versions"]:
+        require(next_state["versions"][version]["archive_sha256"]==checksum,"installed SDK differs from archive")
+        verify_installed(root,version,state)
+        action="keep" if version==current else "select"
+    else:
+        require(len(next_state["versions"])<MAX_VERSIONS,"managed SDK version count reached limit")
+        for name,leaf in (("versions",version),("receipts",version+".json")):
+            folder=root/name
+            if os.path.lexists(folder):
+                directory(folder)
+                require(not os.path.lexists(folder/leaf),"unmanaged or interrupted SDK installation exists")
+        action="upgrade" if current else "install"
+    print(f"preview={action} active={current or 'none'} target={version} sha256={checksum}")
+    print("No SDK installed or selected. Self-test runs during installation.")
+
+
+def install(root,url,key,fingerprint,version,ca=None,allow_loopback=False,upgrade=False,preview=False):
+    require(valid_version(version),"an explicit SDK version is required")
+    host=requirements()
+    with manager_root(root,preview) as root:
+        state=read_state(root)
+        require(not state or state["format"]==1,"use a separate root for signed SDKs")
+        current=active(root,state)
+        if upgrade:check_upgrade(current,version)
+        index,index_sha,row,files=signed_fetch(url,key,fingerprint,version,host,state,ca,allow_loopback)
+        next_state={"format":1,"fingerprint":fingerprint,"sequence":index["sequence"],"index_sha256":index_sha,
+                    "versions":dict(state["versions"] if state else {}),
+                    "seen":{**(state["seen"] if state else {}),**{r["version"]:r["sha256"] for r in index["releases"]}}}
+        if preview:return preview_upgrade(root,state,next_state,version,row["sha256"])
+        activate(root,state,next_state,version,row["sha256"],files,index)
+    installed(root,version)
+
+def version_key(version):
+    return tuple(int(n) for n in version.split("."))
+
+def check_upgrade(current,version):
+    require(not current or version_key(version)>=version_key(current),
+            "upgrade cannot downgrade the selected SDK; use an installed version instead")
+
+def offline(root,data,preview=False):
+    requirements(signed=False)
+    summary,files=verified_payload(data)
+    version=summary["version"]
+    checksum=sha(data)
+    with manager_root(root,preview) as root:
+        state=read_state(root)
+        require(not state or state["format"]==2,"use a separate root for offline SDKs")
+        check_upgrade(active(root,state),version)
+        seen=dict(state["seen"] if state else {})
+        require(seen.setdefault(version,checksum)==checksum,"SDK version archive replacement refused")
+        next_state={"format":2,"seen":seen,"versions":dict(state["versions"] if state else {})}
+        if preview:return preview_upgrade(root,state,next_state,version,checksum)
+        activate(root,state,next_state,version,checksum,files)
+    installed(root,version)
+
+def activate(root,state,next_state,version,checksum,files,index=None):
+    versions=directory(root/"versions",True);receipts=directory(root/"receipts",True)
+    require(len(next_state["seen"])<=MAX_VERSIONS,"observed SDK version history reached limit")
+    receipt=canonical_json({"archive_sha256":checksum,"manifest":manifest_for(version,files)})
+    entry={"archive_sha256":checksum,"receipt_sha256":sha(receipt)}
+    target=versions/version
+    receipt_path=receipts/(version+".json")
+    known=next_state["versions"].get(version)
+    require(known or len(next_state["versions"])<MAX_VERSIONS,"managed SDK version count reached limit")
+    if known:
+        require(known==entry,"installed SDK receipt differs from archive")
+        verify_installed(root,version,state);selftest(target,version)
+        if index is not None:fresh_index(index)
+        next_state["versions"][version]=entry
+        write_atomic(root/STATE,canonical_json(next_state))
+        switch(root,version)
+    else:
+        require(not target.exists() and not target.is_symlink() and not receipt_path.exists() and not receipt_path.is_symlink(),
+                "unmanaged or interrupted SDK installation exists; inspect before retrying")
+        created_target=False;created_receipt=False;recorded=False
+        try:
+            with tempfile.TemporaryDirectory(prefix=".sdk-install-",dir=versions) as work:
+                staged=Path(work)/"sdk";staged.mkdir(mode=0o700)
+                for name,content in files.items():
+                    path=staged/name;path.parent.mkdir(parents=True,exist_ok=True)
+                    path.write_bytes(content);path.chmod(normalized_mode(name))
+                selftest(staged,version)
+                if index is not None:fresh_index(index)
+                # No pre-existing directory is overwritten.
+                target.mkdir(mode=0o700)
+                try:os.replace(staged,target);created_target=True
+                except OSError:target.rmdir();raise
+            sync_dir(versions)
+            # A new receipt must not replace an existing record.
+            fd=os.open(receipt_path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+            created_receipt=True
+            with os.fdopen(fd,"wb") as stream:stream.write(receipt);stream.flush();os.fsync(stream.fileno())
+            sync_dir(receipts)
+            if index is not None:fresh_index(index)
+            next_state["versions"][version]=entry
+            write_atomic(root/STATE,canonical_json(next_state));recorded=True
+            switch(root,version)
+        except BaseException:
+            # A durable state may already have been published before a
+            # directory fsync/pointer error. Preserve its recorded files.
+            try:
+                observed=read_state(root)
+                recorded=recorded or (observed is not None and observed["versions"].get(version)==entry)
+            except (ValueError,OSError):recorded=True
+            if not recorded:
+                if created_receipt:receipt_path.unlink()
+                if created_target:shutil.rmtree(target)
+            raise
+
+def installed(root,version):
+    print("Moraine "+version+" installed and selected")
+    print("export PATH="+shlex.quote(str(root/"current"))+':"$PATH"')
+
+def rollback(root,version):
+    if version is not None:require(valid_version(version),"an explicit installed SDK version is required")
+    requirements(signed=False);root=root_path(root)
+    with locked(root):
+        state=read_state(root);current=active(root,state)
+        if version is None:
+            require(current,"no active SDK")
+            older=[v for v in state["versions"] if version_key(v)<version_key(current)]
+            require(older,"no older installed SDK")
+            version=max(older,key=version_key)
+        require(state and version in state["versions"],"SDK version was not previously accepted")
+        target=verify_installed(root,version,state);selftest(target,version)
+        switch(root,version) # Keep the signed index sequence/hash floor unchanged.
+    print("Moraine "+version+" selected (local verified rollback)")
+
+def status(root,verify=False,as_json=False):
+    with manager_root(root,True) as root:
+        state=read_state(root);version=active(root,state)
+        versions=sorted(state["versions"],key=version_key) if state else []
+        if verify:
+            for item in versions:verify_installed(root,item,state)
+        if as_json:
+            print(json.dumps({"root":str(root),"active":version,"installed":versions,
+                              "verified":versions if verify else []},ensure_ascii=False))
+        else:
+            print("active="+(version or "none"))
+            print("installed="+",".join(versions))
+            if verify:print("verified="+",".join(versions))
+
+
+def uninstall(root,version,preview):
+    if version is not None:require(valid_version(version),"an explicit installed SDK version is required")
+    root=root_path(root)
+    with locked(root):
+        state=read_state(root)
+        current=active(root,state)
+        require(current and current!=version,"select another SDK before uninstalling this version")
+        require(version in state["versions"],"unknown SDK version")
+        target=verify_installed(root,version,state)
+        if preview:
+            print("Would uninstall "+str(target))
+            return
+        receipt=root/"receipts"/(version+".json")
+        next_state={**state,"versions":dict(state["versions"])}
+        del next_state["versions"][version]
+        # Keep seen hashes and signed index floors even after removal.
+        backup=Path(tempfile.mkdtemp(prefix=".sdk-removed-",dir=root))
+        try:
+            os.replace(target,backup/"sdk")
+            os.replace(receipt,backup/"receipt")
+            write_atomic(root/STATE,canonical_json(next_state))
+        except BaseException:
+            if read_state(root)==state:
+                if (backup/"receipt").exists():os.replace(backup/"receipt",receipt)
+                if (backup/"sdk").exists():os.replace(backup/"sdk",target)
+                backup.rmdir()
+            raise
+        shutil.rmtree(backup)
+    print("Uninstalled Moraine "+version)
+
+def default_root():
+    here=Path(__file__).resolve().parent
+    if here.parent.name=="versions" and valid_version(here.name):
+        return here.parent.parent
+    return Path.home()/".local/share/moraine/sdk"
+
+def sign_index(archives,platforms,sequence,expires,key,output):
+    # This is a local publisher step. Nothing is uploaded or published.
+    der=public_der(key,private=True)
+    require(platforms and all(p in PLATFORMS for p in platforms),"explicit supported platform list required")
+    require(1<=len(archives)<=MAX_VERSIONS,"SDK archive count exceeds limit")
+    entries=[];payload={};total=0
+    for archive in archives:
+        archive=archive.absolute()
+        data=read_file(archive.parent.resolve(strict=True),archive.name,MAX_GZIP)
+        total+=len(data);require(total<=64*1024*1024,"SDK publisher total archive size exceeds limit")
+        summary,_=verified_payload(data)
+        digest=summary["sha256"]
+        entries.append({"version":summary["version"],"sha256":digest,"size":len(data),"platforms":sorted(set(platforms))})
+        payload[digest+".tar.gz"]=data
+    index=index_shape({"format":1,"channel":"moraine-sdk","sequence":sequence,"expires":expires,
+                       "releases":sorted(entries,key=lambda r:r["version"])})
+    fresh_index(index)
+    raw=canonical_json(index)
+    require(len(raw)<=MAX_INDEX,"SDK index exceeds byte limit")
+    output=output.absolute();require(not output.exists() and not output.is_symlink(),"signed SDK output already exists")
+    with tempfile.TemporaryDirectory(prefix=".sdk-sign-",dir=output.parent) as work:
+        work=Path(work);stage=work/"index";stage.mkdir()
+        (stage/INDEX).write_bytes(raw)
+        signature=openssl("pkeyutl","-sign","-inkey",key,"-rawin","-in",stage/INDEX)
+        verify_signature(raw,signature,der)
+        (stage/SIGNATURE).write_bytes(signature)
+        for name,data in payload.items():(stage/name).write_bytes(data)
+        output.mkdir(mode=0o700)
+        try:os.replace(stage,output)
+        except OSError:output.rmdir();raise
+    print("SDK index signed locally; publisher fingerprint="+sha(der))
+
+def main(argv=None):
+    parser=argparse.ArgumentParser(prog="moraine" if argv is not None else None,description=__doc__)
+    actions=parser.add_subparsers(dest="action",required=True)
+    default=default_root()
+    get=actions.add_parser("install",help="verify and activate an explicit signed SDK version")
+    get.add_argument("--root",type=Path,default=default)
+    get.add_argument("--url",required=True,help="authorized HTTPS SDK index base URL")
+    get.add_argument("--version",required=True)
+    get.add_argument("--public-key",type=Path,required=True)
+    get.add_argument("--fingerprint",required=True,help="independently obtained SHA-256 of Ed25519 SPKI DER")
+    get.add_argument("--ca-file",type=Path)
+    get.add_argument("--allow-loopback",action="store_true",help="synthetic TLS testing only with explicit CA")
+    up=actions.add_parser("upgrade",help="install a verified local archive or pinned signed release")
+    up.add_argument("--root",type=Path,default=default)
+    up.add_argument("--dry-run",action="store_true",help="verify and preview without installing or switching")
+    source=up.add_mutually_exclusive_group(required=True)
+    source.add_argument("--archive",type=Path,help="local SDK .tar.gz")
+    source.add_argument("--url",help="signed SDK index base URL")
+    up.add_argument("--sha256",help="independently verified archive checksum")
+    up.add_argument("--version")
+    up.add_argument("--public-key",type=Path)
+    up.add_argument("--fingerprint")
+    up.add_argument("--ca-file",type=Path)
+    up.add_argument("--allow-loopback",action="store_true")
+    for name in ("use","uninstall"):
+        command=actions.add_parser(name)
+        command.add_argument("version")
+        command.add_argument("--root",type=Path,default=default)
+        if name=="uninstall":command.add_argument("--dry-run",action="store_true")
+    back=actions.add_parser("rollback",help="select a previously verified local version")
+    back.add_argument("--root",type=Path,default=default);back.add_argument("--version",help="defaults to the highest installed version below the active SDK")
+    show=actions.add_parser("status",aliases=["versions"]);show.add_argument("--root",type=Path,default=default)
+    show.add_argument("--verify",action="store_true")
+    show.add_argument("--json",action="store_true")
+    sign=actions.add_parser("sign",help="local publisher-only signed SDK index")
+    sign.add_argument("--sequence",type=int,required=True);sign.add_argument("--expires",type=int,required=True)
+    sign.add_argument("--private-key",type=Path,required=True);sign.add_argument("--output",type=Path,required=True)
+    sign.add_argument("--platform",action="append",required=True);sign.add_argument("archives",type=Path,nargs="+")
+    args=parser.parse_args(argv)
+    try:
+        require(fcntl is not None and host_platform() in PLATFORMS,"unsupported SDK host platform")
+        if args.action=="install":install(args.root,args.url,args.public_key,args.fingerprint,args.version,args.ca_file,args.allow_loopback)
+        elif args.action=="upgrade":
+            if args.archive:
+                require(not any((args.url,args.public_key,args.fingerprint,args.ca_file,args.allow_loopback)),
+                        "signed download options cannot be used with --archive")
+                require(digest_text(args.sha256),"--archive requires an independently verified --sha256")
+                data=read_file(args.archive.parent.resolve(strict=True),args.archive.name,MAX_GZIP)
+                require(sha(data)==args.sha256,"SDK archive SHA-256 mismatch")
+                if args.version:
+                    require(verified_payload(data)[0]["version"]==args.version,"SDK archive version mismatch")
+                offline(args.root,data,args.dry_run)
+            else:
+                require(args.version and args.public_key and args.fingerprint and args.sha256 is None,
+                        "--url requires --version, --public-key and --fingerprint, without --sha256")
+                install(args.root,args.url,args.public_key,args.fingerprint,args.version,args.ca_file,args.allow_loopback,upgrade=True,preview=args.dry_run)
+        elif args.action in ("rollback","use"):rollback(args.root,args.version)
+        elif args.action in ("status","versions"):status(args.root,args.verify,args.json)
+        elif args.action=="uninstall":uninstall(args.root,args.version,args.dry_run)
+        else:sign_index(args.archives,args.platform,args.sequence,args.expires,args.private_key,args.output)
+        return 0
+    except (ValueError,OSError,subprocess.TimeoutExpired,UnicodeError,http.client.HTTPException) as exc:
+        print("moraine SDK: "+str(exc),file=sys.stderr);return 1
+
+if __name__=="__main__":raise SystemExit(main())

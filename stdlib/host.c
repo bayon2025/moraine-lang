@@ -3,6 +3,9 @@
 #ifdef __APPLE__
 #define _DARWIN_C_SOURCE
 #endif
+#ifdef __linux__
+#include <sys/random.h>
+#endif
 #include <arpa/inet.h>
 #include <dirent.h>
 #include <errno.h>
@@ -509,13 +512,46 @@ static struct net_slot {
     int fd, kind;
     int32_t generation;
     size_t position, length;
-    unsigned char input[1024];
+    int32_t parent, event, cursor, used;
+    uint64_t expires;
+    unsigned char input[10240];
 } nets[NET_SLOTS];
+
+// Only applications opting into service shutdown change signal handling.
+static volatile sig_atomic_t stop_requested;
+static void request_stop(int sig) { (void)sig; stop_requested = 1; }
+int32_t moraine_net_watch_stop(void) {
+    struct sigaction action = {0}, previous;
+    action.sa_handler = request_stop;
+    sigemptyset(&action.sa_mask);
+    if (sigaction(SIGTERM, &action, &previous)) return NET_IO;
+    if (sigaction(SIGINT, &action, NULL)) {
+        sigaction(SIGTERM, &previous, NULL);
+        return NET_IO;
+    }
+    return 0;
+}
+int32_t moraine_net_stopping(void) { return stop_requested ? 1 : 0; }
 
 static uint64_t monotonic_ms(void) {
     struct timespec time;
     if (clock_gettime(CLOCK_MONOTONIC, &time)) return 0;
     return (uint64_t)time.tv_sec * 1000 + (uint64_t)time.tv_nsec / 1000000;
+}
+
+// One OS random word, with a distinct failure value outside the u32 range.
+uint64_t moraine_net_random_word(void) {
+    uint32_t word;
+#ifdef __APPLE__
+    arc4random_buf(&word, sizeof word);
+#elif defined(__linux__)
+    ssize_t n;
+    do { n = getrandom(&word, sizeof word, 0); } while (n < 0 && errno == EINTR);
+    if (n != sizeof word) return UINT64_MAX;
+#else
+    return UINT64_MAX;
+#endif
+    return word;
 }
 
 uint64_t moraine_net_deadline(int32_t milliseconds) {
@@ -633,6 +669,8 @@ static int32_t net_adopt(int fd, int kind) {
         s->fd = fd;
         s->kind = kind;
         s->position = s->length = 0;
+        s->parent=s->event=s->cursor=s->used=0;
+        s->expires=0;
         ++s->generation;
         return s->generation * NET_SLOTS + k;
     }
@@ -645,7 +683,10 @@ int32_t moraine_net_listen(int32_t port) {
     int fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (fd < 0) return NET_IO;
     struct sockaddr_in addr = loopback(port);
-    if (socket_flags(fd) || bind(fd, (struct sockaddr *)&addr, sizeof(addr)) || listen(fd, 8)) {
+    /* Allow a new listener after shutdown while accepted sockets are in TIME_WAIT. */
+    int reuse = 1;
+    if (socket_flags(fd) || setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) ||
+        bind(fd, (struct sockaddr *)&addr, sizeof(addr)) || listen(fd, 8)) {
         close(fd);
         return NET_IO;
     }
@@ -684,6 +725,96 @@ int32_t moraine_net_accept(int32_t token, uint64_t deadline) {
     }
 }
 
+/* One listener owns a bounded set of pending receives. A positive return
+ * selects a stream until the caller defers, detaches or closes it. No framing
+ * or protocol decisions are made here. */
+static uint32_t pending_streams(int32_t listener) {
+    uint32_t n=0;
+    for (int i=0;i<NET_SLOTS;i++)
+        if (nets[i].kind==NET_STREAM && nets[i].parent==listener) n++;
+    return n;
+}
+
+int32_t moraine_net_next(int32_t listener, int32_t timeout, int32_t limit) {
+    struct net_slot *l=net_lookup(listener,NET_LISTENER);
+    if (!l || timeout<1 || timeout>NET_MAX_MS || limit<1 || limit>NET_SLOTS-2) return NET_INVALID;
+    while (!stop_requested) {
+        uint64_t now=monotonic_ms();
+        if (!now) return NET_IO;
+        struct pollfd fds[NET_SLOTS]={{l->fd,POLLIN,0}};
+        int slots[NET_SLOTS], n=1, wait=100;
+        for (int k=0;k<NET_SLOTS;k++) {
+            int i=(l->cursor+k)%NET_SLOTS;
+            struct net_slot *s=&nets[i];
+            if (s->kind!=NET_STREAM || s->parent!=listener) continue;
+            if (now>=s->expires) {
+                s->event=NET_TIMEOUT;
+                return s->generation*NET_SLOTS+i;
+            }
+            if (s->expires-now<(uint64_t)wait) wait=(int)(s->expires-now);
+            slots[n]=i;
+            fds[n++]=(struct pollfd){s->fd,POLLIN,0};
+        }
+        int ready=poll(fds,n,wait);
+        if (ready<0 && errno!=EINTR) return NET_IO;
+        if (ready<=0 || stop_requested) continue;
+        for (int j=1;j<n;j++) {
+            if (!fds[j].revents) continue;
+            int i=slots[j];
+            struct net_slot *s=&nets[i];
+            l->cursor=(i+1)%NET_SLOTS;
+            int token=s->generation*NET_SLOTS+i;
+            if (monotonic_ms()>=s->expires) {s->event=NET_TIMEOUT;return token;}
+            if (s->length==sizeof(s->input)) {s->event=NET_LIMIT;return token;}
+            ssize_t r=recv(s->fd,s->input+s->length,sizeof(s->input)-s->length,0);
+            if (r<0 && (errno==EINTR || errno==EAGAIN || errno==EWOULDBLOCK)) continue;
+            if (r<=0) {s->event=NET_IO;return token;}
+            s->length+=(size_t)r;
+            return token;
+        }
+        if (fds[0].revents) {
+            int token=moraine_net_accept(listener,moraine_net_deadline(10));
+            if (token==NET_TIMEOUT) continue;
+            if (token<0) return token;
+            struct net_slot *s=net_lookup(token,NET_STREAM);
+            s->parent=listener;
+            s->expires=moraine_net_deadline(timeout);
+            if (pending_streams(listener)>(uint32_t)limit) {
+                /* Drain immediately available bytes before an overload reply. */
+                ssize_t r=recv(s->fd,s->input,sizeof(s->input),0);
+                if (r>0) s->length=(size_t)r;
+                s->event=NET_LIMIT;
+                return token;
+            }
+        }
+    }
+    return 0;
+}
+
+int32_t moraine_net_pending(int32_t token) {
+    struct net_slot *s=net_lookup(token,NET_STREAM);
+    if (!s || !s->parent || s->position) return NET_INVALID;
+    return s->event ? s->event : (int32_t)s->length;
+}
+
+uint64_t moraine_net_peek(int32_t token,uint32_t offset) {
+    struct net_slot *s=net_lookup(token,NET_STREAM);
+    return s && s->parent && offset<s->length ? s->input[offset] : 259u;
+}
+
+/* Fixed window per listener. Only completed frames consume quota. */
+int32_t moraine_net_claim(int32_t listener,int32_t token,int32_t per_second) {
+    struct net_slot *l=net_lookup(listener,NET_LISTENER),*s=net_lookup(token,NET_STREAM);
+    if (!l || !s || s->parent!=listener || s->event || per_second<1) return NET_INVALID;
+    uint64_t now=monotonic_ms();
+    if (!now) return NET_IO;
+    s->parent=0;
+    if (now>=l->expires) {l->expires=now+1000;l->used=0;}
+    if (l->used>=per_second) return NET_LIMIT;
+    l->used++;
+    return 0;
+}
+
 int32_t moraine_net_connect(int32_t port, uint64_t deadline) {
     if (port < 1 || port > 65535) return NET_INVALID;
     int available = remaining_ms(deadline);
@@ -716,7 +847,7 @@ uint64_t moraine_net_try_read_byte(int32_t token) {
     struct net_slot *s = net_lookup(token, NET_STREAM);
     if (!s) return 259u;
     if (s->position < s->length) return s->input[s->position++];
-    ssize_t received = recv(s->fd, s->input, sizeof(s->input), 0);
+    ssize_t received = recv(s->fd, s->input, 1024, 0);
     if (received > 0) {
         s->length = (size_t)received;
         s->position = 1;
@@ -736,7 +867,7 @@ uint64_t moraine_net_read_byte(int32_t token, uint64_t deadline) {
     for (;;) {
         int ready = wait_socket(s->fd, POLLIN, deadline);
         if (ready < 0) return read_status(ready);
-        ssize_t received = recv(s->fd, s->input, sizeof(s->input), 0);
+        ssize_t received = recv(s->fd, s->input, 1024, 0);
         if (received > 0) {
             s->length = (size_t)received;
             s->position = 1;
@@ -798,6 +929,14 @@ int32_t moraine_net_write_text(int32_t token, const char *text, uint64_t deadlin
 int32_t moraine_net_close(int32_t token) {
     struct net_slot *s = net_lookup(token, 0);
     if (!s) return NET_INVALID;
+    if (s->kind==NET_LISTENER) {
+        for (int i=0;i<NET_SLOTS;i++) {
+            if (nets[i].kind==NET_STREAM && nets[i].parent==token) {
+                close(nets[i].fd);
+                nets[i].kind=0;
+            }
+        }
+    }
     int fd = s->fd;
     s->kind = 0;
     return close(fd) ? NET_IO : 0;

@@ -46,11 +46,27 @@ class ChinesePackageTests(unittest.TestCase):
         consumer=self.root/'client';self.cmd(CLI,"project","init","--template","app","--name","client","--project",consumer)
         config_path=consumer/'moraine.json';config=json.loads(config_path.read_text());config['dependencies']={'pricing':{'path':'vendor/pricing','version':'0.1.0'}};config['capabilities']=['stdout','stderr'];config_path.write_text(json.dumps(config))
         self.cmd(CLI,"package","install","--project",consumer,"--alias","pricing",archive)
-        app=consumer/'main.zh';app.write_text('导入 定价 "pkg:pricing"\n函数 主() 返回 整数\n    输出 定价.合计(6, 7)\n    返回 0\n')
+        app=consumer/'main.zh';app.write_text('导入 定价 "pkg:pricing"\n函数 主() 返回 整数\n    常量 费用 = 定价.合计(6, 7)\n    输出 费用\n    返回 0\n')
         generated=consumer/'main.mor';generated.write_bytes(self.cmd(CLI,"zh","lower","--project",consumer,app)[0]);self.cmd(CLI,"project","lock","--project",consumer)
         self.assertEqual(self.cmd(CLI,"zh","run","--project",consumer,"--locked",app)[0],b'42\n')
         self.assertEqual(self.cmd(CLI,"project","run","--project",consumer,"--locked")[0],b'42\n')
         lock=consumer/'moraine.lock';lock_before=lock.read_bytes();original=app.read_text()
+        from moraine_lsp import Server,position
+        server=Server(None)
+        server.initialize({'rootUri':consumer.as_uri()})
+        server.documents[app]={'text':original,'version':1};server.uris[app]=app.as_uri()
+        args={'textDocument':{'uri':app.as_uri()},'position':position(original,original.index('合计'))}
+        options=server.language('textDocument/completion',args)
+        self.assertEqual([item['label'] for item in options],['合计'])
+        target=server.language('textDocument/definition',args)
+        vendor=consumer/'vendor/pricing/lib.mor'
+        self.assertEqual(target['uri'],vendor.as_uri())
+        server.documents[vendor]={'text':vendor.read_text(),'version':1};server.uris[vendor]=vendor.as_uri()
+        server.documents.pop(app)
+        refs=server.refactor('textDocument/references',{'textDocument':{'uri':vendor.as_uri()},
+            'position':target['range']['start'],'context':{'includeDeclaration':False}})
+        self.assertEqual([r['uri'] for r in refs],[app.as_uri()])
+        self.assertEqual(refs[0]['range']['start'],args['position'])
         # The syntax layer can lower a Chinese name before packages are installed;
         # only the ordinary locked compiler may resolve it. Neither private nor missing APIs can be called.
         for forbidden in ('内部','不存在'):

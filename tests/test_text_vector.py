@@ -62,6 +62,8 @@ class TextVectorTests(unittest.TestCase):
             (init+'q[0u32]=1u8;','cannot be indexed'),
             (init+'view(borrow q);','resource vectors cannot be borrowed'),
             (init+'read(borrow t,textvec_push_move(q,t));','conflicting borrow'),
+            (init+'read(borrow t,textvec_copy_at(q,0u32,t));','conflicting borrow'),
+            (init+'read(borrow t,textvec_replace_move(q,0u32,t));','conflicting borrow'),
             (init+'read(borrow t,textvec_pop_move(q,t));','conflicting borrow'),
             (init+'using w=move q; if textvec_push_move(q,t){}','was moved'),
             (init+'free t; if textvec_push_move(q,t){}','was freed'),
