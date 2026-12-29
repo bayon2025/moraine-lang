@@ -31,10 +31,30 @@ class RecordBorrowTests(unittest.TestCase):
             if zh.exists():
                 self.assertEqual(self.cmd(CLI,'zh','run','--project',app,'--locked',zh).stdout,expect)
                 lock=(app/'moraine.lock').read_bytes()
-                zh.write_text(zh.read_text().replace('返回 数据.inspect(借用 批次)','返回 数据.inspect(批次)'))
-                diag=self.cmd(CLI,'zh','diagnose','--project',app,'--locked',zh,code=1).stderr.decode()
-                self.assertIn('main.zh:',diag);self.assertIn('explicit borrow',diag)
+                explicit=zh.read_text()
+                native=self.cmd(CLI,'zh','lower','--project',app,zh).stdout
+                implicit=explicit.replace('返回 数据.inspect(借用 批次)','返回 数据.inspect(批次)')
+                self.assertNotEqual(explicit,implicit)
+                zh.write_text(implicit)
+                # A known shared-borrow signature accepts a same-type variable
+                # without an explicit Chinese borrow (CHINESE.md, batch 11).
+                # Lowering may not silently move/copy the owned record.
+                self.cmd(CLI,'zh','diagnose','--project',app,'--locked',zh)
+                self.assertEqual(self.cmd(CLI,'zh','lower','--project',app,zh).stdout,native)
+                self.assertEqual(self.cmd(CLI,'zh','run','--project',app,'--locked',zh).stdout,expect)
                 self.assertEqual((app/'moraine.lock').read_bytes(),lock)
+                self.cmd(CLI,'zh','prepare','--project',app,'--locked',zh)
+                self.assertEqual((app/'main.mor').read_bytes(),native)
+                self.assertEqual(self.cmd(CLI,'project','run','--project',app,'--locked').stdout,expect)
+                lock=(app/'moraine.lock').read_bytes()
+                # Mutable reborrows and mismatched argument types still fail.
+                for argument,diagnostic in [('借用 可变 批次','可变借用仅支持'),('1u32','borrow')]:
+                    zh.write_text(explicit.replace('返回 数据.inspect(借用 批次)',f'返回 数据.inspect({argument})'))
+                    diag=self.cmd(CLI,'zh','diagnose','--project',app,'--locked',zh,code=1).stderr.decode()
+                    self.assertIn('main.zh:',diag)
+                    self.assertIn(diagnostic,diag)
+                    self.assertEqual((app/'moraine.lock').read_bytes(),lock)
+                    self.assertEqual((app/'main.mor').read_bytes(),native)
         changed=self.root/'changed';shutil.copytree(FIX/'provider',changed)
         cfg=json.loads((changed/'moraine.json').read_text());cfg['package_version']='2.0.0';(changed/'moraine.json').write_text(json.dumps(cfg))
         src=changed/'data.mor';src.write_text(src.read_text().replace('inspect(batch:borrow Batch)','inspect(batch:Batch)').replace('inspect(borrow a)+inspect(borrow b)','a.sequence+b.sequence'))
