@@ -4,6 +4,8 @@
 
 开发者预览版 0.159.0 支持中文团队工作台、多团队授权、账号令牌轮换、16 MiB 文件传输和原生 API 导出。在线安装后运行 `moraine doctor --web` 检查工具，准备 Oracle MySQL 8 和 Nginx 后运行 `moraine web office-demo`。详见 [Web 手册第 10 章](BACKEND-TUTORIAL.md)。[在线阅读](https://bayon2025.github.io/moraine-lang/web.html#ch10)
 
+**源码进度：0.161.0**：成员调动、移除归还名额、成员操作审计、小附件目录已加入本地源码示例。源码目录执行 `./moraine web office-demo`，按[后端手册第 10 章](BACKEND-TUTORIAL.md#10-中文团队工作台01590)体验。签名在线安装仍为 0.159.0，此源码版本尚未发布到公网安装通道。
+
 **[网络安装 / Install](https://bayon2025.github.io/moraine-lang/)** · [带摘要校验的安装命令](INSTALL.md#网络安装) · [签名扩展仓库](REGISTRY.md)
 
 **[Web 开发手册](BACKEND-TUTORIAL.md)** · 从第一个中文 JSON 接口到 MySQL、权限、事务和 HTTPS。
@@ -112,8 +114,8 @@ Expected output includes `Moraine SDK ready` and `PASS starter-output`. The SDK 
 ```sh
 python3 -m unittest discover -s tests -v
 out="$(mktemp -d)"
-./moraine release build -o "$out/moraine-0.159.0-sdk.tar.gz"
-./moraine release verify "$out/moraine-0.159.0-sdk.tar.gz"
+./moraine release build -o "$out/moraine-0.161.0-sdk.tar.gz"
+./moraine release verify "$out/moraine-0.161.0-sdk.tar.gz"
 ```
 
 The offline SDK has a strict file list and an internal SHA-256 manifest. It does not bundle Python, LLVM, GNU tools or QEMU. See [third-party tooling](THIRD_PARTY_NOTICES.md). Verification checks integrity against the manifest, not who published the archive. Use a trusted source for the archive's outer checksum.

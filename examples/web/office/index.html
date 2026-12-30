@@ -15,7 +15,7 @@ button{cursor:pointer;background:#07695c;color:white;border-color:transparent}bu
 [hidden]{display:none!important}#login{max-width:520px;margin:42px auto;padding:32px}#login label{flex-basis:100%}
 table{width:100%;border-collapse:collapse;margin:15px 0}td,th{text-align:left;border-bottom:1px solid #deebe5;padding:10px;overflow-wrap:anywhere}
 th{color:#56736d;font-weight:500;background:#f3f8f5}#msg{position:sticky;top:0;background:#f3f6f4;padding:10px 0;font-weight:500}
-.row{justify-content:space-between}.minor{background:#e1f1eb;color:#174843}.minor:hover{background:#cfe6dd}.danger{background:#973d31}
+.row{justify-content:space-between}.minor{background:#e1f1eb;color:#174843}.minor:hover{background:#cfe6dd}.danger{background:#973d31}.actions{display:flex;flex-wrap:wrap;gap:6px}.actions button{padding:5px 9px}dialog{border:1px solid #d7e3de;border-radius:14px;padding:24px;width:min(440px,90vw);color:inherit}dialog::backdrop{background:#18353666}dialog form{display:block}dialog label{display:block;margin:12px 0}dialog .row{justify-content:flex-end}
 </style>
 <header><nav><strong>Moraine</strong> / 团队工作台<a href="/openapi.json" target="_blank" rel="noopener">接口文档 ↗</a><span id="role"></span><button id="logout" hidden>退出</button></nav></header>
 <main>
@@ -50,6 +50,10 @@ th{color:#56736d;font-weight:500;background:#f3f8f5}#msg{position:sticky;top:0;b
 <table><thead><tr><th>流水号</th><th>操作人</th><th>只读账号</th><th>操作</th><th>团队</th></tr></thead><tbody id="auditRows"></tbody></table>
 <div class="row"><button class="minor" data-list="audit" data-step="-1">上一页</button><span id="auditPage"></span><button class="minor" data-list="audit" data-step="1">下一页</button></div>
 </section>
+<section id="memberHistory" data-members="off" hidden><h2>成员操作审计</h2>
+<form id="memberAuditFilter"><label>成员编号<input name="member" type="number" min="1" max="2147483647" placeholder="全部成员"></label><button>查询</button><button type="button" id="allMemberAudit" class="minor">显示全部</button></form>
+<table><thead><tr><th>流水号</th><th>操作人</th><th>成员编号</th><th>操作</th><th>原团队</th><th>新团队</th><th>时间（本地）</th></tr></thead><tbody id="memberAuditRows"></tbody></table>
+<div class="row"><button class="minor" data-list="memberAudit" data-step="-1">上一页</button><span id="memberAuditPage"></span><button class="minor" data-list="memberAudit" data-step="1">下一页</button></div></section>
 <section id="objects" hidden><h2>团队文件</h2><p>支持 1 字节至 16 MiB。文件由团队编号和文件编号共同定位，只读账号限本人团队。</p>
 <form id="binary"><label>团队编号<input name="team" type="number" min="1" max="2147483647" required></label>
 <label>文件编号<input name="number" type="number" min="1" max="2147483647" required></label>
@@ -57,19 +61,25 @@ th{color:#56736d;font-weight:500;background:#f3f8f5}#msg{position:sticky;top:0;b
 <button value="get">下载</button><button class="write" value="put">上传</button><button class="write danger" value="delete">删除</button></form></section>
 <section><h2>小附件（MySQL）</h2><p>每份 1–768 字节。只读账号限本人团队。</p>
 <form id="files" class="write"><label>附件编号<input name="id" type="number" min="1" required></label><label>团队编号<input name="team_id" type="number" min="1" required></label><label>文件<input type="file" name="file" required></label><button>上传</button></form>
+<div id="attachmentList" data-attachments="off" hidden>
+<form id="attachmentFilter" class="write"><label>团队编号<input name="team" type="number" min="1" max="2147483647" required></label><button>查看附件</button></form>
+<table><thead><tr><th>编号</th><th>文件名</th><th>操作</th></tr></thead><tbody id="attachmentRows"></tbody></table>
+<div class="row"><button class="minor" data-list="attachments" data-step="-1">上一页</button><span id="attachmentsPage"></span><button class="minor" data-list="attachments" data-step="1">下一页</button></div></div>
 <form id="fetchFile"><label>已有附件编号<input name="id" type="number" min="1" required></label><button>下载</button><button class="write danger" value="delete">删除</button></form></section>
-</div></main>
+</div>
+<dialog id="moveDialog"><form id="moveForm"><h2>调动成员</h2><p id="moveInfo"></p><p id="moveError" role="alert"></p><label>目标团队编号<input name="target" type="number" min="1" max="2147483647" required></label><div class="row"><button type="button" id="cancelMove" class="minor">取消</button><button>确认调动</button></div></form></dialog>
+</main>
 <script>
-const el=id=>document.getElementById(id), pages={teams:1,members:1,grants:1,audit:1};
-let auditAccount="",token="", scoped=false, scopePage=0;
+const el=id=>document.getElementById(id), pages={teams:1,members:1,grants:1,audit:1,memberAudit:1,attachments:1};
+let auditAccount="",memberAuditId="",attachmentTeam="",moving=null,token="", scoped=false, scopePage=0;
 function clearSession(){
- el("history").hidden=true;el("activeTeam").replaceChildren();scopePage=0;
+ el("history").hidden=el("memberHistory").hidden=el("attachmentList").hidden=true;el("activeTeam").replaceChildren();scopePage=0;
  token=""; el("role").textContent=""; el("login").hidden=false;
  el("office").hidden=el("logout").hidden=true;
  for(const form of document.forms)form.reset();
- for(const id of ["teamRows","memberRows","grantRows","auditRows"])el(id).replaceChildren();
- pages.teams=pages.members=pages.grants=pages.audit=1;
- auditAccount="";el("auditPage").textContent="";
+ for(const id of ["teamRows","memberRows","grantRows","auditRows","memberAuditRows","attachmentRows"])el(id).replaceChildren();
+ for(const k of Object.keys(pages))pages[k]=1;
+ auditAccount=memberAuditId=attachmentTeam="";moving=null;for(const id of ["auditPage","memberAuditPage","attachmentsPage"])el(id).textContent="";if(el("moveDialog").open)el("moveDialog").close();
 }
 async function api(url,method="GET",body,key=token){
  const headers={Authorization:"Bearer "+key};
@@ -85,14 +95,14 @@ function clearTeam(){
   el(list+"Page").textContent="";
   for(const b of document.querySelectorAll("[data-list="+list+"]"))b.disabled=true;
  }
- el("binary").elements.team.value="";
+ el("binary").elements.team.value="";attachmentTeam="";el("attachmentRows").replaceChildren();el("attachmentsPage").textContent="";for(const b of document.querySelectorAll("[data-list=attachments]"))b.disabled=true;
 }
 async function selectTeam(){
  clearTeam();
  if(!el("activeTeam").value)return "尚未分配团队，请联系管理员";
  try{
   await load("teams",1);await load("members",1);
-  el("binary").elements.team.value=el("activeTeam").value;
+  el("binary").elements.team.value=el("activeTeam").value;if(!el("attachmentList").hidden)await attachments(1,el("activeTeam").value);
  }catch(e){clearTeam();throw e}
 }
 async function scopes(page){
@@ -126,19 +136,56 @@ async function refreshGrants(){
  try{await load("grants",1);await audit(1)}
  catch(e){throw Error("授权已变更，列表刷新失败："+e.message)}
 }
+async function memberHistory(page,id=memberAuditId){
+ if(el("memberHistory").hidden)return;
+ const result=await api("/member-audit"+(id?"/"+id:"")+"?offset="+((page-1)*20));
+ if(page>1&&!result.length)return "没有更多记录";
+ memberAuditId=id;pages.memberAudit=page;const rows=el("memberAuditRows");rows.replaceChildren();
+ for(const x of result){const row=rows.insertRow();for(const value of [x.id,x.actor,x.member_id,!x.old_team?"添加":!x.new_team?"移除":x.old_team===x.new_team?"改名":"调动",x.old_team||"—",x.new_team||"—",new Date(Number(BigInt(x.created_at_us)/1000n)).toLocaleString("zh-CN",{hour12:false})])row.insertCell().textContent=value;}
+ pageControls("memberAudit",page,result.length);
+}
+function pageControls(list,page,count){
+ el(list+"Page").textContent="第 "+page+" 页";
+ for(const b of document.querySelectorAll("[data-list="+list+"]"))b.disabled=b.dataset.step==="1"?count<20:page===1;
+}
+async function downloadSmall(id){
+ const f=await api("/files/"+id),link=document.createElement("a");
+ link.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(f.payload),c=>c.charCodeAt(0))],{type:"application/octet-stream"}));
+ link.download="attachment-"+id+".bin";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);return "已下载 "+f.filename;
+}
+async function attachments(page,team=attachmentTeam){
+ if(el("attachmentList").hidden||!team)return;
+ let result;
+ try{result=await api("/teams/files/"+team+"?offset="+((page-1)*20))}catch(e){el("attachmentRows").replaceChildren();el("attachmentsPage").textContent="";attachmentTeam="";for(const b of document.querySelectorAll("[data-list=attachments]"))b.disabled=true;throw e}
+ if(page>1&&!result.length)return "没有更多附件";
+ attachmentTeam=team;pages.attachments=page;const rows=el("attachmentRows");rows.replaceChildren();
+ for(const x of result){const row=rows.insertRow();row.insertCell().textContent=x.id;row.insertCell().textContent=x.filename;const cell=row.insertCell();cell.className="actions";
+ const b=document.createElement("button");b.textContent="下载";b.className="minor";b.onclick=()=>run(()=>downloadSmall(x.id));cell.append(b);
+ if(!scoped){const del=document.createElement("button");del.className="danger";del.textContent="删除";del.onclick=()=>run(async()=>{if(!confirm("删除附件 "+x.id+"？"))return;await api("/files/"+x.id,"DELETE");await attachments(1);return "已删除附件"});cell.append(del);}}
+ pageControls("attachments",page,result.length);
+}
+async function refreshMembers(){await load("teams",pages.teams);await load("members",1);await memberHistory(1);}
+el("allMemberAudit").onclick=()=>run(()=>{el("memberAuditFilter").reset();return memberHistory(1,"")});
+el("cancelMove").onclick=()=>{moving=null;el("moveDialog").close()};
+el("moveDialog").addEventListener("cancel",()=>{moving=null});
 function renameMember(row,item){
- const cell=row.insertCell(),edit=document.createElement("button");
+ const cell=row.insertCell(),edit=document.createElement("button");cell.className="actions";
  edit.className="minor";edit.textContent="改名";cell.append(edit);
  edit.onclick=()=>run(async()=>{
   const name=prompt("修改成员 "+item.id+" 的姓名",item.name)?.trim();
   if(name===undefined||name===item.name)return;
   if(!name||new TextEncoder().encode(name).length>64)throw Error("姓名须为 1–64 个 UTF-8 字节");
   await api("/members/"+item.id,"PUT",{id:item.id,team_id:item.team_id,name});
-  item.name=name;row.cells[1].textContent=name;return "已修改成员姓名";
+  item.name=name;row.cells[1].textContent=name;await memberHistory(1);return "已修改成员姓名";
  });
+ if(el("memberHistory").dataset.members==="on"){
+  const move=document.createElement("button"),remove=document.createElement("button");move.className="minor";remove.className="danger";move.textContent="调动";remove.textContent="移除";cell.append(move,remove);
+  move.onclick=()=>{moving=item;el("moveInfo").textContent=item.name+" · 当前团队 "+item.team_id;el("moveForm").reset();el("moveError").textContent="";el("moveDialog").showModal()};
+  remove.onclick=()=>run(async()=>{if(!confirm("移除 "+item.name+" 并归还原团队一个名额？"))return;await api("/members/remove/"+item.id,"POST",{from:item.team_id});await refreshMembers();return "已移除成员，名额已归还"});
+ }
 }
 async function load(list,page){
- if(list==="audit")return audit(page);
+ if(list==="audit")return audit(page);if(list==="memberAudit")return memberHistory(page);if(list==="attachments")return attachments(page);
  let data;
  const grants=list==="grants";
  if(grants){
@@ -154,6 +201,7 @@ async function load(list,page){
   const row=rows.insertRow();
   for(const value of grants?[item.id,item.team_id]:[item.id,item.name,item.seats??item.team_id])row.insertCell().textContent=value;
   if(list==="members"&&!scoped)renameMember(row,item);
+  if(list==="teams"&&!scoped&&!el("attachmentList").hidden){const button=document.createElement("button");button.textContent="附件";button.className="minor";button.onclick=()=>run(()=>{el("attachmentFilter").elements.team.value=item.id;return attachments(1,String(item.id))});row.cells[1].append(" ",button);}
  }
  pages[list]=page;el(list+"Page").textContent="第 "+page+" 页"+(scoped||grants?"":" · 共 "+data.total+" 条");
  for(const b of document.querySelectorAll("[data-list="+list+"]"))b.disabled=b.dataset.step==="1"?(scoped||grants?data.items.length<20:page*10>=data.total):page===1;
@@ -161,7 +209,7 @@ async function load(list,page){
 async function run(fn){
  if(document.body.inert)return;
  document.body.inert=true; el("msg").textContent="处理中…";
- try{el("msg").textContent=await fn()||""}catch(e){el("msg").textContent=e.message}
+ try{el("msg").textContent=await fn()||""}catch(e){el("msg").textContent=e.message;if(el("moveDialog").open)el("moveError").textContent=e.message}
  finally{document.body.inert=false}
 }
 for(const b of document.querySelectorAll("[data-list]"))b.onclick=()=>run(()=>load(b.dataset.list,pages[b.dataset.list]+Number(b.dataset.step)));
@@ -177,11 +225,17 @@ for(const form of document.forms)form.onsubmit=e=>{
    for(const node of document.querySelectorAll(".write"))node.hidden=me.role!=="admin";
    el("office").hidden=el("logout").hidden=false;el("login").hidden=true;
    el("switcher").hidden=!scoped;
-   el("history").hidden=scoped||el("history").dataset.audit!=="on";
+   el("history").hidden=scoped||el("history").dataset.audit!=="on";el("memberHistory").hidden=scoped||el("memberHistory").dataset.members!=="on";el("attachmentList").hidden=el("attachmentList").dataset.attachments!=="on";
    if(scoped)return scopes(0);
-   await load("teams",1);await load("members",1);await load("grants",1);await audit(1);return;
+   await load("teams",1);await load("members",1);await load("grants",1);await audit(1);await memberHistory(1);return;
   }
   if(form.id==="auditFilter")return audit(1,data.account?String(Number(data.account)):"");
+  if(form.id==="memberAuditFilter")return memberHistory(1,data.member?String(Number(data.member)):"");
+  if(form.id==="attachmentFilter")return attachments(1,String(Number(data.team)));
+  if(form.id==="moveForm"){
+   const item=moving,target=Number(data.target);if(!item||target===item.team_id)throw Error("请选择不同的目标团队");
+   await api("/members/move/"+item.id,"POST",{from:item.team_id,to:target});moving=null;el("moveDialog").close();await refreshMembers();return "已调动成员，双方名额已更新";
+  }
   for(const k of ["id","team_id","seats"])if(k in data)data[k]=Number(data[k]);
   if(form.getAttribute("id")==="grants"){
    if(remove){
@@ -216,11 +270,8 @@ for(const form of document.forms)form.onsubmit=e=>{
   }
   if(form.getAttribute("id")==="fetchFile"){
    const url="/files/"+data.id;
-   if(remove){if(!confirm("删除附件 "+data.id+"？"))return;await api(url,"DELETE");return "已删除"}
-   const f=await api(url),link=document.createElement("a");
-   link.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(f.payload),c=>c.charCodeAt(0))],{type:"application/octet-stream"}));
-   link.download="attachment-"+data.id+".bin";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
-   return "已下载 "+f.filename;
+   if(remove){if(!confirm("删除附件 "+data.id+"？"))return;await api(url,"DELETE");await attachments(1);return "已删除"}
+   return downloadSmall(data.id);
   }
   if(form.getAttribute("id")==="files"){
    const file=data.file;
@@ -228,8 +279,8 @@ for(const form of document.forms)form.onsubmit=e=>{
    data.payload=btoa(String.fromCharCode(...new Uint8Array(await file.arrayBuffer())));data.filename=file.name;delete data.file;
   }
   await api("/"+form.getAttribute("id"),"POST",data);form.reset();
-  if(form.getAttribute("id")==="files"){el("fetchFile").elements.id.value=data.id;return "已上传附件 "+data.id}
-  await load("teams",pages.teams);await load("members",pages.members);return "记录已保存";
+  if(form.getAttribute("id")==="files"){el("fetchFile").elements.id.value=data.id;el("attachmentFilter").elements.team.value=data.team_id;await attachments(1,String(data.team_id));return "已上传附件 "+data.id}
+  await load("teams",pages.teams);await load("members",pages.members);await memberHistory(1);return "记录已保存";
  });
 };
 </script></html>

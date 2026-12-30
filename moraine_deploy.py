@@ -370,6 +370,11 @@ def serve(args, sdk, *, preview_ready=None):
             page=safe_read(sdk,"examples/web/office/index.html",65536)
             if {"/grant-audit","/grant-audit/{id}"}.issubset(json.loads(spec)["paths"]):
                 page=page.replace(b'data-audit="off"',b'data-audit="on"')
+            paths=json.loads(spec)["paths"]
+            if {"/members/move/{id}","/members/remove/{id}","/member-audit","/member-audit/{id}"}.issubset(paths):
+                page=page.replace(b'data-members="off"',b'data-members="on"')
+            if "/teams/files/{id}" in paths:
+                page=page.replace(b'data-attachments="off"',b'data-attachments="on"')
             if directory:
                 if "/objects-check/{id}" not in json.loads(spec)["paths"]:
                     raise ValueError("--storage requires a zh-office project with the team file guard")

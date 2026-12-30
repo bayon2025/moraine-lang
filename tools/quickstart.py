@@ -136,6 +136,15 @@ def office(project):
     text='导入 数字 "std:jsonwrite"\n导入 编码 "std:bytes"\n'+source.read_text()
     for marker in ["# moraine web routes begin","    设 团队探针:","且 探测表(连接, 成员探针)"]:
         if text.count(marker)!=1:raise ValueError("office template marker mismatch: "+marker)
+    # Office writes include an actor and an audit entry in the same transaction.
+    start=text.index('接口 修改 "/members/:id"')
+    end=text.index('接口 获取 "/members"',start)
+    text=text[:start]+text[end:]
+    text=text.replace('函数 加入团队(连接: 整数, 成员号:', '函数 加入团队(连接: 整数, 操作人: 整数, 成员号:')
+    text=text.replace('    返回 成功(行数)\n\n接口 提交 "/members"', '    返回 记录成员变更(连接, 操作人, 成员号, 0, 团队号)\n\n接口 提交 "/members"')
+    text=text.replace('加入团队(成员.编号', '加入团队(请求.账号编号(), 成员.编号')
+    text=text.replace('接口 提交 "/members" 创建成员\n    使用 登录验证\n    使用 管理员验证\n',
+                      '接口 提交 "/members" 创建成员\n    使用 登录验证\n    使用 管理员验证\n    若 请求.账号编号() <= 0\n        返回 成功(请求.错误(403))\n')
     # Resolve reader grants and scoped records in the same InnoDB snapshot.
     text=text.replace("    常量 处理 = 业务(请求, 连接)", """    若 !请求.管理员() 且 数据库.开始事务(连接) != 0
         常量 退回 = 数据库.归还连接(池, 连接)
@@ -148,8 +157,8 @@ def office(project):
     text=text.replace('查询团队成员\n    使用 登录验证\n    使用 管理员验证',
                       '查询团队成员\n    使用 登录验证\n    若 !可查看(请求, 连接, 编号)\n        返回 成功(请求.错误(403))')
     text=text.replace("# moraine web routes begin",files+"\n# moraine web routes begin")
-    text=text.replace("    设 团队探针:",'    设 附件探针: 文本 = 文本()\n    若 !追加文本(附件探针, "SELECT id FROM attachments LIMIT 1")\n        返回 假\n    设 团队探针:')
-    text=text.replace("且 探测表(连接, 成员探针)","且 探测表(连接, 成员探针) 且 探测表(连接, 附件探针)")
+    text=text.replace("    设 团队探针:",'    设 附件探针: 文本 = 文本()\n    若 !追加文本(附件探针, "SELECT id FROM attachments LIMIT 1")\n        返回 假\n    设 审计探针: 文本 = 文本()\n    若 !追加文本(审计探针, "SELECT id FROM member_audit LIMIT 1")\n        返回 假\n    设 团队探针:')
+    text=text.replace("且 探测表(连接, 成员探针)","且 探测表(连接, 成员探针) 且 探测表(连接, 附件探针) 且 探测表(连接, 审计探针)")
     source.write_text(text)
 
 
@@ -243,6 +252,13 @@ def run(argv=None):
                 with (project/"schema.sql").open("a") as sql:
                     sql.write("""
 ALTER TABLE team_grants DROP PRIMARY KEY, ADD PRIMARY KEY (id,team_id);
+CREATE TABLE member_audit (
+ id BIGINT AUTO_INCREMENT PRIMARY KEY,
+ actor INT NOT NULL, member_id INT NOT NULL, old_team INT NOT NULL, new_team INT NOT NULL,
+ created_at TIMESTAMP(6) DEFAULT CURRENT_TIMESTAMP(6),
+ created_at_us BIGINT NOT NULL DEFAULT (CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(6))*1000000 AS SIGNED)),
+ INDEX member_history (member_id,id)
+) ENGINE=InnoDB;
 CREATE TABLE grant_audit (
  id BIGINT AUTO_INCREMENT PRIMARY KEY,
  actor INT NOT NULL, account_id INT NOT NULL, team_id INT NOT NULL,

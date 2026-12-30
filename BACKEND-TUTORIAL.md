@@ -473,6 +473,33 @@ moraine web office-demo
 
 已有 0.159.0 工作台可以沿用原库。用新模板在另一个目录生成工程，合并 main.zh 的授权历史函数和接口，再运行 `moraine web routes --write` 和 `moraine project build --locked`。用新版 SDK 重启控制台。未添加这两个接口的旧工程会隐藏历史区域。
 
+### 成员完整生命周期与附件目录（0.161.0 源码版）
+
+成员行可改名、调动和移除。先创建两个团队，再添加成员。调动时填写目标团队编号，成功后原团队名额加一、目标团队名额减一；移除归还一个名额。目标满员、原团队已变化或重复提交返回 409，任何一步失败均回滚。成员编号不可通过改名改变。
+
+管理员可按成员编号查询操作审计，包含添加、改名、跨团队调动和移除。每页最多 20 条，流水号与 UTC Unix 微秒时间戳（created_at_us）用字符串保存精度，浏览器显示本地时间。原/新团队为 0 分别表示添加/移除，二者相等表示改名。审计与成员和名额变更在同一 MySQL 事务内提交，不记录演示直接初始化的 SQL。
+
+| 管理员接口 | 请求 |
+|---|---|
+| POST /members/move/10 | {"from":1,"to":2} |
+| POST /members/remove/10 | {"from":2} |
+| GET /member-audit?offset=0 | 全部成员操作 |
+| GET /member-audit/10?offset=20 | 成员 10 的下一页 |
+
+“小附件”区可按团队查看文件编号和名称，直接下载或由管理员删除。只读账号自动使用当前授权团队，切换或撤权后清空旧列表。`GET /teams/files/1?offset=0` 每页最多 20 条，不返回附件内容；下载仍需独立鉴权。二进制对象库仍按编号访问，暂不提供目录列表。
+
+已有 0.160 工程先备份并停止服务，在测试副本合入新模板的成员和附件接口与代码。确认原库没有 member_audit 表后运行下列增量 DDL；不要重新导入完整 schema.sql。再生成路由、重锁和编译，使用新版 SDK 重启。旧工程未声明新路由时，控制台不会显示相应入口。既有成员不补造历史。
+
+```sql
+CREATE TABLE member_audit (
+ id BIGINT AUTO_INCREMENT PRIMARY KEY,
+ actor INT NOT NULL, member_id INT NOT NULL, old_team INT NOT NULL, new_team INT NOT NULL,
+ created_at TIMESTAMP(6) DEFAULT CURRENT_TIMESTAMP(6),
+ created_at_us BIGINT NOT NULL DEFAULT (CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(6))*1000000 AS SIGNED)),
+ INDEX member_history (member_id,id)
+) ENGINE=InnoDB;
+```
+
 ### 创建自己的工程
 
 以下命令会创建一个新项目。如果 office 目录已经存在，请换一个项目目录名。
