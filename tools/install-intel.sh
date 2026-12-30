@@ -7,16 +7,16 @@ export PATH
 [ "$#" = 0 ] || { echo "Usage: install-intel.sh (no arguments)" >&2; exit 2; }
 [ "$(uname -s)-$(uname -m)" = Darwin-x86_64 ] || { echo "Intel Mac only" >&2; exit 1; }
 [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 13 ] || { echo "macOS 13+ required" >&2; exit 1; }
-version=0.161.0
+version=0.162.0
 root=$HOME/.local/share/moraine/portable
 dest=$root/$version/sdk
 install_base() (
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     trap 'exit 1' HUP INT TERM
-    curl -qfsS --proto '=https' --tlsv1.2 --max-time 90 --max-filesize 65536 https://bayon2025.github.io/moraine-lang/install-portable-intel.sh -o "$work/install.sh"
+    curl -qfsS --proto '=https' --tlsv1.2 --max-time 90 --max-filesize 65536 https://bayon2025.github.io/moraine-lang/install-portable-0.162.0.sh -o "$work/install.sh"
     hash=$(shasum -a 256 "$work/install.sh" | awk '{print $1}')
-    [ "$hash" = ac2d73fdf617f135791a3fca130af7a9d1ec512681a44127d5f0187d8f3ab501 ] || { echo "Signed base installer digest mismatch" >&2; exit 1; }
+    [ "$hash" = b94d3684ab3b8be6499ac6ce00d40e1c956ab0765afa28164be98897c3b49da8 ] || { echo "Signed base installer digest mismatch" >&2; exit 1; }
     /bin/sh "$work/install.sh"
 )
 if [ ! -x "$dest/bin/moraine" ]; then install_base; fi
@@ -37,7 +37,8 @@ cli=$root/$target/bin/moraine
 "$cli" versions --verify >/dev/null
 current=$root/current
 if [ -L "$current" ]; then
-  [ "$(readlink "$current")" = "$target" ] || { echo "Another portable SDK is selected; no change made." >&2; exit 1; }
+  previous=$(readlink "$current")
+  [ "$previous" = "$target" ] || [ "$previous" = "0.161.0/sdk" ] || { echo "Another portable SDK is selected; no change made." >&2; exit 1; }
 elif [ -e "$current" ]; then
   echo "Existing portable/current is not a Moraine link; no change made." >&2; exit 1
 fi
@@ -62,7 +63,14 @@ for config in "$zdot/.zprofile" "$zdot/.zshrc"; do
     fi
   fi
 done
-[ -L "$current" ] || ln -sh "$target" "$current"
+if [ "${previous:-}" = "0.161.0/sdk" ]; then
+  switch=$(mktemp -d "$root/.switch.XXXXXXXX")
+  trap 'rm -rf "$switch"' EXIT
+  ln -s "$target" "$switch/current"
+  mv -fh "$switch/current" "$current"
+elif [ ! -L "$current" ]; then
+  ln -sh "$target" "$current"
+fi
 for config in "$zdot/.zprofile" "$zdot/.zshrc"; do
   if [ -f "$config" ] && grep -Fqx "$begin" "$config"; then continue; fi
   printf '\n%s\n' "$block" >> "$config"

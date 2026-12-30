@@ -385,15 +385,7 @@ def office_demo(port):
         return serve(args,ROOT,preview_ready=ready)
 
 
-def account_revision(args):
-    """Prepare a separate, owner-only revision of a named account configuration."""
-    import os
-    from moraine_deploy import safe_bytes,private_copy
-    from moraine_packages import decode_json
-    try:
-        cfg=decode_json(safe_bytes(args.config,8192,private=True))
-    except ValueError:
-        raise ValueError("expected a private JSON configuration up to 8192 bytes") from None
+def named_accounts(cfg):
     if not isinstance(cfg,dict) or {"token","reader_token","token_sha256","reader_token_sha256"} & cfg.keys():
         raise ValueError("use named account descriptors only")
     rows=cfg.get("accounts")
@@ -412,6 +404,19 @@ def account_revision(args):
             raise ValueError("invalid or duplicate account descriptor")
         active[row["id"]]=row
         hashes.add(row["token_sha256"])
+    return rows,retired,valid,active,hashes
+
+
+def account_revision(args):
+    """Prepare a separate, owner-only revision of a named account configuration."""
+    import os
+    from moraine_deploy import safe_bytes,private_copy
+    from moraine_packages import decode_json
+    try:
+        cfg=decode_json(safe_bytes(args.config,8192,private=True))
+    except ValueError:
+        raise ValueError("expected a private JSON configuration up to 8192 bytes") from None
+    rows,retired,valid,active,hashes=named_accounts(cfg)
     if args.operation=="list":
         print(json.dumps(dict(accounts=[dict(id=r["id"],role=r["role"]) for r in rows],retired_ids=retired)))
         return 0

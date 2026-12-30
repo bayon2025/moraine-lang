@@ -10,7 +10,7 @@
 
 ## 0.153–0.159 源码验收
 
-本地实现与实测见 [验证记录](VALIDATION.md) 和 [手册](USER-MANUAL.md)。当前本地源码 SDK 版本为 0.162.0（尚未公开发行，公网 0.161.0）。下表保留 0.152 的基线。
+本地实现与实测见 [验证记录](VALIDATION.md) 和 [手册](USER-MANUAL.md)。当前签名源码 SDK 版本为 0.162.0。下表保留 0.152 的基线。
 
 | 批次 | 已实施 | 仍待验收 |
 |---|---|---|
@@ -41,7 +41,7 @@
 
 ## Web 开发进度
 
-当前[开发者预览版](https://bayon2025.github.io/moraine-lang/)为 0.159.0。体验步骤见[手册第 10 章](BACKEND-TUTORIAL.md)，测试范围见[验证记录](VALIDATION.md)。
+当前[开发者预览版](https://bayon2025.github.io/moraine-lang/)为 0.162.0。体验步骤见[手册第 10 章](BACKEND-TUTORIAL.md)，测试范围见[验证记录](VALIDATION.md)。
 
 | 版本 | 交付 | 还需补齐 |
 |---|---|---|

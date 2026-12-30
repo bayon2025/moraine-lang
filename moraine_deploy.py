@@ -17,12 +17,12 @@ import tempfile
 import time
 
 
-def safe_bytes(path, maximum, private=False):
+def safe_bytes(path, maximum, private=False, *, system_ca=False):
     """Snapshot a regular, owner-controlled file; no symlink or special device."""
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as stream:
         info = os.fstat(stream.fileno())
-        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
+        if (not stat.S_ISREG(info.st_mode) or (info.st_uid != os.geteuid() and not (system_ca and info.st_uid==0))
                 or info.st_mode & (0o077 if private else 0o022)):
             raise ValueError("configuration/key/certificate input must be an owned regular file with safe permissions")
         data = stream.read(maximum + 1)
@@ -67,6 +67,9 @@ def database_config(raw, capabilities, mysql_tls=False):
     password=value.get("password")
     if not isinstance(password,str) or not re.fullmatch(r"[ -~]{1,128}",password):
         raise ValueError("database password must be 1–128 printable ASCII characters")
+    if "accounts" in value:
+        from moraine_web import named_accounts
+        named_accounts(value)
     tls_keys={"host","port","ca"}
     has_socket="socket" in value
     has_tls=bool(tls_keys & value.keys())
@@ -86,7 +89,7 @@ def database_config(raw, capabilities, mysql_tls=False):
     ca=Path(value["ca"])
     if not ca.is_absolute() or ca.is_symlink() or ca.resolve(strict=True)!=ca:
         raise ValueError("database CA must be a canonical absolute PEM file")
-    payload=safe_bytes(ca,262144)
+    payload=safe_bytes(ca,262144,system_ca=True)
     try:
         context=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.load_verify_locations(cadata=payload.decode("ascii"))

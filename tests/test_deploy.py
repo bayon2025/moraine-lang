@@ -474,7 +474,9 @@ class DeploymentTests(unittest.TestCase):
             inside_config=project/"private-db.json";inside_config.touch(mode=0o600);inside_config.write_text(json.dumps(good))
             self.assertIn("outside the project",cli("web","check-config","--project",project,"--config",inside_config,"--mysql-tls",code=1).stderr)
             inside_config.unlink()
-            for invalid in (dict(good,socket=str(db.sock)),dict(good,port=True),dict(good,ca="relative.pem")):
+            for invalid in (dict(good,socket=str(db.sock)),dict(good,port=True),dict(good,ca="relative.pem"),
+                            dict(good,accounts=[dict(accounts[0],token_sha256="")]),
+                            dict(good,accounts=[accounts[0],accounts[0]])):
                 with self.assertRaises(ValueError):database_config(json.dumps(invalid).encode(),manifest["capabilities"],True)
             invalid=dict(good,socket=str(db.sock))
             config.write_text(json.dumps(invalid))

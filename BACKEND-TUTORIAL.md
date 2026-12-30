@@ -10,7 +10,7 @@
 | 防止重复扣减 | 第 6 章，团队名额事务 | 重复创建返回 409，剩余名额不变 |
 | 本机 TLS 联调 | 第 7 章，HTTPS | 验证证书并检查 /ready |
 | 体验中文团队工作台 | 第 10 章，真实 MySQL 和浏览器 | 切换团队、管理授权和下载文件 |
-| 升级 SDK 和 Web 包 | 第 11 章，升级与回退 | 验证 0.161.0 并完成锁定构建 |
+| 升级 SDK 和 Web 包 | 第 11 章，升级与回退 | 验证 0.162.0 并完成锁定构建 |
 | 从仓库添加依赖 | 第 8 章，签名包 | 锁定检查通过 |
 
 ## 1. 安装和确认环境
@@ -182,7 +182,7 @@ moraine project build --locked
 
 代码工坊中文后台工程点击运行，选择“启动专用开发库”：首次为本工程新建独立 MySQL 私有实例并导入 schema.sql，停止服务后保留数据。之后运行直接复用，不自动覆盖已存在的表或导入新 schema。也可选择“查看官方配置手册”或“选择已有配置”，按以下步骤准备专用库及项目外私有 JSON。无需数据库的 zh-web 模板可直接运行。 工程工具 → 数据库管理可查看 Socket、数据库名及管理账号，点击复制本机密码。Navicat 新建 MySQL 连接，主机 localhost，高级设置使用 Socket 文件，无 TCP 端口。管理账号仅具备本项目库权限，与应用最小权限账号分离。停止工程会关闭专用数据库，数据保留；下次运行再连接。
 
-0.161.0 的默认本机后台模板要求 **canonical 私有 Unix socket**（0.162.0 开发版显式启用的 MySQL TLS 模板见第 12 章）：socket 与其直接父目录均由当前普通用户拥有，父目录权限 0700。系统 MySQL 的共享 /tmp/mysql.sock、mysql 用户拥有的 socket 或 TCP 连接不符合本模板的约束，不要通过 chmod、chown 或切换 root 来放宽它。
+0.162.0 的默认本机后台模板要求 **canonical 私有 Unix socket**（0.162.0显式启用的 MySQL TLS 模板见第 12 章）：socket 与其直接父目录均由当前普通用户拥有，父目录权限 0700。系统 MySQL 的共享 /tmp/mysql.sock、mysql 用户拥有的 socket 或 TCP 连接不符合本模板的约束，不要通过 chmod、chown 或切换 root 来放宽它。
 
 ### 启动一个独立练习数据库
 
@@ -660,7 +660,7 @@ moraine registry sync
 moraine search web
 ```
 
-确认当前版本为 0.161.0，搜索结果包含 Web 0.12.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
+确认当前版本为 0.162.0，搜索结果包含 Web 0.12.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
 
 ```sh
 moraine update web --online --dry-run
@@ -668,7 +668,7 @@ moraine update web --online
 moraine project build --locked
 ```
 
-需要回退时，先用 `moraine versions --verify` 确认安装记录。若仍保留 0.151.0，可运行 `moraine rollback --version 0.151.0`。切回新版请直接运行 `"$HOME/.local/share/moraine/sdk/versions/0.161.0/moraine" use 0.161.0`。切换 SDK 不会恢复项目文件、锁文件或数据库。
+需要回退时，先用 `moraine versions --verify` 确认安装记录。若仍保留 0.151.0，可运行 `moraine rollback --version 0.151.0`。切回新版请直接运行 `"$HOME/.local/share/moraine/sdk/versions/0.162.0/moraine" use 0.162.0`。切换 SDK 不会恢复项目文件、锁文件或数据库。
 
 ### 处理过载和数据库断线
 
@@ -689,9 +689,9 @@ moraine project build --locked
 
 更多示例见 [ORM 指南](examples/orm/README.md)、[社区签名仓库与版本撤回](REGISTRY.md)和[本机压测与三语言 HTTP 对照](examples/backend-labs/README.md)。
 
-## 12. 从专用开发库到独立 MySQL 服务器（0.162.0 开发中）
+## 12. 从专用开发库到独立 MySQL 服务器（0.162.0）
 
-本节的新增命令适用于 0.162.0 源码开发版，**尚未发布到 0.161.0 在线签名 SDK**。本地开发库只是可选便利功能，不是部署依赖。Moraine 语言核心不负责创建数据库、安装数据库服务器、管理长期凭据或修改线上数据库。
+本节需要 0.162.0 SDK。请先运行 `moraine --version`。如果代码工坊仍使用 0.161.0，请在独立终端使用新版命令生成新工程。升级 SDK 不会重写已有项目，旧模板仅修改 JSON 无法启用 TLS。请对照新工程迁移业务代码与配置，保留原工程和数据库备份。线上数据库、账号和授权由部署方提前准备。
 
 ### 12.1 创建可切换连接方式的后台工程
 

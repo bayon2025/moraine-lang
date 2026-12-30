@@ -1,10 +1,10 @@
 # Validation ledger / 验证记录
 
-## 0.162.0 本地开发版：独立 MySQL 和部署
+## 0.162.0 开发者预览：独立 MySQL 和部署
 
 Intel macOS、隔离 Oracle MySQL 8.0.41。在同一中文后台工程中验证 Unix socket 与显式 TCP/TLS，真实写入、角色隔离、并发读、数据库停止后 /ready 返回 503、重启后数据和连接恢复。错误 CA、错误主机名、混合配置被拒绝；初始化过 MySQL 客户端的父进程不会再启动数据库工作进程。移除临时源码工程并清空 PATH 后，导出的原生二进制仍能使用 TLS MySQL（工作进程复用开启）。生成的 Nginx 模板在隔离回环端口使用测试证书经过真实 HTTPS 和业务请求验收。
 
-本轮 test_deploy、test_admin、test_mysql、test_quickstart、test_release、test_online_site、test_release_preflight 共 49 项通过（490.624 秒）。未验收真实云数据库、Linux systemd 实机或公开生产环境；不是全编译器套件或公开签名发行验收。0.161.0 在线签名 SDK 保持不变。测试使用独立临时数据库和目录。
+本轮 test_deploy、test_admin、test_mysql、test_quickstart、test_release、test_online_site、test_release_preflight 共 49 项通过（490.624 秒）。未验收真实云数据库、Linux systemd 实机或公开生产环境；不是全编译器套件或公开签名发行验收。本地测试阶段使用 0.161.0 线上基线。发行前另行复测账号配置、MySQL TLS 和安装流程。测试使用独立临时数据库和目录。
 
 ## 0.152.0 Intel Mac 本地工具链
 
