@@ -27,7 +27,7 @@ class WebTests(unittest.TestCase):
             cli("new", "app", "--zh")
             self.assertIn(b"net.loopback", cli("add", "web", "--dry-run", "--project", "app"))
             cli("add", "web", "--project", "app")
-            self.assertIn(b"web@0.11.0", cli("list", "--project", "app"))
+            self.assertIn(b"web@0.12.0", cli("list", "--project", "app"))
             cli("quickstart", "export", "web", "exports")
             self.assertIn(b"u8[]", cli("package", "interface", "exports/web.morpkg"))
             cli("new", "custom", "--template", "zh-web", "--port", "8766")
@@ -393,7 +393,12 @@ class WebTests(unittest.TestCase):
                 header.sendall(b"Host: localhost\r\n\r\n")
                 self.assertIn(b"200", header.recv(128))
                 waiting = [connect() for _ in range(6)]
-                self.assertEqual(request(port, "GET", "/health")[0], 503)
+                busy = connect()
+                busy.sendall(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                headers = busy.makefile("rb")
+                with headers:
+                    self.assertIn(b"503", headers.readline())
+                    self.assertIn(b"Retry-After: 1\r\n", list(headers))
                 self.assertIn(b"408", waiting[0].recv(128))
                 self.assertEqual(request(port, "GET", "/health")[0], 200)
 

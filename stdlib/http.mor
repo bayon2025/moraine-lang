@@ -1025,7 +1025,7 @@ pub fn respond_json_error(socket:i32,status:i32,before:u64)->i32 {
     if status==405 {return net.write_text(socket,"HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, POST\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);}
     if status==413 {return net.write_text(socket,"HTTP/1.1 413 Content Too Large\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);}
     if status==415 {return net.write_text(socket,"HTTP/1.1 415 Unsupported Media Type\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);}
-    if status==503 {return net.write_text(socket,"HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);}
+    if status==503 {return net.write_text(socket,"HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);}
     if status==417 {return net.write_text(socket,"HTTP/1.1 417 Expectation Failed\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",before);}
     return respond_error(socket,status,before);
 }

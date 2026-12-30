@@ -1,5 +1,5 @@
 {
   "version":1,"name":"admin","entry":"main.mor",
   "capabilities":["args","file.read","file.private.read","heap","stdout","stderr","net.loopback","task.worker","db.mysql.local"],
-  "dependencies":{"web":{"path":"vendor/web","version":"0.11.0"},"orm":{"path":"vendor/orm","version":"0.14.0"}}
+  "dependencies":{"web":{"path":"vendor/web","version":"0.12.0"},"orm":{"path":"vendor/orm","version":"0.14.0"}}
 }

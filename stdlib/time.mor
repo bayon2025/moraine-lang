@@ -23,3 +23,7 @@ pub fn elapsed_ms(start: u64, end: u64) -> outcome<u64,u8> {
     if end < start { return err::<u64,u8>(2u8); }
     return ok::<u64,u8>(end-start);
 }
+
+pub fn utc_day(ms:u64) -> u64 {return ms/86400000u64;}
+pub fn utc_weekday(ms:u64) -> u64 {return (utc_day(ms)+3u64)%7u64+1u64;}
+pub fn utc_ms_of_day(ms:u64) -> u64 {return ms%86400000u64;}

@@ -64,6 +64,7 @@ export fn moraine_main(argc: i32) -> i32 {
             match t.elapsed_ms(n,m) { ok(ms) {} err(e) { return 2; } }
         } err(e) { return 1; } }
     } err(e) { return 1; } }
+    if t.utc_weekday(0u64)!=4u64 || t.utc_weekday(345600000u64)!=1u64 || t.utc_ms_of_day(86400001u64)!=1u64 { return 8; }
     match t.elapsed_ms(2u64,1u64) { ok(ms) { return 4; } err(e) {} }
     return io.println("");
 }

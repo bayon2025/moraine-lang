@@ -1,1 +1,1 @@
-{"version":1,"name":"server","entry":"main.mor","capabilities":["heap","stdout","stderr","net.loopback"],"dependencies":{"web":{"path":"vendor/web","version":"0.11.0"}}}
+{"version":1,"name":"server","entry":"main.mor","capabilities":["heap","stdout","stderr","net.loopback"],"dependencies":{"web":{"path":"vendor/web","version":"0.12.0"}}}

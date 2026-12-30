@@ -286,4 +286,8 @@ std:mysql.pool_replace(pool,socket,user,password,schema,count) 先新建后关�
 
 ## 0.156.0 · 支持外键投影和多个 OR 条件组
 
-命名查询可加 `“project”`（JSON 使用英文引号）如 {"project":{"title":"user_id.name"},"groups":[["user_id",["id",">"]]}。同类型列替换输出，不改表。组内 OR、组间 AND，至多七个条件。
+命名查询可加 `project`如 {"project":{"title":"user_id.name"},"groups":[["user_id",["id",">"]]]}。同类型列替换输出，不改表。组内 OR、组间 AND，至多七个条件。
+
+## 0.157.0 · Web 过载重试提示与 UTC 日期换算
+
+Web 0.12.0 的 503 提示等待一秒。非幂等写入需先核对结果。std:time 新增 utc_day、utc_weekday（周一为 1）和 utc_ms_of_day，输入 Unix 毫秒。
