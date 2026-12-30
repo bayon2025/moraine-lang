@@ -117,7 +117,7 @@ def check_floor(index,raw,trust,accepted=False):
     if accepted:require(index['sequence']==trust['sequence'],'index has not been accepted; explicit registry import required')
     before={(r['name'],r['version']):r for r in trust['packages']}
     after={(r['name'],r['version']):r for r in index['packages']}
-    require(all(after.get(k)==v for k,v in before.items()),'repository update removes or replaces previously trusted package')
+    require(all(after.get(k) in (v,dict(v,withdrawn=True)) for k,v in before.items()),'repository update removes or replaces previously trusted package')
 
 
 def advance(trust,index,raw):
@@ -138,6 +138,10 @@ def create_trust(repo,key,fingerprint,output):
     return {'repo':repo,'fingerprint':fingerprint}
 
 
+def identity_record(row):
+    return {k:v for k,v in row.items() if k!="withdrawn"}
+
+
 def record(value):
     config,_,content,_,archive,_=value
     return {'name':config['name'],'version':config['package_version'],'archive_sha256':archive,'content_sha256':content}
@@ -151,7 +155,7 @@ def index_shape(value):
     rows=value['packages'];require(isinstance(rows,list) and 1<=len(rows)<=MAX_CACHE_FILES,'invalid index package count')
     seen=set();addresses=set()
     for row in rows:
-        require(isinstance(row,dict) and set(row)=={'name','version','archive_sha256','content_sha256'} and
+        require(isinstance(row,dict) and set(row)-{'withdrawn'}=={'name','version','archive_sha256','content_sha256'} and row.get('withdrawn',True) is True and
                 isinstance(row['name'],str) and NAME.fullmatch(row['name']) and isinstance(row['version'],str) and VERSION.fullmatch(row['version']) and
                 all(isinstance(row[key],str) and HASH.fullmatch(row[key]) for key in ('archive_sha256','content_sha256')),
                 'invalid index package record')
@@ -161,7 +165,7 @@ def index_shape(value):
     require(rows==sorted(rows,key=lambda r:(r['name'],r['version'])),'index rows not canonical order')
 
 
-def sign_index(repo,sequence,expires,key,paths,output,epoch=1):
+def sign_index(repo,sequence,expires,key,paths,output,epoch=1,withdrawn=()):
     require(1<=len(paths)<=MAX_CACHE_FILES,'invalid package count')
     values={};size=0
     for path in paths:
@@ -170,6 +174,8 @@ def sign_index(repo,sequence,expires,key,paths,output,epoch=1):
         values[sha]=item
     index={'format':2,'repo':repo,'epoch':epoch,'sequence':sequence,'expires':expires,
            'packages':sorted([record(v) for v in values.values()],key=lambda r:(r['name'],r['version']))}
+    for row in index['packages']:
+        if row['archive_sha256'] in withdrawn:row['withdrawn']=True
     index_shape(index);require(not output.exists() and not output.is_symlink(),'repository output must be new')
     public=public_der(key,private=True)
     with tempfile.TemporaryDirectory(prefix='.registry-sign-',dir=output.parent.resolve(strict=True)) as work:
@@ -185,7 +191,7 @@ def sign_index(repo,sequence,expires,key,paths,output,epoch=1):
     return {'repo':repo,'sequence':sequence,'fingerprint':digest(public),'packages':len(values)}
 
 
-def publish(repo,sequence,expires,key,paths,output,trust_path,previous=None):
+def publish(repo,sequence,expires,key,paths,output,trust_path,previous=None,withdraw=()):
     """Build a new cumulative static snapshot using a dedicated publisher trust floor."""
     parent=output.parent.resolve(strict=True);output=parent/output.name
     trust_path=trust_path.parent.resolve(strict=True)/trust_path.name
@@ -197,6 +203,8 @@ def publish(repo,sequence,expires,key,paths,output,trust_path,previous=None):
                 'publisher repository/key must match explicitly pinned trust')
         require(expires>int(time.time()),'publication expiry must be in the future')
         prior_paths=[]
+        withdrawn=set()
+        require(not withdraw or previous is not None,"withdrawal needs previous snapshot")
         if previous is not None:
             # Current key or an exact formerly accepted index after key rotation.
             prev_raw=safe_read(previous,INDEX,MAX_INDEX)
@@ -208,6 +216,9 @@ def publish(repo,sequence,expires,key,paths,output,trust_path,previous=None):
                     'publication must advance previous sequence/epoch')
             require(prev_hash in known or prev.get('epoch',1)==trust['epoch'],
                     'previous snapshot epoch not trusted')
+            prior={r['name']+'@'+r['version']:r for r in prev['packages']}
+            require(set(withdraw)<=prior.keys(),"unknown withdrawal")
+            withdrawn={r['archive_sha256'] for k,r in prior.items() if k in withdraw or r.get('withdrawn')}
             prior_paths=[previous/(sha+'.morpkg') for sha in items]
         else:
             require(trust['sequence'] in (0,sequence),'previous signed snapshot required for continuing publication')
@@ -221,9 +232,9 @@ def publish(repo,sequence,expires,key,paths,output,trust_path,previous=None):
             merged[identity]=(row,path)
         with tempfile.TemporaryDirectory(prefix='.registry-publish-',dir=parent) as tmp:
             staged=Path(tmp)/'snapshot'
-            sign_index(repo,sequence,expires,key,[v[1] for v in merged.values()],staged,trust['epoch'])
+            sign_index(repo,sequence,expires,key,[v[1] for v in merged.values()],staged,trust['epoch'],withdrawn)
             index,_,raw,_=verify_snapshot(staged,trust,der)
-            require(index['packages']==sorted([v[0] for v in merged.values()],key=lambda r:(r['name'],r['version'])),'archive changed during publication')
+            require([identity_record(row) for row in index['packages']]==sorted([v[0] for v in merged.values()],key=lambda r:(r['name'],r['version'])),'archive changed during publication')
             # Enforce predecessor continuity; exact retries after floor-first failure allowed.
             if trust['sequence'] and index['sequence']!=trust['sequence']:
                 require(previous is not None and prev_hash==trust['index_sha256'],
@@ -232,7 +243,7 @@ def publish(repo,sequence,expires,key,paths,output,trust_path,previous=None):
             if previous is not None:
                 before={(r['name'],r['version']):r for r in prev['packages']}
                 after={(r['name'],r['version']):r for r in index['packages']}
-                require(all(after.get(k)==v for k,v in before.items()),'publication removes previous packages')
+                require(all(after.get(k) in (v,dict(v,withdrawn=True)) for k,v in before.items()),'publication removes previous packages')
             require(not output.exists() and not output.is_symlink(),'repository output collision')
             next_state=advance(trust,index,raw)
             if next_state!=trust:write_state(trust_path,next_state)
@@ -257,7 +268,7 @@ def verify_snapshot(root,trust,der,allow_expired=False,known_hashes=None):
         path=root/name
         info=path.lstat();require(stat.S_ISREG(info.st_mode) and info.st_nlink==1,'linked or non-regular repository archive')
         require(size+info.st_size<=MAX_CACHE_BYTES,'repository archive byte limit exceeded')
-        item=entry(path);require(record(item)==row,'signed archive identity/content mismatch: '+row['name'])
+        item=entry(path);require(record(item)==identity_record(row),'signed archive identity/content mismatch: '+row['name'])
         size+=len(item[5]);require(size<=MAX_CACHE_BYTES,'repository archive byte limit exceeded');items[sha]=item
     actual=set()
     with os.scandir(root) as files:
@@ -280,6 +291,8 @@ def read_cache(root,trust_path):
     index,items,raw,_=verify_snapshot(root,trust,der)
     check_floor(index,raw,trust,accepted=True)
     require(trust_file(trust_path)[0]==trust,'trust state changed during verification')
+    for row in index['packages']:
+        if row.get('withdrawn'):items.pop(row['archive_sha256'])
     return items
 
 
@@ -424,7 +437,7 @@ def main(argv):
     p=sub.add_parser('fingerprint');p.add_argument('--public-key',type=Path,required=True)
     p=sub.add_parser('trust');p.add_argument('--repo',required=True);p.add_argument('--public-key',type=Path,required=True);p.add_argument('--fingerprint',required=True);p.add_argument('--trust',type=Path,required=True)
     p=sub.add_parser('sign');p.add_argument('--repo',required=True);p.add_argument('--sequence',type=int,required=True);p.add_argument('--epoch',type=int,default=1);p.add_argument('--expires',type=int,required=True);p.add_argument('--private-key',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('archives',type=Path,nargs='+')
-    p=sub.add_parser('publish');p.add_argument('--repo',required=True);p.add_argument('--sequence',type=int,required=True);p.add_argument('--expires',type=int,required=True);p.add_argument('--private-key',type=Path,required=True);p.add_argument('--trust',type=Path,required=True);p.add_argument('--previous',type=Path);p.add_argument('--output',type=Path,required=True);p.add_argument('archives',type=Path,nargs='+')
+    p=sub.add_parser('publish');p.add_argument('--withdraw',action='append',default=[]);p.add_argument('--repo',required=True);p.add_argument('--sequence',type=int,required=True);p.add_argument('--expires',type=int,required=True);p.add_argument('--private-key',type=Path,required=True);p.add_argument('--trust',type=Path,required=True);p.add_argument('--previous',type=Path);p.add_argument('--output',type=Path,required=True);p.add_argument('archives',type=Path,nargs='*')
     p=sub.add_parser('verify');p.add_argument('--trust',type=Path,required=True);p.add_argument('--repository',type=Path,required=True)
     p=sub.add_parser('import');p.add_argument('--trust',type=Path,required=True);p.add_argument('--repository',type=Path,required=True);p.add_argument('--cache',type=Path,required=True)
     p=sub.add_parser('upgrade-trust');p.add_argument('--trust',type=Path,required=True);p.add_argument('--cache',type=Path,required=True)
@@ -445,7 +458,7 @@ def main(argv):
         elif args.action=='fingerprint':out={'algorithm':'Ed25519','fingerprint':digest(public_der(args.public_key))}
         elif args.action=='trust':out=create_trust(args.repo,args.public_key,args.fingerprint,args.trust)
         elif args.action=='sign':out=sign_index(args.repo,args.sequence,args.expires,args.private_key,args.archives,args.output,args.epoch)
-        elif args.action=='publish':out=publish(args.repo,args.sequence,args.expires,args.private_key,args.archives,args.output,args.trust,args.previous)
+        elif args.action=='publish':out=publish(args.repo,args.sequence,args.expires,args.private_key,args.archives,args.output,args.trust,args.previous,args.withdraw)
         elif args.action=='verify':
             trust,der=trust_file(args.trust);active(trust);index,_,raw,_=verify_snapshot(args.repository,trust,der);check_floor(index,raw,trust)
             out={'repo':index['repo'],'sequence':index['sequence'],'expires':index['expires'],'index_sha256':digest(raw),'packages':index['packages'],'fingerprint':trust['fingerprint']}

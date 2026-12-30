@@ -291,3 +291,7 @@ std:mysql.pool_replace(pool,socket,user,password,schema,count) 先新建后关�
 ## 0.157.0 · Web 过载重试提示与 UTC 日期换算
 
 Web 0.12.0 的 503 提示等待一秒。非幂等写入需先核对结果。std:time 新增 utc_day、utc_weekday（周一为 1）和 utc_ms_of_day，输入 Unix 毫秒。
+
+## 0.158.0 · 社区发布者可签名撤回版本并保留审计记录
+
+自建仓库使用 registry publish --withdraw 包名@版本，详见 REGISTRY.md。

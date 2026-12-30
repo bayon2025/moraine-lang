@@ -58,6 +58,19 @@ class RegistryTests(unittest.TestCase):
                                                "--deny-new-capabilities",code=1))
         self.cmd(CLI,"registry","review",self.one,"--previous",self.two,code=1)
 
+    def test_withdraw(self):
+        first=self.sign("first",1,self.one,self.two)
+        self.import_(first)
+        out=self.root/"withdrawn"
+        self.cmd(CLI,"registry","publish","--repo","demo","--sequence",2,"--expires",self.expiry,
+                 "--trust",self.trust,"--private-key",self.key,"--previous",first,
+                 "--withdraw","number@1.1.0","--output",out)
+        self.import_(out)
+        rows=self.cmd(CLI,"search","number","--cache",self.cache,"--trust",self.trust)
+        self.assertIn(b"number@1.0.0",rows)
+        self.assertNotIn(b"number@1.1.0",rows)
+        self.import_(self.sign("undo",3,self.one,self.two),code=1)
+
     def test_signed_search(self):
         self.import_(self.sign("release",1,self.one,self.two))
         cmd=[CLI,"search","number","--cache",self.cache]

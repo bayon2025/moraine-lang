@@ -170,8 +170,8 @@ def fetch(url,trust_path,cache,ca=None,allow_loopback=False,*,public_fallback=No
                 sha=row['archive_sha256'];name=sha+'.morpkg';data=client.get(name,MAX_ARCHIVE)
                 require(digest(data)==sha,'downloaded archive SHA-256 mismatch')
                 destination=stage/name;destination.write_bytes(data)
-                from moraine_registry import record
-                require(record(entry(destination))==row,'downloaded archive content does not match signed index')
+                from moraine_registry import record, identity_record
+                require(record(entry(destination))==identity_record(row),'downloaded archive content does not match signed index')
         # Import re-verifies everything under the trust lock; no automatic trust, resolution or installation.
         result=import_snapshot(stage,cache,trust_path)
         return {**result,'transport':'https','source':host+':'+str(port)+path}
