@@ -144,7 +144,14 @@ def check(base, work):
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
-    run(cli, 'new', 'api', '--template', 'zh-web', '--port', str(port))
+    skill = json.loads(run(cli, 'skill', 'show', '--json'))
+    if skill['sdkVersion'] != VERSION or not any(t['id'] == 'response-example' for t in skill['topics']):
+        raise ValueError('missing SDK response skill')
+    run(cli, 'new', 'api', '--template', 'zh-web', '--responses', '--port', str(port))
+    sources = json.loads(run(cli, 'zh', 'diagnose', '--project', 'api', '--locked',
+                             '--checked-sources', 'api/main.zh'))
+    if sources['sources'] != ['main.zh', '公共/响应.zh']:
+        raise ValueError('response helper not checked')
     run(cli, 'project', 'build', '--locked', '--project', 'api')
     with subprocess.Popen([work/'api/.moraine/server'], cwd=work, env=env) as server:
         try:
@@ -163,11 +170,17 @@ def check(base, work):
             if conn.getresponse().status != 200:
                 raise RuntimeError('health check failed')
             conn.close()
+            conn.request('GET', '/denied')
+            denied = conn.getresponse()
+            if (denied.status != 401 or denied.getheader('WWW-Authenticate') != 'Bearer'
+                    or json.load(denied) != {'code':10001, 'message':'请先登录', 'data':None}):
+                raise RuntimeError('custom response failed')
+            conn.close()
             user = {'姓名':'小林', '年龄':25}
             conn.request('POST', '/users/preview', json.dumps(user, ensure_ascii=False).encode(),
                          {'Content-Type':'application/json'})
             response = conn.getresponse()
-            if response.status != 200 or json.load(response) != user:
+            if response.status != 200 or json.load(response) != {'code':0, 'message':'成功', 'data':user}:
                 raise RuntimeError('JSON round trip failed')
             conn.close()
         finally:

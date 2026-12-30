@@ -14,6 +14,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class SkillTests(unittest.TestCase):
+    def test_concurrent_sdk_readers_still_exclude_writers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with sdk.locked(root):
+                with self.assertRaisesRegex(ValueError, "another SDK operation"):
+                    with sdk.locked(root, preview=True):
+                        self.fail("reader entered during update")
+            with sdk.locked(root, preview=True), sdk.locked(root, preview=True):
+                with self.assertRaisesRegex(ValueError, "another SDK operation"):
+                    with sdk.locked(root):
+                        self.fail("update entered during verification")
+
     def test_manifest_matches_release_and_old_receipt(self):
         data = specification()
         for path in ("skills/moraine/SKILL.md", "skills/moraine/manifest.json", "moraine_skill.py", "tests/test_skill.py"):

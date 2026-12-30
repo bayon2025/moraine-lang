@@ -4,6 +4,8 @@
 
 Intel macOS 源码版及隔离 SDK 安装。运行 `PYTHONPATH=tests python3 -B -m unittest test_sdk_responses test_skill`。真实 HTTP 覆盖自定义字段、转义、嵌套数据、无效原值、401 和 405 响应头、项目公共文件锁定及拒绝越界。隔离 Oracle MySQL 实测登录、身份、校验、创建及分页。离线安装校验技能清单与文件摘要，工坊专家在隔离 SDK 上检查引入的公共源码及未引入草稿。原有 Web、中文、快速创建、旧响应扩展、发行及在线安装相关回归通过。
 
+在 Intel Mac 上复用已安装独立包的 Python 和编译工具链副本，装入本地 0.163.0 归档。空 PATH 下运行 tools/portable_macos.py 的 check，核对内置技能版本、公共源码清单、真实 401 及中文 JSON 往返。另用临时工坊后端副本指向本地候选，跳过网络安装步骤，新建 zh-web，修改 code 为 biz 后重新编译，健康探测通过，/denied 返回 HTTP 401 和 biz 10001。隔离 portable 安装目录中工坊专家两组测试并行运行，4 项通过。SDK 只读校验允许共享锁，写操作仍独占。
+
 本次未发布。上述安装验证使用本地归档或测试签名，不能代替正式签名、远端 CI、Apple Silicon 和 Linux 平台验收。
 
 ## 0.162.0 开发者预览：独立 MySQL 和部署

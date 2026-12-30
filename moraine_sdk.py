@@ -129,7 +129,9 @@ def locked(root,preview=False):
         info=os.fstat(fd)
         require(stat.S_ISREG(info.st_mode) and info.st_nlink==1 and info.st_uid==os.getuid() and not info.st_mode&0o077,
                 "invalid SDK install lock")
-        try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        # IDE diagnostics may verify the same SDK concurrently. Mutations stay exclusive.
+        mode=fcntl.LOCK_SH if preview else fcntl.LOCK_EX
+        try:fcntl.flock(fd,mode|fcntl.LOCK_NB)
         except BlockingIOError:raise ValueError("another SDK operation is running") from None
         yield
     finally:os.close(fd)
