@@ -9,7 +9,7 @@ moraine_install() (
   trap 'rm -rf "$d"' EXIT
   cd "$d" || exit 1
   curl -q -fsS --proto '=https' --max-time 90 https://bayon2025.github.io/moraine-lang/install.pyz -o install.pyz &&
-  python3 -I -S -c 'import hashlib,sys; sys.exit(hashlib.sha256(open("install.pyz","rb").read()).hexdigest() != "938b5d1204f6d60c050707ba14a4cec08309ac5576c9738a73c2a9b580c5e8ff")' ||
+  python3 -I -S -c 'import hashlib,sys; sys.exit(hashlib.sha256(open("install.pyz","rb").read()).hexdigest() != "677f7fbed965c4b725f2563f1478b6485ef73ddcf720436e2c88dba52aa72f96")' ||
     { echo "Moraine: download or SHA-256 verification failed" >&2; exit 1; }
   python3 -E -s -S -B -X pycache_prefix=/dev/null install.pyz
 )

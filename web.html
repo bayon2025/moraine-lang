@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="在线安装 Moraine 开发者预览版，创建中文项目，从签名仓库获取 Web 和 ORM 扩展。">
-  <title>Web 开发手册 · Moraine 0.139.0 · 开发者预览版</title>
+  <title>Web 开发手册 · Moraine 0.151.0 · 开发者预览版</title>
   <style>
     :root {
       --ink: #132f33;
@@ -139,7 +139,7 @@
       <a href="https://github.com/bayon2025/moraine-lang">GitHub ↗</a>
     </nav>
   </header>
-  <main class="book"><aside><b>Web · v0.139.0</b><a href="#ch1">1. 安装和确认环境</a><a href="#ch2">2. 第一个中文接口（无数据库）</a><a href="#ch3">3. 后台工程组织</a><a href="#ch4">4. 新增事项模型、读写接口</a><a href="#ch5">5. 专用数据库与私有配置</a><a href="#ch6">6. 运行、登录与验收</a><a href="#ch7">7. 本机 HTTPS 和故障诊断</a><a href="#ch8">8. 从签名仓库添加 Web 和 ORM</a><a href="#ch9">9. 维护者可复验的首次使用闭环</a></aside><article><h1>Moraine Web 开发手册</h1>
+  <main class="book"><aside><b>Web · v0.151.0</b><a href="#ch1">1. 安装和确认环境</a><a href="#ch2">2. 第一个中文接口（无数据库）</a><a href="#ch3">3. 后台工程组织</a><a href="#ch4">4. 新增事项模型、读写接口</a><a href="#ch5">5. 专用数据库与私有配置</a><a href="#ch6">6. 运行、登录与验收</a><a href="#ch7">7. 本机 HTTPS 和故障诊断</a><a href="#ch8">8. 从签名仓库添加 Web 和 ORM</a><a href="#ch9">9. 维护者可复验的首次使用闭环</a><a href="#ch10">10. 中文团队工作台（0.151.0）</a></aside><article><h1>Moraine Web 开发手册</h1>
 <p>从一个返回 JSON 的中文接口开始，再做一个带角色权限的团队事项后台。前两个章节只用 SDK 和本机工具链。第 3 至 7 章使用专用测试数据库，所有练习请在新目录中完成。第 8 章单独演示网络扩展包。</p>
 <div class="scroll"><table>
 <tr><th>想完成的功能</th><th>从哪里开始</th><th>如何确认</th></tr>
@@ -148,9 +148,11 @@
 <tr><td>限制写入权限</td><td>第 6 章，登录和角色</td><td>未登录返回 401，只读用户创建返回 403</td></tr>
 <tr><td>防止重复扣减</td><td>第 6 章，团队名额事务</td><td>重复创建返回 409，剩余名额不变</td></tr>
 <tr><td>本机 TLS 联调</td><td>第 7 章，HTTPS</td><td>验证证书并检查 /ready</td></tr>
+<tr><td>体验中文团队工作台</td><td>第 10 章，真实 MySQL 和浏览器</td><td>切换团队、管理授权和下载文件</td></tr>
 <tr><td>从仓库添加依赖</td><td>第 8 章，签名包</td><td>锁定检查通过</td></tr>
 </table></div>
 <h2 id="ch1">1. 安装和确认环境</h2>
+<p>从 0.139.0 升级时，请重新运行安装页的一行命令，再执行 <code>moraine versions --verify</code>。旧版项目请先备份，工作台数据库升级步骤见第 10 章。</p>
 <p>打开<a href="index.html">安装页</a>，复制适合当前版本的安装命令。在 macOS 或 Linux 上准备 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。</p>
 <pre><code>moraine --version
 moraine doctor
@@ -370,7 +372,7 @@ curl --noproxy &#x27;*&#x27; -H &quot;Authorization: Bearer $SESSION&quot; &quot
   -H &#x27;Content-Type: application/json&#x27; -d &#x27;{}&#x27; &quot;$base/auth/logout&quot;
 unset SESSION</code></pre>
 <h3>复用连接与检查故障</h3>
-<p>先停止前面的服务。在新建的 0.139.0 团队后台中，以下命令打开进程复用和有界排队。服务重启后需要重新登录。先读 /ready，再在同一会话连续读取 /tasks，确认结果一致。</p>
+<p>先停止前面的服务。在新建的 0.151.0 团队后台中，以下命令打开进程复用和有界排队。服务重启后需要重新登录。先读 /ready，再在同一会话连续读取 /tasks，确认结果一致。</p>
 <pre><code>MORAINE_WORKER_REUSE=1 MORAINE_WORKER_QUEUE=1 ./.moraine/admin &quot;$HOME/.config/moraine-course/admin.json&quot;</code></pre>
 <p>每个工作进程独占一个连接池，每次借出前检查连接，归还时清理事务。数据库断开后请求可能返回 503。恢复数据库后再次查询 /ready。对于提交结果未知的写入，先核对业务记录再决定如何处理。练习数据库退出就会清空，不能用于持久化。详见<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/web/README.md">连接与排队设置</a>。</p>
 <h3>按团队属性筛选成员</h3>
@@ -431,8 +433,95 @@ moraine project check --locked</code></pre>
 <p>在隔离测试机准备 Oracle MySQL 8.x、Nginx、OpenSSL、Python 和工具链，在已审阅的 SDK 根执行：</p>
 <pre><code>PYTHONPATH=tests python3 -m unittest -v test_sdk_online.SignedSDKTests.test_first_backend_from_online_install</code></pre>
 <p>测试先生成<strong>合成</strong>发行密钥、私有 TLS 服务和版本化 SDK，在全新 HOME 中从 HTTPS 下载并安装，随后从另一套已签名扩展快照联网获取 Web/ORM，再做真实 MySQL 查询、事项接口、事务、权限与 HTTPS。缺关键依赖则失败，不把跳过算作完整验收。测试只使用临时数据并清理，不能替代公开真实发行服务器的验收。发布前应由独立人员按真实部署地址再次安装并验收。</p>
-<p>完成入门后，从<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/backend-labs/README.md">工单与预算后端实验</a>创建两个有不同业务模型的独立工程，练习原子状态流转和避免超支的事务。</p></article></main><footer>
-    <span>Moraine · v0.139.0</span>
+<p>完成入门后，从<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/backend-labs/README.md">工单与预算后端实验</a>创建两个有不同业务模型的独立工程，练习原子状态流转和避免超支的事务。</p>
+<h2 id="ch10">10. 中文团队工作台（0.151.0）</h2>
+<p>完成第 1 章的网络安装后，在终端执行下面的命令。需要 Python 3.11 或 3.12、Clang、OpenSSL 3、Nginx、Oracle MySQL 8.x 的 mysqld、mysql 和 mysql_config。以普通用户运行。演示只监听本机，使用临时私有数据库，退出后数据清空。</p>
+<pre><code>moraine doctor --web
+moraine web office-demo</code></pre>
+<p>诊断命令检查平台、编译环境和外部工具路径，可加 <code>--json</code>。工具存在不代表版本匹配或数据库可用。等终端显示 HTTP ready 后打开 http://127.0.0.1:8765/ 。端口占用可加 <code>--port 8877</code>。终端显示三枚临时登录令牌，请避免录屏或共享终端。演示使用本机 HTTP，下面的独立项目可启用 TLS。</p>
+<p>1. 用管理员令牌登录，查看预置的产品组和研发组。创建编号 3、名额 4 的团队，再添加一名团队编号为 3 的成员。团队剩余名额应变为 3。</p>
+<p>2. 选择一个小文件，填入附件编号 7 和团队编号 3。上传后按编号下载。下载文件以 attachment-7.bin 保存，内容与原文件一致。附件编号全库唯一。</p>
+<p>3. 在只读账号授权区把账号 2 分配给团队 3，保留原授权。退出后用账号 2 的令牌登录，在下拉框中切换团队 1、3 查看各自成员。授权变更后可以直接点击“刷新授权”。账号 3 仍属于研发组，下载团队 3 的文件会收到 403。只读账号没有写入权限。</p>
+<p>4. 点击页面右上角的接口文档链接查看 OpenAPI JSON。用 Ctrl+C 停止服务并清理演示环境。</p>
+<h3>创建自己的工程</h3>
+<p>以下命令会创建一个新项目。如果 office 目录已经存在，请换一个项目目录名。</p>
+<pre><code>mkdir -p &quot;$HOME/moraine-work&quot;
+cd &quot;$HOME/moraine-work&quot;
+moraine new office --template zh-office
+cd office
+moraine web openapi &gt; openapi.json
+moraine project build --locked</code></pre>
+<p>编辑 main.zh 中的中文接口。上传使用严格结构校验和标准库 Base64 解码。附件与团队通过外键关联，存储在 MySQL 中，服务端不会按客户端文件名写磁盘。浏览器通过 JSON 发送数据，当前每份原文件限 1–768 字节，文件名限 1–96 个 UTF-8 字节。更大的文件请使用下面的二进制接口。</p>
+<div class="scroll"><table>
+<tr><th>方法和路径</th><th>身份</th><th>行为</th></tr>
+<tr><td>POST /files</td><td>管理员</td><td>提交 id、team_id、filename、payload，成功返回 201</td></tr>
+<tr><td>GET /files/{id}</td><td>管理员或所属团队只读账号</td><td>返回附件 JSON，payload 为 Base64</td></tr>
+<tr><td>DELETE /files/{id}</td><td>管理员</td><td>成功返回 200，记录不存在返回 404</td></tr>
+</table></div>
+<p>下面是一份内容为 hello 的请求体，要求编号 3 的团队已存在。</p>
+<pre><code>{&quot;id&quot;:7,&quot;team_id&quot;:3,&quot;filename&quot;:&quot;hello.txt&quot;,&quot;payload&quot;:&quot;aGVsbG8=&quot;}</code></pre>
+<h3>启动带管理页的 HTTPS 服务</h3>
+<p>按第 5 章使用本工程 schema.sql 初始化独立空数据库、准备私有账号配置，再按第 7 章准备证书。不要向已有数据库直接导入整份 schema.sql。使用浏览器访问时需要浏览器信任的 localhost 证书。</p>
+<pre><code>moraine web serve --console --project . --config &quot;$HOME/.config/moraine-course/admin.json&quot; \
+  --cert &quot;$CERT&quot; --key &quot;$KEY&quot; --ca &quot;$CA&quot; --hostname localhost --port 8443</code></pre>
+<p>管理页位于 https://localhost:8443/ 。管理页和 /openapi.json 无需登录即可读取，业务数据受会话保护。页面来自 SDK，定制业务路由后需自行适配前端。路由变化时先执行第 4 章的生成、准备和编译步骤，再重新导出文档、重启服务。文档覆盖账号后台的声明式路由、守卫和常见严格请求结构，手写响应和自定义校验仍需人工核对。此部署仅限本机联调。</p>
+<h3>上传二进制文件</h3>
+<p><code>office-demo</code> 自动启用临时附件库。管理员登录后，在二进制文件区填入团队编号 1、文件编号 7，选择一个 1 MiB 的文件并上传。用相同编号下载，再切换只读账号验证下载权限。停止演示会清空文件。</p>
+<p>独立项目默认关闭这项功能。需要保留文件时，在上面的 HTTPS 启动命令末尾追加 <code>--storage &quot;$HOME/.config/moraine-course/objects&quot;</code>。父目录须已存在，路径不能经过符号链接。首次启动请提供新目录或当前用户独占的空目录，后续使用同一目录，保留其中的隐藏标记文件。启动后访问 /openapi.json 查看新增接口。</p>
+<p>文件地址为 <code>/objects/{team}/{id}</code>，两个编号均为 1 至 2147483647 的整数。下面假设已登录并将会话令牌保存在变量 SESSION 中。</p>
+<pre><code>url=https://localhost:8443/objects/1/7
+curl --cacert &quot;$CA&quot; -f -H &quot;Authorization: Bearer $SESSION&quot; \
+  -H &#x27;Content-Type: application/octet-stream&#x27; -T ./sample.bin &quot;$url&quot;
+curl --cacert &quot;$CA&quot; -f -H &quot;Authorization: Bearer $SESSION&quot; -o ./copy.bin &quot;$url&quot;
+cmp ./sample.bin ./copy.bin
+curl --cacert &quot;$CA&quot; -f -H &quot;Authorization: Bearer $SESSION&quot; -X DELETE &quot;$url&quot;</code></pre>
+<p>管理员 PUT 时需提供 Content-Length，文件限 1 字节至 16 MiB，同一团队下编号重复返回 409。管理员 DELETE 成功返回 204。管理员可下载所有团队的文件，只读账号只能下载所属团队的文件。SDK 代理按 64 KiB 分块传输，同时最多处理四个请求。未支持 multipart、断点续传和磁盘总配额。</p>
+<p>文件独立于 MySQL，备份时需同时保存附件目录。团队创建时由 MySQL 触发器分配新的代号，同编号重建后旧文件不再可见。删除前应清理二进制文件，旧文件不会自动从磁盘删除。每个数据库须使用独立目录，重建库或恢复旧备份时不能混用其他时期的目录。0.141 的文件需在旧环境下载后重新上传。没有跨库事务，仅用于本机联调。</p>
+<h3>管理账号和授权</h3>
+<p>0.150 的工作台使用 Web 0.11.0 和新增的授权、审计、团队代号表。旧工程请先在新目录生成模板、使用独立空库验收。初始化 schema.sql 的数据库用户需要创建触发器的权限。运行服务用第 5 章的命名账号配置。演示中账号 1 是管理员，账号 2 和 3 是只读账号。账号由配置文件预先定义，修改令牌或角色后重启服务。不要把已有编号重新分配给其他人。</p>
+<div class="scroll"><table>
+<tr><th>请求</th><th>调用人</th><th>用法</th></tr>
+<tr><td>GET /grants?offset=0</td><td>管理员</td><td>按团队编号、账号编号列出最多 20 条授权</td></tr>
+<tr><td>POST /grants</td><td>命名管理员</td><td>发送 <code>{&quot;id&quot;:2,&quot;team_id&quot;:1}</code>，同一账号可加入多个团队，重复分配同一团队返回 409</td></tr>
+<tr><td>POST /grants/revoke</td><td>命名管理员</td><td>发送 <code>{&quot;id&quot;:2,&quot;team_id&quot;:1}</code>，仅撤销指定团队，未授权时返回 409</td></tr>
+<tr><td>DELETE /grants/2</td><td>命名管理员</td><td>撤销账号 2 的全部授权，后续请求重新检查权限</td></tr>
+<tr><td>GET /scope</td><td>已获授权的命名账号</td><td>查看编号最小的已授权团队，未分配时返回 403</td></tr>
+<tr><td>GET /scopes?offset=0</td><td>命名账号</td><td>本人授权记录，每页 20 条，未分配时返回空数组</td></tr>
+<tr><td>GET /scope/3</td><td>管理员或团队 3 的只读账号</td><td>读取团队 3 详情</td></tr>
+<tr><td>GET /teams/members/1?offset=0</td><td>管理员或所属团队只读账号</td><td>查看团队 1 的成员，每页最多 20 条</td></tr>
+</table></div>
+<p>升级 0.149 工作台时，先备份并停止旧服务，再将新版模板代码与项目修改合并。仅限已确认 team_grants 原主键为 id 的 0.149 库，在测试副本执行下列迁移。新项目直接使用模板生成的 schema.sql。不要单独用 ORM 生成的基础表定义覆盖模板追加的复合主键、触发器和审计表。</p>
+<pre><code>ALTER TABLE team_grants DROP PRIMARY KEY, ADD PRIMARY KEY (id,team_id);</code></pre>
+<p>team_grants.id 表示账号编号，需与 team_id 组合定位唯一授权。不要用单字段查找或更新方法操作某一条授权。产生多团队记录后，恢复旧程序前须恢复对应的旧库备份。</p>
+<p>全局列表 /teams、/members 和按成员反查团队仅向管理员开放。管理员角色独立于团队授权。授权接口只接受启动配置中的命名只读账号。移除账号前先撤销其授权。已下载的文件无法通过撤权收回。</p>
+<p>在本工程的数据库中查询授权记录。team_id 为正表示新增，为负表示撤销相应编号的团队，0 表示全部撤销。API 的授权变更与日志在同一事务中提交，演示预置数据和手工 SQL 不经过此接口。</p>
+<pre><code>SELECT id, actor, account_id, team_id, created_at
+FROM grant_audit ORDER BY id DESC LIMIT 20;</code></pre>
+<h3>管理命名账号（0.151）</h3>
+<p>在第 5 章创建的私有配置目录内执行。以下示例假设账号 4 从未使用。每次变更都生成一份新配置，原文件保持不变，输出路径已存在时命令会拒绝写入。</p>
+<pre><code>cd &quot;$HOME/.config/moraine-course&quot;
+moraine web accounts list --config admin.json
+moraine web accounts add --config admin.json --id 4 --role reader -o added.json
+moraine web accounts list --config added.json</code></pre>
+<p>add 的输出含一次性显示的 login_token。请妥善保存，避免将命令输出写入日志。使用 added.json 替换服务启动参数中的配置路径，重启服务，再用管理员账号为 4 分配团队。list 只显示编号、角色和退役编号。</p>
+<pre><code>moraine web accounts rotate --config added.json --id 4 -o rotated.json</code></pre>
+<p>使用 rotated.json 重启后新令牌生效，旧令牌失效。配置文件不会自动切换。服务重启时所有进程内会话失效。</p>
+<p>移除账号前，先在管理页撤销该账号的全部授权，再执行以下命令，并改用 removed.json 重启。</p>
+<pre><code>moraine web accounts remove --config rotated.json --id 4 -o removed.json</code></pre>
+<p>remove 只修改账号配置，不连接数据库。退役编号保存在新配置的 retired_ids 中，沿用此配置时不能再次分配。回退配置可能恢复旧凭据，旧副本也要按私有配置保管。命令支持 1–16 个命名账号，编号 1–255，令牌字段为 token_sha256。变更后至少保留一个管理员。当前没有密码登录、自助注册或配置热加载。</p>
+<h3>导出原生 API</h3>
+<p>在已准备好的 office 工程中执行。输出目录必须尚不存在，私有配置由运行时单独提供。</p>
+<pre><code>moraine web export --project . -o ../office-api
+cd ../office-api
+./api &quot;$HOME/.config/moraine-course/admin.json&quot;</code></pre>
+<p>程序将本机监听端口写到标准输出。另开终端访问该端口的 /ready 检查数据库。目录包含可执行文件、schema.sql、openapi.json 和记录平台与文件摘要的 manifest.json。已有数据库不要重复导入。原生 API 含中文业务逻辑、账号会话及 MySQL 小附件，不含管理网页、TLS 代理和 /objects 二进制服务。需兼容的操作系统、CPU、MySQL 客户端动态库及其依赖。构建机仍需 SDK、Python 和 Clang。</p>
+<h3>ORM 组合查询</h3>
+<p>在 office 工程执行以下命令，得到新的模型草稿。传参顺序为全部 --where、全部 --any、分页条数、偏移量，连接在最前面。</p>
+<pre><code>moraine orm query models.json --model 成员 --name selected --zh 查询指定成员 \
+  --version 0.18.0 --where 团队编号 --any 编号 --any 姓名 &gt; selected.json
+moraine orm generate selected.json -o selected-models</code></pre>
+<p>条件相当于 <code>team_id = ? AND (id = ? OR name = ?)</code>。--any 需要两个以上本表条件，全部过滤项合计不超过七个。外键关联条件可放在 --where。项目使用新接口前按第 4 章替换模型包并重新锁定。</p></article></main><footer>
+    <span>Moraine · v0.151.0</span>
     <a href="https://github.com/bayon2025/moraine-lang">GitHub 源码与文档 ↗</a>
   </footer>
   <script>
