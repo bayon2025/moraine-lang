@@ -132,7 +132,12 @@ class ChineseStdlibTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(),before);self.assertEqual((app/'moraine.lock').read_bytes(),lock)
 
     def test_http_real_loopback_and_explicit_serve(self):
-        app,path=self.project('directhttp',(EXAMPLE/'http.zh').read_text(),['heap','stdout','stderr','net.loopback'])
+        source=(EXAMPLE/'http.zh').read_text().replace("    设 监听:", """    若 协议.状态类别(99) != 0 或 协议.状态类别(600) != 0 或 协议.状态类别(503) != 5
+        返回 10
+    若 !协议.响应成功(201) 或 协议.响应成功(300)
+        返回 11
+    设 监听:""")
+        app,path=self.project('directhttp',source,['heap','stdout','stderr','net.loopback'])
         args=[CLI,'zh','run','--project',app,'--locked',path]
         self.assertIn(b'--serve',self.cmd(*args,code=1).stderr)
         self.cmd(CLI,'project','build','--project',app,'--locked')

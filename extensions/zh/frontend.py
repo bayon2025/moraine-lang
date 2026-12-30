@@ -43,7 +43,7 @@ MEMBERS = {
                 "分派请求":"worker_dispatch", "结束工作进程":"worker_finish",
                 "等待工作进程":"worker_drain", "记录请求":"worker_log",
                 "连接":"connect", "截止时间":"deadline", "超时":"timed_out", "关闭":"close"},
-    "std:http": {"读取请求":"request_rest", "读取查询请求":"request_rest_query",
+    "std:http": {"状态类别":"status_class","响应成功":"is_success","读取请求":"request_rest", "读取查询请求":"request_rest_query",
                  "请求头长度":"received_size", "匹配路径":"rest_route_is", "路径编号":"rest_path_u32",
                  "请求方法":"rest_method", "查询请求方法":"rest_query_method", "查询参数":"rest_query_value",
                  "响应数据":"respond_json_status", "响应错误":"respond_error", "响应错误数据":"respond_json_error"},

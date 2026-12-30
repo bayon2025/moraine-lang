@@ -1089,3 +1089,11 @@ pub fn bearer_value(bytes:borrow [u8],size:u32,output:borrow mut [u8])->outcome<
     }
     return ok::<u32,u8>(count);
 }
+
+// Return zero outside the HTTP status range, otherwise the status family 1..5.
+pub fn status_class(code:i32)->i32 {
+    if code<100 || code>599 {return 0;}
+    return code/100;
+}
+
+pub fn is_success(code:i32)->bool {return status_class(code)==2;}

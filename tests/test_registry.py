@@ -50,6 +50,12 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(report["version"],"1.1.0")
         self.assertEqual(len(report["archive_sha256"]),64)
         self.assertTrue(report["files"])
+        self.assertIn("number.mor",report["file_changes"]["modified"])
+        self.assertEqual(report["pin_changes"],dict(added=[],removed=[],modified=[]))
+        self.cmd(CLI,"registry","review",self.two,"--previous",self.one,"--deny-new-capabilities")
+        self.cmd(CLI,"quickstart","export","web",self.root/"web")
+        self.assertIn(b"net.loopback",self.cmd(CLI,"registry","review",self.root/"web/web.morpkg",
+                                               "--deny-new-capabilities",code=1))
         self.cmd(CLI,"registry","review",self.one,"--previous",self.two,code=1)
 
     def test_signed_search(self):

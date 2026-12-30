@@ -397,13 +397,18 @@ def review(path,previous):
     config,files,_,pins,_,_=candidate
     capabilities=set(config.get("capabilities",[]))
     prior=set()
+    old_files,old_pins={},{}
     if previous:
-        old=entry(previous)[0]
+        old,old_files,_,old_pins,_,_=entry(previous)
         require(config["name"]==old["name"],"different package name")
         def version(c):return tuple(map(int,c["package_version"].split(".")))
         require(version(config)>version(old),"package version must increase")
         prior=set(old.get("capabilities",[]))
+    def changes(before,after):
+        return dict(added=sorted(after.keys()-before.keys()),removed=sorted(before.keys()-after.keys()),
+                    modified=sorted(k for k in before.keys() & after.keys() if before[k]!=after[k]))
     return dict(record(candidate),files=sorted(files),dependencies=pins,
+                file_changes=changes(old_files,files),pin_changes=changes(old_pins,pins),
                 capabilities=sorted(capabilities),added_capabilities=sorted(capabilities-prior),
                 removed_capabilities=sorted(prior-capabilities))
 
@@ -414,6 +419,7 @@ def main(argv):
     p=sub.add_parser('review',help='inspect a community archive without installing or executing it')
     p.add_argument('archive',type=Path)
     p.add_argument('--previous',type=Path)
+    p.add_argument('--deny-new-capabilities',action='store_true',help='fail review for new declared permissions')
     sub.add_parser('sync',help='refresh the pinned online installation registry')
     p=sub.add_parser('fingerprint');p.add_argument('--public-key',type=Path,required=True)
     p=sub.add_parser('trust');p.add_argument('--repo',required=True);p.add_argument('--public-key',type=Path,required=True);p.add_argument('--fingerprint',required=True);p.add_argument('--trust',type=Path,required=True)
@@ -432,7 +438,10 @@ def main(argv):
         if args.action=='sync':
             from moraine_online import sync
             out=sync()
-        elif args.action=='review':out=review(args.archive,args.previous)
+        elif args.action=='review':
+            out=review(args.archive,args.previous)
+            if args.deny_new_capabilities:
+                require(not out['added_capabilities'],'new capabilities: '+', '.join(out['added_capabilities']))
         elif args.action=='fingerprint':out={'algorithm':'Ed25519','fingerprint':digest(public_der(args.public_key))}
         elif args.action=='trust':out=create_trust(args.repo,args.public_key,args.fingerprint,args.trust)
         elif args.action=='sign':out=sign_index(args.repo,args.sequence,args.expires,args.private_key,args.archives,args.output,args.epoch)
