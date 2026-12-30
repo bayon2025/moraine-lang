@@ -1,0 +1,346 @@
+{
+  "release": "0.161.0",
+  "platform": "darwin-x86_64",
+  "minimum_macos": "13.0",
+  "sdk": {
+    "source": "https://bayon2025.github.io/moraine-lang/",
+    "core_sha256": "f835bf0d0d4022deb7e1d8a87037a584b4973540fe471f306692c4a94b3add6f",
+    "chinese_sha256": "611b54366e4908c558c316ca83d7493a46b6520f48d4a8535bacfbc96accf1ac",
+    "publisher_fingerprint": "6bc91c2a0a6e3f4fad95b88240bb59997509e26e2b07f4315b21cea31cd83de5"
+  },
+  "python": {
+    "version": "3.12.16",
+    "distribution": "astral-sh/python-build-standalone 20261215",
+    "source": "https://github.com/astral-sh/python-build-standalone/tree/20261215",
+    "archive_url": "https://releases.astral.sh/github/python-build-standalone/releases/download/20261215/cpython-3.12.16+20261215-x86_64-apple-darwin-pgo+lto-full.tar.zst",
+    "sha256": "beacaf10cf261413ce75dfd844c1af9569d76c3883b5393df549eb077dfb63e4",
+    "notes": "Runtime only: excluded pip, ensurepip, Tk, dbm and test extensions; built-in OpenSSL 3.5.10. Original upstream licensing metadata and notices are included."
+  },
+  "zig": {
+    "version": "0.13.0",
+    "source": "https://ziglang.org/download/0.13.0/",
+    "archive_url": "https://ziglang.org/download/0.13.0/zig-macos-x86_64-0.13.0.tar.xz",
+    "sha256": "8b06ed1091b2269b700b3b07f8e3be3b833000841bae5aa6a09b1a8b4773effd",
+    "bootstrap_url": "https://ziglang.org/download/0.13.0/zig-bootstrap-0.13.0.tar.xz",
+    "bootstrap_sha256": "cd446c084b5da7bc42e8ad9b4e1c910a957f2bf3f82bcc02888102cd0827c139",
+    "notes": "Official native executable retained byte-for-byte, no ad-hoc re-signing (re-signing caused the native compiler to fail on Intel Mac); package as a whole is Ed25519 signed. Selected macOS target headers and sources preserved.",
+    "bootstrap_dependencies": [
+      "LLVM/Clang/LLD 18.1.7",
+      "zlib 1.3.1",
+      "zstd 1.5.2"
+    ],
+    "source_notices": "Exact unmodified selected Darwin headers include original APSL notices; APSL 2.0 text and upstream Zig source/bootstrap links provided. No proprietary Apple frameworks or binaries bundled."
+  },
+  "openssl": {
+    "version": "3.5.10 LTS",
+    "source": "https://github.com/openssl/openssl/tree/openssl-3.5.10",
+    "archive_url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+    "sha256": "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03",
+    "build": "MACOSX_DEPLOYMENT_TARGET=13.0 ./Configure darwin64-x86_64-cc no-shared no-tests no-docs no-module no-dso --openssldir=/etc/ssl; make build_sw; unmodified source; static CLI; no modules or FIPS claim."
+  },
+  "packaging_signatures": {
+    "type": "macOS ad-hoc signatures for Python/OpenSSL and shared modules; Zig upstream binary unchanged. No Developer ID or notarization.",
+    "files": [
+      {
+        "file": "python/bin/python3.12",
+        "upstream_or_built_sha256": "05c378bc6fc32b453c0aaba6750a6eb483b8ab03494a269202482c2b87007bba",
+        "adhoc_signed_sha256": "45313f2d89f9e2eb1ba8ea5ecf6d88ad58b577e5fbe3a601c389a71fbf46f3e3"
+      },
+      {
+        "file": "engine/bin/openssl-real",
+        "upstream_or_built_sha256": "4be4f750bbd929444b71902de85494a62809b0d7bd346fa924b2e5128480df6b",
+        "adhoc_signed_sha256": "40324031f32a2e31beebd8857f2fd6d8cdcdfebc0e3435ff08de3d55519518dc"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_asyncio.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "f3df1ccebc50214608dffeefeecc13f3044580b2266e2c090c89f1bbd93b0731",
+        "adhoc_signed_sha256": "97cc02bc386d6aa501464b68337c713817fe6bf130d1b6c387ce1547a63f9026"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_bisect.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "a6719c4a96c6f81555a75b09e5c5b2e311d41b0f40da408150b2d6d713cecfdc",
+        "adhoc_signed_sha256": "a3827b9aa23c8d79a70ea04383c5c2c1707b93ac770e8cb40d4053ad5201f0a4"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_blake2.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "316360ae628c253e9cc4cdb241250bdfb4757196fee9ce42e9435f0b3fc76e7f",
+        "adhoc_signed_sha256": "a385b6453cb0f3763b780e86bf7d992b421b85a24318542287ed2f3c309f041d"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_bz2.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "dda12a079cdfbb02f5d9b1a71fd3ab05a1068894937942332f0d9302107b48bf",
+        "adhoc_signed_sha256": "37f311d27ea20e34f517ca5a639ea51e57a501a778904b7851e9109571b33525"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_codecs_cn.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "56b4e697b1f6a5d8d9e259bcc98075bb030bc1b1fc3d83efe61f65111aa05a2c",
+        "adhoc_signed_sha256": "7de4490a448098d4b6000964d92b5fefeac9483bd0fe689a4ff9cb784dff9876"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_codecs_hk.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "1d6bc9fdb419f1a563623d5f0fcfddcc576a99b2fb8c0fb8976f63c48be66307",
+        "adhoc_signed_sha256": "6616602ebd449d3310c7994cebbb5b9d8619550e3cdeca7b603c30fb04a70c02"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_codecs_iso2022.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "01e617e18f4c081532e00cccb7482a767448f444ed99a48dea4a353a759007cf",
+        "adhoc_signed_sha256": "dbe497022ab703a83265867a01f8707e0e8890f4fe4e5c9e69dc6182b3fc952e"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_codecs_jp.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "d25f52324013218502cd1332cbedcc3d1877f073051b24006e80d8a7347be97a",
+        "adhoc_signed_sha256": "066325f9538b33b624a52f031543dc020d4efcfd4098b12d1ea4910cf4f11ee6"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_codecs_kr.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "259e8292a870d82a6100b261b3a1f2aedf38e2bc46a6aed7a227042a65106200",
+        "adhoc_signed_sha256": "59386be9bb92ac59ea34a5860aa1bd88d2eb50ac22121cdc0ead218996a830bf"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_codecs_tw.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "5aee973ab50db8c09b61022ce800f8fcc92c69142b00e56c21e65057daf3478d",
+        "adhoc_signed_sha256": "27fdd06cde220eb8d426de32b5d56c7271e780d682d098e5c39dfb33e6828c70"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_contextvars.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "dc147e7ae3bdbb70076606448df86244f6f8d9a221a0c29bc0c073be67487048",
+        "adhoc_signed_sha256": "f7a2ce764f8e300f9d41ac8f7fbc7307a190e49fa099df8e33c3355c041cf691"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_crypt.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "c5cff354d3765522a3c4f1ed7f706f14e26d32253b06e0e4414d693a32261694",
+        "adhoc_signed_sha256": "72413ca6992ea25162152ba85d833ce01f9763e129ab5f323900ca932208e0b4"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_csv.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "c6ba58ce1f2b2b767c008f2557e98647dcdc6128dfbf168ddaa2bcaac7212e43",
+        "adhoc_signed_sha256": "24a1bc4e77b793d6986e97c0d7b3e4e1b833caee378176203c9d780654741ca4"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_ctypes.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "7d61012981be632138a1b1a0b1aa22bea2af69753c071955916d2eaf0e9484ee",
+        "adhoc_signed_sha256": "3787bd4241491f1dfcc02b4b2b340787ecc38844dd71dac93025c1dee5ebe8a9"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_curses.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "677d15d5db3c841ffe12cd2d0c340a2d60b5ed9dbe35d42b111d4567485abc6f",
+        "adhoc_signed_sha256": "406abb7b8858e2d76b0ad030601eaaf17ee8a2e0ed922056787f1289a03ed09d"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_curses_panel.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "92f07ca5cb77b1771bfcde6e135c00bb27d0559e3473f3f48768f1b8b1ffd326",
+        "adhoc_signed_sha256": "34422c4eb03a261602687710bc381e8377a6dc855d5f00508aef2932b41fcc11"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_datetime.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "b7d600e78943b397b0bdd0bba652d76a3740b83f9226db6e4b8f61087b37d4d1",
+        "adhoc_signed_sha256": "d164b8a06da54ca94a98d73656722d019bf060ebbe9dcf4b13105011d3f4895c"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_decimal.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "92eae1c5928bde00c640e47692c90dae9493f93b9029b0e7a2971ebf776998cd",
+        "adhoc_signed_sha256": "b3aac623fc8f9e52887c83b56ba9b9f06fa3203fbe4161faf059bdc567242762"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_elementtree.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "f73adadb9edd3b5e6775301d17508707207c8dea7a91214d35b138305935ab83",
+        "adhoc_signed_sha256": "24ff9b7cb4120c3bb8b3e444866c843af91bcb811ca5d61e8fb1ca490792d8cf"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_heapq.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "41db5513d977cf6bedb7ff3e352272f55aaa1b989ce009837b506454d0a5c504",
+        "adhoc_signed_sha256": "18ebe079c238feb1152191c4b250895f4f560cce6eea6d76ccf829f3a173afae"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_json.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "6c7e447937139ef1e31f268dedb79f70c2f32d9b0784eef25fb78ce6be71cfd4",
+        "adhoc_signed_sha256": "b4a69ed00ed09af55bbee1e84be1e55425f0c0fdd4a66a55f36bc457959245d0"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_lsprof.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "f367679ace9a0e5a28394465b478e7604654e479b710a669c55187a79d050459",
+        "adhoc_signed_sha256": "56ef6caeb2ccdcb55ccb96cd945c5237b70dca20c475c086bc4be5305a802e5d"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_lzma.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "bd0bb8aeb34d44a1d8197bb6d33ac7f7710cd1e7a5ff832fd3a6886bee38e5a6",
+        "adhoc_signed_sha256": "6df888d03cad70faa05790409816dbd0aef8b05b04d44c3d36594dfc4099d049"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_md5.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "b217b056cf64bfd33edf20cf16e2aaab935ec4d8191a9c19d039763311e98054",
+        "adhoc_signed_sha256": "88d07f9f2e23822eeaec326ec50264ef98434044d1f4b1538e83ffd90f920407"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_multibytecodec.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "c6473636d516ea269e3d11a0ba0a93745e1fe58c5c77d8d29f5a59f7f09b0455",
+        "adhoc_signed_sha256": "3116766148339b95488a1a19620227e3dd9e771c190bd468489c556d151d9ee2"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_multiprocessing.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "0698147f02cd6b32755cce20b90d5f8ca4917482058b68c65b06a7bfe8733b74",
+        "adhoc_signed_sha256": "aea57e2766063ee095bd99743de1b712f6528dccd7725c9dcd2e020a2e386bc0"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_opcode.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "401d29c6e92d944029e2e4d4b03f13fa2b22c3cb40fa01e0e01de55649ab2ddd",
+        "adhoc_signed_sha256": "2f02198d9957856e4e4cba0213e36133ae4e0004f1fba50ddcc28352f076e802"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_pickle.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "37bed993b01a6115ad447042e26043b8b5dfd81f617057767dc2da04f6eb7936",
+        "adhoc_signed_sha256": "f719721d4eee1200a01599639ee74e8d2ae3170f446eaeb6baa01828bae76b4e"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_posixshmem.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "d5de4be38c54d5d62cdf3aac440004c58fc67cac3852b0e6eb596b6c5c085e27",
+        "adhoc_signed_sha256": "f9716abf5ff0e91b23a99bf4cdc44b5a701eda552271b0473152f48d0b41de34"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_posixsubprocess.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "36a958a119973fdbdc6a397cfedb5f3902cfda461349498f64b7539e88c60d6d",
+        "adhoc_signed_sha256": "e86d384da98b2ad3f6db7cbd6a285cbdf76ebe084c45b62337b02f3a760b91ca"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_queue.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "a1ee224c562ba34fae107531fb2270c341d152c53315f560fd08f374c807b05d",
+        "adhoc_signed_sha256": "8e6065bc17914f5b6de765fded7daea85cf9b4d14fb1a176438a51d2dd989054"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_random.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "40c21c58a16278c2eb11d5c61d51c37fe2bf9f61b2435f46b66880089bb264a6",
+        "adhoc_signed_sha256": "032ff8774e2946c48146d152fcff91170d8e5dd0e6680f63bda56b6bcf6af9c5"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_scproxy.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "6c80e08103f57e382b646a648ec9c693acdfb329dd541704212b37f2bd4ccfe7",
+        "adhoc_signed_sha256": "bd92a6eb9b20a81f6da21fd7cacce00e1b2a83514c3e92c2dc0820d6fae6825a"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_sha1.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "77f954b00b63e4489fd93a47609fee6c894ea2b837b1fbb684181bfe5fb0785c",
+        "adhoc_signed_sha256": "7da660360e32d0957d757d4399482da29a01f59cb489c9b5cc3e82eee8b90353"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_sha2.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "855e4695c8bf43e0344f4cd532fb8714d8d1174265d15e1d72159c9249e1dd80",
+        "adhoc_signed_sha256": "ac4a3c81f6e6e5accdc9b357b0779b602c732b02b619c027dad2e75b27367a06"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_sha3.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "aa7059acbea265a8051aa242e39d483dc5af124f0c56d26d20e3313321bcdf61",
+        "adhoc_signed_sha256": "89b574cf7411792873ab85fa92ad6b737708140cdd97a7b36a65ea8297da0d6d"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_socket.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "f509b5900c1e02f89df1929a8c87520cbd38687aef39ca6511e1ddf415b8baa9",
+        "adhoc_signed_sha256": "0001c11de569e0333f314ea0e4bf486c56d827ffd964786a40550dd33851fb72"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_sqlite3.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "0e67f3b6ffe639bace06a7d03486d6db6382b9b5f4c1a88b98a6f97db188da05",
+        "adhoc_signed_sha256": "386b3234054b05c1a3cc98f805a11b90c2195f54805ae4b56c377cb068bef45a"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_statistics.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "83045fbbc22c185ae72773c7f27423913f3c133fb81676a166ed646ecaa78161",
+        "adhoc_signed_sha256": "59c30bba0dda30e76cfc2ffcb1be9e575315f8ca1971e31dd10125a7b5cc1986"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_struct.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "cfa07a6bf427be5a3054ec5ed540849ba8e61478858cc10ee41f338be254852f",
+        "adhoc_signed_sha256": "1b12789777343fcf8754454e03811b409ddf0297b7d130116c537f1bfd9639a5"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_uuid.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "9ac25e6dbafea89045d1a5402de4190d4d189dcb86026ae7c10e0c0a5ea80314",
+        "adhoc_signed_sha256": "2d60d15f3a7b7c05dfc3900c9400b599b19a8537ff8e0088cd9742e015bc5f85"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/_zoneinfo.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "ac829592fe12f51f25b126112ef8763ba5adbaa3bc86bd10eb8c862463f71f14",
+        "adhoc_signed_sha256": "a599b91b097df2e4a2faa3a2842465b60713c9e82acb72b38ab71a17400609b0"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/array.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "94d0c670ed38459151caac7bd8019de491523f330fe9d51a9660c8545d062cb3",
+        "adhoc_signed_sha256": "9f6b28e6099e1a9b0f8eede3ab66e73e40272bd255d952aecdbad113d28dc80e"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/audioop.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "b3ff78bcf6f5f250e365ccb58dce616e45c182c59e0b7b49e3e6538e0a302408",
+        "adhoc_signed_sha256": "e53eacf89bd87832cac0cead73fa743dcc6f053ebc5abb80e23b2b9e8f09911a"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/binascii.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "2120bbae024bb14debbeeed0dabfa5ce180fd13406158c084eb7e2eccae6f7cc",
+        "adhoc_signed_sha256": "ede7c9bf5befd4e8abf14e2e290ab8e2ba66e595340b441495104ce5ee99587b"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/cmath.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "1b63c2dfc3ef2c0df90290d2f41cf1b63b99fed4cfdf8ae443807d5846f9bde9",
+        "adhoc_signed_sha256": "92d679d8f31b42e04d6880c22eef88b2e0f5f1ed2b907af480180b9e9cb1a86d"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/fcntl.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "09c7b9a52f10766d586093d30a61ea4ef206ba1aa481aaa1b630187d91ca495e",
+        "adhoc_signed_sha256": "5d1eaf8aebf9bb7f16fb1e6a8505e316a037f01b999f42b0dd5fad2373b2b84c"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/grp.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "a295bd3df1c4c0c6e73f21993e28a51f929c1c469ed6133585be2b90eb3a4ea6",
+        "adhoc_signed_sha256": "53299432a23f820ee7b5cad6c766968b208176a2a8a21e290ceade4a4b8cae6b"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/math.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "321c99134d10a5183c374582f5b1657373ea64d4f4ba0e19684e71043b282997",
+        "adhoc_signed_sha256": "a077a1d36c12fe6133e85f75d9d8949e3d9294592b0c60295e8f1e8e4079f99d"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/mmap.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "f617496487a511823b675ae4557b0c1afa02e61e58ad5f721e9b8771b1fc59b5",
+        "adhoc_signed_sha256": "aa50afc5429bf0462e4099d990ff36c5ecd51bce86609711a950131f3ef45167"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/pyexpat.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "76c85486f69022f90d13e0888c21108eadb17aabb1c0559efbf2740ccb6946de",
+        "adhoc_signed_sha256": "c8d8ee984f3ea59c453a4a5b1c4d3100d1fd02cb5eee055098abe23766b8283f"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/readline.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "a499222fb5991cfee3d37afae60bb264aa6a72a92b58bec7cb89c4715995e762",
+        "adhoc_signed_sha256": "e69d584cafbd9789c2dedab3502e1b609b679b5f2aa8ff45f1c6423a39ac06fb"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/resource.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "e4b5f2c888983476a6ceaf6b85d65628a16485a9235e22331bed732c9a2f7a3f",
+        "adhoc_signed_sha256": "e03d65ba6c5a852224753e809d403089d49e85c95ff40a5cb69100244b2d6a92"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/select.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "3ceb6945ee66fdde793853e0d115715bfbe193ebd977f638ecc819e7b653955d",
+        "adhoc_signed_sha256": "a8657e4e475a4cd3543186d662849094ceb4c8b8f19f03d6b9f2af5e8d17ad33"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/syslog.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "51aa099537eeac68a030b165e7d98661f62649874824239a8fbf905d34e92ee0",
+        "adhoc_signed_sha256": "04f32406bc2ba4332b8275b4a662784fda88fd36fa6705ada8b0da7d2e272571"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/termios.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "95aaf38f9aead4e82be5485959f7a528d17880d9e617705b0ac37efca2c26867",
+        "adhoc_signed_sha256": "a115f54e4f8ec6dcc4e2beb160511f5c0ae6c874f7d2a62ec1b523bfaa0d64c0"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/unicodedata.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "0c027c9f61e44e5fe6d6d0e67952de086a0bdee55a0dddd208392f98116d045a",
+        "adhoc_signed_sha256": "f5b7e40adf5e4bb25a6d9148644cd0a9d0a6c0f734b07ba6bba35ead8d17d4a9"
+      },
+      {
+        "file": "python/lib/python3.12/lib-dynload/zlib.cpython-312-darwin.so",
+        "upstream_or_built_sha256": "be32c3cd2f37bce3687aeac8a5f43cd04c913d4bf25d698144e0d4bc21d87234",
+        "adhoc_signed_sha256": "e3fc6541690f8c9c324d4bc98a3f8e5339f9436949ce78bd0f85f2e15f2f1da6"
+      }
+    ]
+  }
+}
