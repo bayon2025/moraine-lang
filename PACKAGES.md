@@ -1,15 +1,15 @@
 # Moraine 包管理
 
-## 社区包投稿与审核（0.151.0）
+## 社区包投稿与审核（0.159.0）
 
 1. 作者执行 `moraine package pack --project ./my-lib -o candidate.morpkg`，再执行 `moraine registry review candidate.morpkg`，把源代码、测试、许可证、包文件和报告一起交给维护者。
 2. 更新已有版本时，维护者执行 `moraine registry review candidate.morpkg --previous prior.morpkg`，检查包名、递增版本、文件列表、依赖锁、能力变更和摘要。静态检查不会执行代码，也无法替代人工审核和隔离测试。
 3. 审核通过的包在[站点发布](REGISTRY.md)时加入 `--package candidate.morpkg`，由维护者签名。已发布版本禁止替换。个人仓库可以独立使用 registry publish。官方站点未开放匿名上传。
-4. 使用方在空工程运行 `moraine registry sync`、`moraine search`，按名称和版本执行 `moraine add web@0.11.0`。先用 `moraine update web --dry-run` 检查变动。移除前清理对该包的引用，再执行 `moraine remove web`。
+4. 使用方在空工程运行 `moraine registry sync`、`moraine search`，按名称和版本执行 `moraine add web@0.12.0`。先用 `moraine update web --dry-run` 检查变动。移除前清理对该包的引用，再执行 `moraine remove web`。
 
 ## 签名依赖编辑
 
-已通过网络安装的项目可用 `moraine update web --online --dry-run` 先刷新签名缓存并预览，确认后运行 `moraine update web`。指定精确版本可用 `moraine update web@0.11.0`。使用别名时按别名操作。移除前先删除代码中的导入并准备项目，再运行 `moraine remove web --dry-run` 和 `moraine remove web`。显式指定仓库时同时传递 `--cache DIR --trust FILE`。编辑拒绝降级、来源切换、无关依赖变化和会使项目检查失败的改动。
+已通过网络安装的项目可用 `moraine update web --online --dry-run` 先刷新签名缓存并预览，确认后运行 `moraine update web`。指定精确版本可用 `moraine update web@0.12.0`。使用别名时按别名操作。移除前先删除代码中的导入并准备项目，再运行 `moraine remove web --dry-run` 和 `moraine remove web`。显式指定仓库时同时传递 `--cache DIR --trust FILE`。编辑拒绝降级、来源切换、无关依赖变化和会使项目检查失败的改动。
 
 [网络安装](INSTALL.md#网络安装)后，`moraine search` 和 `moraine add` 默认读取签名缓存。用 `moraine registry sync` 显式刷新，`--bundled` 可选择内置示例。源码和离线版保留原有默认行为。
 

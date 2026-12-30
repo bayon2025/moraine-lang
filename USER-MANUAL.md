@@ -1,12 +1,12 @@
 # Moraine 开发者使用手册
 
-在 Intel Mac 上试用 0.152.0 本地独立 SDK，请按[解压和建项目步骤](INSTALL.md#独立工具链试用)操作。下面的网络安装说明对应 0.151.0。
+网络安装提供 0.159.0 源码 SDK，需 Python、Clang、OpenSSL 和 curl。[升级与回退](BACKEND-TUTORIAL.md#11-升级与回退)。独立工具链仍处于本地验证阶段。
 
 **中文团队工作台** · [网络安装](https://bayon2025.github.io/moraine-lang/)后运行 `moraine doctor --web` 和 `moraine web office-demo`。使用 Oracle MySQL 8 与 Nginx，体验多团队权限、审计、文件传输、账号令牌轮换和原生 API 导出。详见[在线手册第 10 章](https://bayon2025.github.io/moraine-lang/web.html#ch10)。
 
 **第一次开发后端？** 直接阅读[从零开发后端 API](BACKEND-TUTORIAL.md)：安装、中文接口、MySQL 模型、登录、分页、事务和本机 HTTPS。
 
-Moraine 是 Apache-2.0 开源、静态类型的系统编程语言及源码 SDK，当前仍为 0.151.0 开发者预览。英文核心、中文源码前端、标准库和第三方扩展是不同层次；中文前端没有 AI 模型、Token 或在线依赖。[在线安装](INSTALL.md#网络安装)可获取签名 SDK、中文扩展和包仓库。预览版接口可能变化。
+Moraine 是 Apache-2.0 开源、静态类型的系统编程语言及源码 SDK，当前仍为 0.159.0 开发者预览。英文核心、中文源码前端、标准库和第三方扩展是不同层次；中文前端没有 AI 模型、Token 或在线依赖。[在线安装](INSTALL.md#网络安装)可获取签名 SDK、中文扩展和包仓库。预览版接口可能变化。
 
 使用 `moraine web admin-demo` 运行本机 MySQL 团队管理 API，或用 `moraine new admin --template zh-admin` 创建项目。[多账号、多设备、角色权限和有界并行业务示例](examples/web/README.md#中文团队管理后台)
 
@@ -22,7 +22,7 @@ VS Code 启动语言服务后，在商城模板中输入 `设 数据 = 用户资
 
 ## 1. 安装工具链
 
-需要多版本管理时，请先核验离线安装包，再使用 `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.151.0-install.pyz --managed` 并执行打印的 PATH 设置。通过 `moraine versions` 查看，`moraine use 版本号` 切换。[升级、卸载及目录说明](INSTALL.md#多版本安装与切换)
+需要多版本管理时，请先核验离线安装包，再使用 `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.159.0-install.pyz --managed` 并执行打印的 PATH 设置。通过 `moraine versions` 查看，`moraine use 版本号` 切换。[升级、卸载及目录说明](INSTALL.md#多版本安装与切换)
 
 0.126.0 起，正常使用受信 SDK 目录中的 `moraine` 启动器（也供 IDE/LSP 使用），它和 SDK 自己启动的 Python 子进程忽略 Python 专用环境变量、禁用 site 初始加载及 bytecode 缓存读写。支持 Unix macOS/Linux，使用不可作为目录访问的 /dev/null 路径作为 pycache prefix；不静默删除旧版安装缓存文件。 `moraine versions --verify` 验证已安装收据中的 SDK 清单文件与内容，不声称校验旧缓存内容；旧版缓存仅按文件形状允许兼容，0.126 启动路径不读取这些缓存。直接运行 `python3 moraine.py` 是源码开发者的解释器入口，并不自动获得官方启动器的保障。Python/操作系统/工具链必须受信；同一用户权限的进程仍能修改文件，不是权限沙箱或每次执行都重验签。用户程序和外部工具的正常环境不由此改写。
 
@@ -30,12 +30,12 @@ VS Code 启动语言服务后，在商城模板中输入 `设 数据 = 用户资
 
 准备 Python 3.11/3.12 与本机 Clang/LLVM、C 工具链；macOS 若缺编译器，先由使用者从官方途径准备 Xcode Command Line Tools。Linux 可设置受信 LLVM 动态库 `MORAINE_LLVM_LIBRARY` 的绝对路径。当前测试矩阵及可选依赖见 [安装说明](INSTALL.md) 与 [验证记录](VALIDATION.md)。Windows 尚未验收。
 
-取得可信发布者提供的同版本 `moraine-0.151.0-install.pyz` 后，先核对独立可信渠道给出的 SHA-256，然后执行：
+取得可信发布者提供的同版本 `moraine-0.159.0-install.pyz` 后，先核对独立可信渠道给出的 SHA-256，然后执行：
 
 ~~~sh
-shasum -a 256 moraine-0.151.0-install.pyz
-python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.151.0-install.pyz
-export PATH="$HOME/.local/share/moraine/0.151.0:$PATH"
+shasum -a 256 moraine-0.159.0-install.pyz
+python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.159.0-install.pyz
+export PATH="$HOME/.local/share/moraine/0.159.0:$PATH"
 moraine --version
 moraine doctor
 ~~~
@@ -173,7 +173,7 @@ moraine project build --locked
 
 ### 4.2 商城后端 MySQL 示例
 
-当前商城模板使用 **Web 0.11.0、ORM 0.13.0**。真实验证需已安装的 Oracle MySQL 8.x 客户端开发库与本地服务。自测优先使用 SDK 内置隔离 fixture：
+当前商城模板使用 **Web 0.12.0、ORM 0.13.0**。真实验证需已安装的 Oracle MySQL 8.x 客户端开发库与本地服务。自测优先使用 SDK 内置隔离 fixture：
 
 ~~~sh
 moraine web demo

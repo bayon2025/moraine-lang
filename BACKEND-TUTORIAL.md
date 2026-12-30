@@ -10,11 +10,12 @@
 | 防止重复扣减 | 第 6 章，团队名额事务 | 重复创建返回 409，剩余名额不变 |
 | 本机 TLS 联调 | 第 7 章，HTTPS | 验证证书并检查 /ready |
 | 体验中文团队工作台 | 第 10 章，真实 MySQL 和浏览器 | 切换团队、管理授权和下载文件 |
+| 升级 SDK 和 Web 包 | 第 11 章，升级与回退 | 验证 0.159.0 并完成锁定构建 |
 | 从仓库添加依赖 | 第 8 章，签名包 | 锁定检查通过 |
 
 ## 1. 安装和确认环境
 
-从 0.139.0 升级时，请重新运行安装页的一行命令，再执行 `moraine versions --verify`。旧版项目请先备份，工作台数据库升级步骤见第 10 章。
+从 0.151.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 `moraine versions --verify`。旧版项目请先备份，工作台数据库升级步骤见第 10 章。
 
 打开[安装页](https://bayon2025.github.io/moraine-lang/)，复制适合当前版本的安装命令。在 macOS 或 Linux 上准备 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。
 
@@ -342,7 +343,7 @@ unset SESSION
 
 ### 复用连接与检查故障
 
-先停止前面的服务。在新建的 0.151.0 团队后台中，以下命令打开进程复用和有界排队。服务重启后需要重新登录。先读 /ready，再在同一会话连续读取 /tasks，确认结果一致。
+先停止前面的服务。在新建的 0.159.0 团队后台中，以下命令打开进程复用和有界排队。服务重启后需要重新登录。先读 /ready，再在同一会话连续读取 /tasks，确认结果一致。
 
 ```sh
 MORAINE_WORKER_REUSE=1 MORAINE_WORKER_QUEUE=1 ./.moraine/admin "$HOME/.config/moraine-course/admin.json"
@@ -439,7 +440,7 @@ PYTHONPATH=tests python3 -m unittest -v test_sdk_online.SignedSDKTests.test_firs
 
 完成入门后，从[工单与预算后端实验](examples/backend-labs/README.md)创建两个有不同业务模型的独立工程，练习原子状态流转和避免超支的事务。
 
-## 10. 中文团队工作台（0.151.0）
+## 10. 中文团队工作台（0.159.0）
 
 完成第 1 章的网络安装后，在终端执行下面的命令。需要 Python 3.11 或 3.12、Clang、OpenSSL 3、Nginx、Oracle MySQL 8.x 的 mysqld、mysql 和 mysql_config。以普通用户运行。演示只监听本机，使用临时私有数据库，退出后数据清空。
 
@@ -596,3 +597,46 @@ moraine orm generate selected.json -o selected-models
 ```
 
 条件相当于 `team_id = ? AND (id = ? OR name = ?)`。--any 需要两个以上本表条件，全部过滤项合计不超过七个。外键关联条件可放在 --where。项目使用新接口前按第 4 章替换模型包并重新锁定。
+
+## 11. 升级与回退
+
+从 0.151.0 或更早的网络版升级，请在 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行一行安装命令。旧管理器无法识别新增的 HTTP 对照实验文件。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。独立工具链仍在测试。
+
+### 确认版本和扩展
+
+```sh
+export PATH="$HOME/.local/share/moraine/sdk/current:$PATH"
+moraine versions --verify
+moraine --version
+moraine registry sync
+moraine search web
+```
+
+确认当前版本为 0.159.0，搜索结果包含 Web 0.12.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
+
+```sh
+moraine update web --online --dry-run
+moraine update web --online
+moraine project build --locked
+```
+
+需要回退时，先用 `moraine versions --verify` 确认安装记录。若仍保留 0.151.0，可运行 `moraine rollback --version 0.151.0`。切回新版请直接运行 `"$HOME/.local/share/moraine/sdk/versions/0.159.0/moraine" use 0.159.0`。切换 SDK 不会恢复项目文件、锁文件或数据库。
+
+### 处理过载和数据库断线
+
+启用 `MORAINE_WORKER_QUEUE=1` 后，可用 `MORAINE_QUEUE_MS=50` 将等待限制在 50 毫秒。有效范围为 1 至 100，默认 100。Web 0.12.0 在 503 响应中提示等待一秒。遇到写入超时或提交失败先核对业务记录，避免重复提交。
+
+原生项目可用 `std:mysql` 的 `pool_replace` 替换空闲连接池。需提供新凭据并预留新池所需的连接槽，成功后使用返回的新池编号。详情见[使用手册](USER-MANUAL.md)。
+
+### 查询关联列
+
+以订单模型为例，在命名查询中加入以下两个属性。订单的 title 输出将取关联用户的 name，数据库原值保持不变。两个组之间用 AND，组内用 OR。参数按字段出现顺序绑定，全部条件合计最多七个。
+
+```json
+{
+  "project": {"title": "user_id.name"},
+  "groups": [["user_id", ["id", ">"]], [["amount", ">="], "title"]]
+}
+```
+
+更多示例见 [ORM 指南](examples/orm/README.md)、[社区签名仓库与版本撤回](REGISTRY.md)和[本机压测与三语言 HTTP 对照](examples/backend-labs/README.md)。

@@ -2,7 +2,7 @@
 
 **中文团队工作台** · [网络安装](https://bayon2025.github.io/moraine-lang/)后运行 `moraine doctor --web` 和 `moraine web office-demo`。使用 Oracle MySQL 8 与 Nginx，体验多团队权限、审计、文件传输、账号令牌轮换和原生 API 导出。详见[在线手册第 10 章](https://bayon2025.github.io/moraine-lang/web.html#ch10)。
 
-安装包含 Web 0.11.0 和 ORM 0.13.0 的受信 SDK 后，在 SDK 目录外运行。原生编译需要 Python、Clang 和 SDK 对应工具链。商城演示还需要已安装的 Oracle MySQL 8.x 服务端、客户端、开发库和 mysql_config。
+安装包含 Web 0.12.0 和 ORM 0.13.0 的受信 SDK 后，在 SDK 目录外运行。原生编译需要 Python、Clang 和 SDK 对应工具链。商城演示还需要已安装的 Oracle MySQL 8.x 服务端、客户端、开发库和 mysql_config。
 
 ~~~sh
 moraine web demo
@@ -28,7 +28,7 @@ moraine project build --locked
 
 ### 生成摘要型登录凭据
 
-Web 0.11.0 的命名账号推荐使用 256 位随机登录令牌和 SHA-256 摘要，而不是在服务配置中长期保存原始登录令牌。仅在可信终端**显式执行**下列命令：
+Web 0.12.0 的命名账号推荐使用 256 位随机登录令牌和 SHA-256 摘要，而不是在服务配置中长期保存原始登录令牌。仅在可信终端**显式执行**下列命令：
 
 ```sh
 moraine web account-token --id 1 --role admin
@@ -112,7 +112,7 @@ moraine web account-token --id 2 --role reader
 
 ### 复用工作进程和 MySQL 连接
 
-0.151.0 的新建 zh-admin 项目和后端实验可在启动前设置 `MORAINE_WORKER_REUSE=1`。父进程通过私有 Unix socket 把完整请求与连接交给空闲子进程，每次只交一件。工作进程重新解析请求，独占一个池，借出时 ping，归还时清理事务和会话。单个子进程最多服务 256 次，父进程观测空闲约 600 毫秒后回收。登录、注销等会话变更使旧工作进程退出复用。自写服务修改会话表后同样要调用 `网络.轮换工作进程()`。不要把请求数据保存在全局变量中。
+0.159.0 的新建 zh-admin 项目和后端实验可在启动前设置 `MORAINE_WORKER_REUSE=1`。父进程通过私有 Unix socket 把完整请求与连接交给空闲子进程，每次只交一件。工作进程重新解析请求，独占一个池，借出时 ping，归还时清理事务和会话。单个子进程最多服务 256 次，父进程观测空闲约 600 毫秒后回收。登录、注销等会话变更使旧工作进程退出复用。自写服务修改会话表后同样要调用 `网络.轮换工作进程()`。不要把请求数据保存在全局变量中。
 
 另设 `MORAINE_WORKER_QUEUE=1` 可为满载请求提供 4 个等待位置，最多等待 100 毫秒，出队后重新检查身份。连接失效时当前请求可能收到 503，出错进程结束，新请求重新建池。提交结果不明时先查业务记录，不自动重放写入。用 `MORAINE_WORKER_METRICS=1` 并持续读取标准输出管道，观察 worker_reuse、db_connect、db_acquire 和 db_release。升级旧 SDK 不会自动改写已有项目模板。
 
@@ -240,7 +240,7 @@ curl -i http://127.0.0.1:8765/users/preview -H 'Content-Type: application/json' 
     返回 请求.错误(404)
 ~~~
 
-已有工程可先用 `moraine add web --dry-run` 查看权限，再运行 `moraine add web`。在根清单声明 heap、net.loopback，输出日志另需 stdout、stderr，修改清单后重新运行 `moraine project lock`。中文插件可用 `导入 网页 "pkg:web"`，原生源码可用 `import web "pkg:web";`。[web 0.11.0 源码](provider/web.mor)包含两套入口。请求方法 1 至 5 分别表示 GET、POST、PUT、PATCH、DELETE。匹配路径忽略查询串，路径编号只接受无查询串的正整数详情路径。
+已有工程可先用 `moraine add web --dry-run` 查看权限，再运行 `moraine add web`。在根清单声明 heap、net.loopback，输出日志另需 stdout、stderr，修改清单后重新运行 `moraine project lock`。中文插件可用 `导入 网页 "pkg:web"`，原生源码可用 `import web "pkg:web";`。[web 0.12.0 源码](provider/web.mor)包含两套入口。请求方法 1 至 5 分别表示 GET、POST、PUT、PATCH、DELETE。匹配路径忽略查询串，路径编号只接受无查询串的正整数详情路径。
 
 ## 在本机保留商城数据
 
@@ -399,7 +399,7 @@ moraine zh prepare --project . --locked main.zh
 moraine project build --locked --project .
 ~~~
 
-默认只预览。--write 先检查完整中文草稿和锁定依赖，成功后仅替换 main.zh 中两条 moraine web routes 标记之间的分发代码。业务函数写在标记外。--check 对比生成区并检查草稿，不修改文件，可用于持续集成。修改接口声明或 routes.json 后需再次生成、准备并编译，运行时不读取路由表。旧工程可新建 zh-shop 对照迁移，升级 web 至当前 0.11.0 并同步锁定依赖。
+默认只预览。--write 先检查完整中文草稿和锁定依赖，成功后仅替换 main.zh 中两条 moraine web routes 标记之间的分发代码。业务函数写在标记外。--check 对比生成区并检查草稿，不修改文件，可用于持续集成。修改接口声明或 routes.json 后需再次生成、准备并编译，运行时不读取路由表。旧工程可新建 zh-shop 对照迁移，升级 web 至当前 0.12.0 并同步锁定依赖。
 
 - 最多 64 条，支持 GET、POST、PUT、PATCH、DELETE。静态路径优先，动态参数限末尾 /:id，值为正 i32，详情路径不带查询串。路径不匹配返回 404，非法编号返回 400，方法不匹配返回 405 和 Allow。
 - 静态处理函数签名为 `函数 用户列表(请求: 借用 网页.Request, 连接: 整数) 返回 结果<整数, 字节>`。动态处理函数多一个末尾参数 `编号: 整数`。成功返回已发送的状态，校验失败由外层统一返回 400。
@@ -431,7 +431,7 @@ moraine project build --locked --project .
 
 ## 统一分页与业务 API
 
-商城模板现使用 Web 0.11.0 与 ORM 0.13.0（与 0.12.0 表结构相同）。旧的裸数组接口保持不变，新接口明确使用 `page`、`limit`，返回：
+商城模板现使用 Web 0.12.0 与 ORM 0.13.0（与 0.12.0 表结构相同）。旧的裸数组接口保持不变，新接口明确使用 `page`、`limit`，返回：
 
 ~~~json
 {"total":4,"page":2,"limit":2,"offset":2,"items":[{"id":3,"name":"用户三"},{"id":4,"name":"用户四"}]}
