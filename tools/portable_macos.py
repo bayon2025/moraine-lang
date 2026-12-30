@@ -1,4 +1,4 @@
-"""Build a local Intel Mac SDK from trusted, unpacked toolchain distributions."""
+"""Build a local native Mac/Linux SDK from trusted, unpacked toolchain distributions."""
 import argparse
 import hashlib
 import http.client
@@ -61,6 +61,13 @@ def bundle_ssl(root, engine):
         subprocess.run(['/usr/bin/codesign', '--force', '-s', '-', path], check=True)
 
 
+TARGETS = {
+    ('Darwin','x86_64'): ('x86_64-apple-macosx13.0.0','x86_64-macos.13.0'),
+    ('Darwin','arm64'): ('arm64-apple-macosx13.0.0','aarch64-macos.13.0'),
+    ('Linux','x86_64'): ('x86_64-unknown-linux-gnu','x86_64-linux-gnu.2.31'),
+}
+
+
 def stage(args, base):
     archive = base.parent/'sdk.tar.gz'
     release.build_release(archive)
@@ -69,8 +76,16 @@ def stage(args, base):
         put(base/'sdk'/name, data, release.normalized_mode(name))
     put(base/'bin/moraine', LAUNCH.encode())
     engine = base/'engine'
-    put(engine/'bin/clang', CLANG.encode())
-    bundle_ssl(args.openssl_root, engine)
+    triple,target = TARGETS[platform.system(),platform.machine()]
+    wrapper = CLANG.replace('x86_64-apple-macosx13.0.0',triple).replace('x86_64-macos.13.0',target)
+    put(engine/'bin/clang', wrapper.encode())
+    linux = platform.system() == 'Linux'
+    if linux:
+        # Require a statically linked OpenSSL build, no distro libssl dependency.
+        shutil.copy(args.openssl_root/'bin/openssl',engine/'bin/openssl')
+        shutil.copy(args.openssl_root/'LICENSE.txt',engine/'OpenSSL-LICENSE.txt')
+    else:
+        bundle_ssl(args.openssl_root, engine)
     py = Path('bin/python3.12')
     put(base/'python'/py, (args.python_root/py).read_bytes())
     lib = Path('lib/python3.12')
@@ -81,6 +96,13 @@ def stage(args, base):
     zig.mkdir()
     for name in ('zig', 'LICENSE'):
         shutil.copy(args.zig_root/name, zig/name)
+    if linux:
+        shutil.copytree(args.zig_root/'lib',zig/'lib')
+        for binary in (zig/'zig',base/'python'/py,engine/'bin/openssl'):
+            deps=subprocess.check_output(['readelf','-d',binary],text=True)
+            if any(x in deps for x in ('libssl.', 'libcrypto.', 'libpython.')):
+                raise ValueError('expected standalone binary: '+str(binary))
+        return
     for name in ('lib/include', 'lib/compiler_rt', 'lib/std', 'lib/libc/darwin',
                  'lib/libc/include/any-macos-any'):
         shutil.copytree(args.zig_root/name, zig/name)
@@ -162,8 +184,8 @@ def main():
         parser.add_argument('--'+name+'-root', type=Path, required=True)
     parser.add_argument('-o', type=Path, required=True)
     args = parser.parse_args()
-    if (platform.system(), platform.machine()) != ('Darwin', 'x86_64'):
-        parser.error('Intel macOS required')
+    if (platform.system(), platform.machine()) not in TARGETS:
+        parser.error('unsupported native host')
     dest = args.o.absolute()
     digest = Path(str(dest)+'.sha256')
     if dest.exists() or digest.exists():

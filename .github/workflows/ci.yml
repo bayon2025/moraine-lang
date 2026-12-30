@@ -7,6 +7,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      portable:
+        description: Test standalone SDK on disposable provisioned hosts
+        type: boolean
+        default: false
       strict_linux_deploy:
         description: Run full Oracle MySQL + TLS validation on a dedicated pre-provisioned disposable Linux x64 runner
         required: false
@@ -186,3 +190,22 @@ jobs:
         run: python3 tools/release_preflight.py --tracked
       - name: Require all real Linux deployment checks
         run: python3 tools/linux_validate.py
+
+  portable:
+    if: github.event_name == 'workflow_dispatch' && inputs.portable && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [darwin-arm64, darwin-x86_64, linux-x86_64]
+    runs-on: [self-hosted, moraine-portable, "${{ matrix.host }}"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          version=$(python3.12 -c 'from moraine_version import VERSION; print(VERSION)')
+          export TEST_PORTABLE="$work/moraine-$version-${{ matrix.host }}-portable.tar.gz"
+          python3.12 -B tools/portable_macos.py --python-root "$PYTHON_ROOT" --zig-root "$ZIG_ROOT" --openssl-root "$OPENSSL_ROOT" -o "$TEST_PORTABLE"
+          PYTHONPATH=tests python3.12 -B -m unittest test_online_site

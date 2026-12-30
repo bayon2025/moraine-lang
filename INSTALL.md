@@ -201,3 +201,17 @@ macOS 若缺 Python/clang，请先在官方渠道自行准备并授权安装；d
 打开项目后检测实际系统/SDK版本和工具链，未安装时明示缺项，再由用户确认选版本、目录以及离线导入或联网下载。当前源码已有独立签名 SDK release index（版本、目标平台、大小、SHA-256、序号/期限、固定发布者信任锚），先验签和校验内容、隔离解包/自检、原子切换已批准版本，保留之前 SDK 以供显式回滚。正式签名分发、密钥轮换/撤销及 IDE 一键接入仍待部署。候选实际命令见 [使用手册](USER-MANUAL.md#12-rustgo-式在线安装候选)。不得绕过系统安装审批、隐式下载或启用AI。IDE中英文项目模板可选，项目锁显式固定SDK/依赖及能力；第三方包按已有签名 registry 规则管理。**这条网络一键安装链尚未公开部署，SDK本身不安装第三方工具。** 源码公开不等于签名二进制发布，不提供未验证发布链接。
 
 0.65 中文项目可调用项目 manifest 显式声明的精确版本 .morpkg 依赖，通过既有普通锁审计；操作见 START.md。编辑后的草稿先 diagnose，不自动生成/保存/锁定；正式 run 需要和已锁 .mor 相同。
+
+## 独立引导环境（本地候选）
+
+在可信分发端将对应平台归档与签名站点的 install.pyz 并列放置。单独取得受信脚本和两个 SHA-256，再执行。需要 sh、curl、tar 和 sha256sum 或 shasum。每个工具链版本首次安装一次。
+
+~~~sh
+sh tools/portable.sh "$SITE" "$TOOL_VERSION" "$TOOL_SHA256" "$INSTALLER_SHA256"
+export PATH="$HOME/.local/share/moraine/portable/$TOOL_VERSION/sdk/bin:$PATH"
+moraine versions --verify
+moraine upgrade --online
+moraine rollback
+~~~
+
+工具链由外部固定摘要认证，SDK 与扩展另验签。回退要求同一环境已有旧版。三个原生构建目标沿用上方工具，Linux 需静态 OpenSSL、独立 Python 和 readelf。手动 CI 的 portable 选项需要预置三套工具目录的专用 runner。尚无公开独立包。
