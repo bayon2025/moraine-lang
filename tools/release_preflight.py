@@ -11,6 +11,13 @@ import moraine_release as release
 # These are repository-only files, not distributed SDK inputs.
 REPO_ONLY={'tools/portable.sh','tools/portable_macos.py','tools/portable-path.sh','tools/install-intel.sh','.gitattributes','.gitignore','.github/workflows/ci.yml','.github/workflows/release-artifacts.yml'}
 
+# The Workshop profile is generated separately from the signed default Web package.
+REPO_ONLY.update({
+    'examples/web/response/README.md', 'examples/web/response/profile.cjs',
+    'examples/web/response/response.mor.in', 'examples/web/response/responses.json',
+    'examples/web/response/setup.cjs', 'tests/test_web_response.py', 'tests/web_response.test.cjs',
+})
+
 def git_paths(root,*args):
     return set(subprocess.check_output(['git','-C',str(root),'ls-files','-z',*args]).decode('utf-8').split('\0'))-{''}
 

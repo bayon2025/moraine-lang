@@ -1,0 +1,92 @@
+// 项目接口规范。这里只负责 JSON 正文和 HTTP 状态，不读取数据库和凭据。
+import net "std:net";
+import json "std:json";
+import writer "std:jsonwrite";
+
+fn decimal(socket:i32,n:u32,before:u64)->i32 {
+    if n>=10u32 {
+        if decimal(socket,n/10u32,before)!=0 {return -1;}
+    }
+    return net.write_byte(socket,widen_u64(n%10u32+48u32),before);
+}
+
+// 405 的状态行与 Allow 已由网页.拒绝方法写出。其他状态只写固定的协议文本。
+fn head(socket:i32,status:i32,before:u64)->i32 {
+    if status==200 {return net.write_text(socket,"HTTP/1.1 200 OK\r\n",before);}
+    if status==201 {return net.write_text(socket,"HTTP/1.1 201 Created\r\n",before);}
+    if status==400 {return net.write_text(socket,"HTTP/1.1 400 Bad Request\r\n",before);}
+    if status==401 {return net.write_text(socket,"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer\r\n",before);}
+    if status==403 {return net.write_text(socket,"HTTP/1.1 403 Forbidden\r\n",before);}
+    if status==404 {return net.write_text(socket,"HTTP/1.1 404 Not Found\r\n",before);}
+    if status==409 {return net.write_text(socket,"HTTP/1.1 409 Conflict\r\n",before);}
+    if status==413 {return net.write_text(socket,"HTTP/1.1 413 Content Too Large\r\n",before);}
+    if status==415 {return net.write_text(socket,"HTTP/1.1 415 Unsupported Media Type\r\n",before);}
+    if status==417 {return net.write_text(socket,"HTTP/1.1 417 Expectation Failed\r\n",before);}
+    if status==422 {return net.write_text(socket,"HTTP/1.1 422 Unprocessable Content\r\n",before);}
+    if status==429 {return net.write_text(socket,"HTTP/1.1 429 Too Many Requests\r\nRetry-After: 1\r\n",before);}
+    if status==500 {return net.write_text(socket,"HTTP/1.1 500 Internal Server Error\r\n",before);}
+    if status==503 {return net.write_text(socket,"HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\n",before);}
+    if status==405 {return net.write_text(socket,"\r\n",before);}
+    return -2;
+}
+
+fn send(socket:i32,status:i32,body:borrow [u8])->i32 {
+    let before:u64=net.deadline(2000);
+    if len(body)>8192u32 || !json.validate(borrow body,len(body)) {return -2;}
+    let result:i32=head(socket,status,before);
+    if result!=0 {return result;}
+    if net.write_text(socket,"Content-Type: application/json\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\nContent-Length: ",before)!=0 {return -1;}
+    if decimal(socket,len(body),before)!=0 || net.write_text(socket,"\r\n\r\n",before)!=0 {return -1;}
+    var i:u32=0u32;
+    while i<len(body) {
+        if net.write_byte(socket,widen_u64(widen_u32(body[i])),before)!=0 {return -1;}
+        i=i+1u32;
+    }
+    return status;
+}
+
+pub fn raw(socket:i32,status:i32,body:borrow [u8])->i32 {
+    if status==405 {return -2;}
+    return send(socket,status,borrow body);
+}
+
+// 成功时保留对象、数组、数字等原始 JSON 类型，不将它们转成字符串。
+pub fn success(socket:i32,status:i32,data:borrow [u8])->i32 {
+    if status!=200 && status!=201 {return raw(socket,status,borrow data);}
+    using body=string_utf8();
+    if len(data)>8192u32 || !json.validate(borrow data,len(data)) ||
+       !str_append(body,@prefix@) ||
+       !str_append(body,borrow data,len(data)) || !str_append(body,"}") {return -2;}
+    return send(socket,status,borrow body);
+}
+
+fn failure(socket:i32,status:i32,code:i32,message:borrow [u8])->i32 {
+    using body=string_utf8();
+    using number=writer.integer(code);
+    match move number {
+        ok(n) {
+            using quoted=writer.quote(borrow message);
+            match move quoted {
+                ok(q) {
+                    if !str_append(body,"{\"@code@\":") || !str_append(body,borrow n,len(n)) ||
+                       !str_append(body,",\"@message@\":") || !str_append(body,borrow q,len(q)) ||
+                       !str_append(body,",\"@data@\":null}") {return -2;}
+                    return send(socket,status,borrow body);
+                }
+                err(e) {return -2;}
+            }
+        }
+        err(e) {return -2;}
+    }
+}
+
+pub fn business(socket:i32,status:i32,code:i32,message:borrow [u8])->i32 {
+    if status<400 || status==405 || code==@success@ {return -2;}
+    return failure(socket,status,code,borrow message);
+}
+
+pub fn error(socket:i32,status:i32)->i32 {
+    using message=string_utf8();
+@errors@
+    return -2;
+}
