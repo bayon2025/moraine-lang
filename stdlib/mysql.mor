@@ -278,3 +278,13 @@ pub fn read_text(stmt: i32, index: i32, out: borrow mut [u8]) -> outcome<u32, u8
         }
     }
 }
+
+// Caller supplies fresh credentials. Keep a busy pool intact.
+pub fn pool_replace(pool:i32, socket:borrow [u8], user:borrow [u8], password:borrow [u8], schema:borrow [u8], count:i32) -> i32 {
+    if pool_idle(pool)!=pool_size(pool) {return -3;}
+    let next:i32=pool_open(borrow socket,borrow user,borrow password,borrow schema,count);
+    if next<=0 {return next;}
+    let status:i32=pool_close(pool);
+    if status!=0 {let ignored:i32=pool_close(next);return status;}
+    return next;
+}

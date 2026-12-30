@@ -279,3 +279,7 @@ moraine project lock --project ./app
 ## 0.154.0 · 限制队列等待并增加长压测尾延迟预算
 
 开启 MORAINE_WORKER_QUEUE=1 后可设 MORAINE_QUEUE_MS 为 1 至 100，默认 100。sustained.py 支持 --duration 3600 --rate 4 --rows 3000 --max-p99-ms 500。
+
+## 0.155.0 · 支持替换空闲 MySQL 池并淘汰事务失败连接
+
+std:mysql.pool_replace(pool,socket,user,password,schema,count) 先新建后关闭旧池，需要足够空槽。返回正数后改用新池。提交结果不明时先对账，禁止自动重放。

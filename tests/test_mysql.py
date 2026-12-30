@@ -230,6 +230,7 @@ export fn moraine_main(argc:i32)->i32 {
     if db.pool_idle(pool)!=2 {return 31;}
     let a:i32=db.acquire(pool);let b:i32=db.acquire(pool);
     if db.pool_idle(pool)!=0 {return 32;}
+    if db.pool_replace(pool,borrow socket,borrow user,borrow pass,borrow user,2)!=-3 {return 34;}
     if a<=0 || b<=0 || a==b || db.acquire(pool)!=-3 || db.pool_close(pool)!=-3 {return 3;}
     if db.close(a)!=-3 || db.release(a,b)>=0 || db.begin(a)!=0 || db.begin(b)!=0 {return 4;}
     using sql=string_utf8();if !str_append(sql,"UPDATE records SET value=? WHERE id=?"){return 5;}
@@ -253,7 +254,9 @@ export fn moraine_main(argc:i32)->i32 {
     let page:i32=db.prepare(b,borrow sql);
     if db.bind_i32(page,1,21)!=0 || db.bind_i32(page,2,91)!=0 || db.bind_i32(page,3,0)!=0 {return 21;}
     if value(page)!=21 || db.finalize(page)!=0 {return 22;}
-    if db.release(pool,c)!=0 || db.release(pool,b)!=0 || db.pool_close(pool)!=0 {return 18;}
+    if db.release(pool,c)!=0 || db.release(pool,b)!=0 {return 18;}
+    let replacement:i32=db.pool_replace(pool,borrow socket,borrow user,borrow pass,borrow user,2);
+    if replacement<=0 || db.pool_idle(replacement)!=2 || db.pool_close(replacement)!=0 {return 35;}
     if db.acquire(pool)>=0 || db.pool_close(pool)>=0 {return 19;}
     return 0;
 }'''

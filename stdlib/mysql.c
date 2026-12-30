@@ -280,8 +280,14 @@ int32_t moraine_mysql_begin(int32_t token){
 static int32_t end_transaction(int32_t token,int commit){
     struct connection *c=lookup(token,false);
     if(!c||c->stmt||!c->transaction)return INVALID;
-    if(commit?mysql_commit(c->db):mysql_rollback(c->db))return db_error(c);
-    if(mysql_autocommit(c->db,1))return db_error(c);
+    // A failed COMMIT may already be durable. Never return this lease
+    // to the pool or let the caller issue another statement on it.
+    if((commit?mysql_commit(c->db):mysql_rollback(c->db)) ||
+       mysql_autocommit(c->db,1)){
+        int32_t error=db_error(c);
+        discard(c);
+        return error;
+    }
     c->transaction=0;return 0;
 }
 int32_t moraine_mysql_commit(int32_t token){
