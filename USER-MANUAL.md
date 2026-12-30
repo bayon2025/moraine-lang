@@ -299,3 +299,7 @@ Web 0.12.0 的 503 提示等待一秒。非幂等写入需先核对结果。std:
 ## 0.159.0 · 三语言 HTTP 对照与安装回归
 
 运行 `python3 -B examples/backend-labs/http_compare.py`。详见实验手册的本机 HTTP 对照。
+
+## 0.160.0 · 中文团队工作台
+
+源码版运行 `./moraine web office-demo`。管理员可以在成员行改名，按只读账号查看授权变更。接口、翻页和原项目升级见[后端手册第 10 章](BACKEND-TUTORIAL.md#10-中文团队工作台01590)。

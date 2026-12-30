@@ -161,6 +161,8 @@ class DeploymentTests(unittest.TestCase):
                 self.assertEqual(req("GET","/ready")[0],200)
                 status,spec=req("GET","/openapi.json")
                 self.assertEqual(status,200)
+                for path in ("/grant-audit","/grant-audit/{id}"):
+                    self.assertIn("管理员验证",spec["paths"][path]["get"]["x-moraine-guards"])
                 upload=spec["paths"]["/files"]["post"]
                 self.assertIn("管理员验证",upload["x-moraine-guards"])
                 self.assertEqual(upload["requestBody"]["content"]["application/json"]["schema"]["properties"]["payload"]["format"],"byte")
@@ -182,6 +184,10 @@ class DeploymentTests(unittest.TestCase):
                 for path in ["/teams","/members","/members/team/1","/teams/members/1"]:
                     self.assertEqual(req("GET",path,outsider)[0],403,path)
                 self.assertEqual(req("GET","/teams/members/1",read),(200,[]))
+                self.assertEqual(req("GET","/grant-audit")[0],401)
+                for path in ("/grant-audit","/grant-audit/2"):
+                    self.assertEqual(req("GET",path,read)[0],403)
+                self.assertEqual(req("GET","/grant-audit?offset=x",admin)[0],400)
                 self.assertEqual(req("GET","/grants",read)[0],403)
                 self.assertEqual([r["id"] for r in req("GET","/grants",admin)[1]],[2,3])
                 member=dict(id=10,team_id=1,name="林夏")
@@ -192,6 +198,13 @@ class DeploymentTests(unittest.TestCase):
                 self.assertEqual(req("GET","/teams/members/1?offset=20",read),(200,[]))
                 self.assertEqual(req("GET","/teams/members/1?offset=x",read)[0],400)
                 self.assertEqual(req("GET","/teams/members/1",outsider)[0],403)
+                renamed=dict(member,name="夏林")
+                self.assertEqual(req("PUT","/members/10",read,renamed)[0],403)
+                self.assertEqual(req("PUT","/members/10",admin,dict(renamed,team_id=2))[0],409)
+                self.assertEqual(req("PUT","/members/10",admin,renamed)[0],200)
+                member=renamed
+                self.assertEqual(req("GET","/teams/members/1",read),(200,[member]))
+                self.assertEqual(req("GET","/scope",read)[1]["seats"],1)
                 self.assertIn("/objects/{team}/{id}",spec["paths"])
                 def binary_request(method,key,body=None,path="/objects/1/42"):
                     conn=http.client.HTTPSConnection("localhost",port,context=trust,timeout=15)
@@ -249,6 +262,14 @@ class DeploymentTests(unittest.TestCase):
                 self.assertEqual(db.query("SELECT actor,account_id,team_id FROM moraine_fixture.grant_audit ORDER BY id"),
                                  b"1\t2\t1\n1\t3\t2\n1\t3\t1\n1\t3\t-1\n1\t3\t0\n")
                 self.assertEqual(binary_request("GET",outsider,None,"/objects/2/1")[0],403)
+                status,history=req("GET","/grant-audit",admin)
+                self.assertEqual(status,200)
+                self.assertEqual([(r["actor"],r["account_id"],r["team_id"]) for r in history],
+                                 [(1,3,0),(1,3,-1),(1,3,1),(1,3,2),(1,2,1)])
+                ids=[int(r["id"]) for r in history]
+                self.assertEqual(ids,sorted(set(ids),reverse=True))
+                self.assertEqual(req("GET","/grant-audit/3?offset=1",admin),(200,history[1:4]))
+                self.assertEqual(req("GET","/grant-audit?offset=20",admin),(200,[]))
                 self.assertEqual(req("DELETE","/teams/2",admin)[0],200)
                 self.assertEqual(req("POST","/teams",admin,dict(id=2,name="新团队",seats=1))[0],201)
                 self.assertEqual(binary_request("GET",admin,path="/objects/2/1")[0],404)
@@ -257,12 +278,22 @@ class DeploymentTests(unittest.TestCase):
                 self.assertEqual(req("GET","/scope",outsider)[0],403)
                 self.assertEqual(req("DELETE","/grants/2",admin)[0],503)
                 self.assertEqual(req("GET","/scope",read)[1]["id"],1)
+                self.assertEqual(req("GET","/grant-audit",admin)[0],503)
                 db.query("RENAME TABLE moraine_fixture.offline_audit TO moraine_fixture.grant_audit")
+                self.assertEqual(req("GET","/grant-audit",admin),(200,history))
                 self.assertEqual(req("POST","/grants",admin,dict(id=3,team_id=1))[0],201)
                 self.assertEqual(req("GET","/scope",outsider)[1]["id"],1)
                 self.assertEqual(req("POST","/grants",admin,dict(id=3,team_id=2))[0],201)
                 self.assertEqual(req("DELETE","/grants/3",admin)[0],200)
                 self.assertEqual(req("GET","/scopes",outsider),(200,[]))
+                # Cross the page boundary and JS safe integer range in the isolated fixture.
+                first=2**53+1
+                values=",".join(f"({first+i},1,17,1)" for i in range(21))
+                db.query("INSERT INTO moraine_fixture.grant_audit(id,actor,account_id,team_id) VALUES "+values)
+                recent=req("GET","/grant-audit/17",admin)[1]
+                older=req("GET","/grant-audit/17?offset=20",admin)[1]
+                self.assertEqual((len(recent),len(older)),(20,1))
+                self.assertEqual([r["id"] for r in recent+older],[str(first+i) for i in reversed(range(21))])
                 self.assertEqual(req("POST","/auth/logout",admin,{})[0],200)
                 self.assertEqual(req("POST","/files",admin,row)[0],401)
                 self.assertEqual(binary_request("PUT",admin,b"expired")[0],401)

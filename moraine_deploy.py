@@ -368,6 +368,8 @@ def serve(args, sdk, *, preview_ready=None):
             public=root/"public"
             public.mkdir(mode=0o700)
             page=safe_read(sdk,"examples/web/office/index.html",65536)
+            if {"/grant-audit","/grant-audit/{id}"}.issubset(json.loads(spec)["paths"]):
+                page=page.replace(b'data-audit="off"',b'data-audit="on"')
             if directory:
                 if "/objects-check/{id}" not in json.loads(spec)["paths"]:
                     raise ValueError("--storage requires a zh-office project with the team file guard")
