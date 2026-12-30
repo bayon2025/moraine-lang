@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="在线安装 Moraine 开发者预览版，创建中文项目，从签名仓库获取 Web 和 ORM 扩展。">
-  <title>Web 开发手册 · Moraine 0.159.0 · 开发者预览版</title>
+  <title>Web 开发手册 · Moraine 0.161.0 · 开发者预览版</title>
   <style>
     :root {
       --ink: #132f33;
@@ -139,7 +139,7 @@
       <a href="https://github.com/bayon2025/moraine-lang">GitHub ↗</a>
     </nav>
   </header>
-  <main class="book"><aside><b>Web · v0.159.0</b><a href="#ch1">1. 安装和确认环境</a><a href="#ch2">2. 第一个中文接口（无数据库）</a><a href="#ch3">3. 后台工程组织</a><a href="#ch4">4. 新增事项模型、读写接口</a><a href="#ch5">5. 专用数据库与私有配置</a><a href="#ch6">6. 运行、登录与验收</a><a href="#ch7">7. 本机 HTTPS 和故障诊断</a><a href="#ch8">8. 从签名仓库添加 Web 和 ORM</a><a href="#ch9">9. 维护者可复验的首次使用闭环</a><a href="#ch10">10. 中文团队工作台（0.159.0）</a><a href="#ch11">11. 升级与回退</a></aside><article><h1>Moraine Web 开发手册</h1>
+  <main class="book"><aside><b>Web · v0.161.0</b><a href="#ch1">1. 安装和确认环境</a><a href="#ch2">2. 第一个中文接口（无数据库）</a><a href="#ch3">3. 后台工程组织</a><a href="#ch4">4. 新增事项模型、读写接口</a><a href="#ch5">5. 专用数据库与私有配置</a><a href="#ch6">6. 运行、登录与验收</a><a href="#ch7">7. 本机 HTTPS 和故障诊断</a><a href="#ch8">8. 从签名仓库添加 Web 和 ORM</a><a href="#ch9">9. 维护者可复验的首次使用闭环</a><a href="#ch10">10. 中文团队工作台（0.159.0）</a><a href="#ch11">11. 升级与回退</a></aside><article><h1>Moraine Web 开发手册</h1>
 <p>从一个返回 JSON 的中文接口开始，再做一个带角色权限的团队事项后台。前两个章节只用 SDK 和本机工具链。第 3 至 7 章使用专用测试数据库，所有练习请在新目录中完成。第 8 章单独演示网络扩展包。</p>
 <div class="scroll"><table>
 <tr><th>想完成的功能</th><th>从哪里开始</th><th>如何确认</th></tr>
@@ -149,7 +149,7 @@
 <tr><td>防止重复扣减</td><td>第 6 章，团队名额事务</td><td>重复创建返回 409，剩余名额不变</td></tr>
 <tr><td>本机 TLS 联调</td><td>第 7 章，HTTPS</td><td>验证证书并检查 /ready</td></tr>
 <tr><td>体验中文团队工作台</td><td>第 10 章，真实 MySQL 和浏览器</td><td>切换团队、管理授权和下载文件</td></tr>
-<tr><td>升级 SDK 和 Web 包</td><td>第 11 章，升级与回退</td><td>验证 0.159.0 并完成锁定构建</td></tr>
+<tr><td>升级 SDK 和 Web 包</td><td>第 11 章，升级与回退</td><td>验证 0.161.0 并完成锁定构建</td></tr>
 <tr><td>从仓库添加依赖</td><td>第 8 章，签名包</td><td>锁定检查通过</td></tr>
 </table></div>
 <h2 id="ch1">1. 安装和确认环境</h2>
@@ -444,6 +444,36 @@ moraine web office-demo</code></pre>
 <p>2. 选择一个小文件，填入附件编号 7 和团队编号 3。上传后按编号下载。下载文件以 attachment-7.bin 保存，内容与原文件一致。附件编号全库唯一。</p>
 <p>3. 在只读账号授权区把账号 2 分配给团队 3，保留原授权。退出后用账号 2 的令牌登录，在下拉框中切换团队 1、3 查看各自成员。授权变更后可以直接点击“刷新授权”。账号 3 仍属于研发组，下载团队 3 的文件会收到 403。只读账号没有写入权限。</p>
 <p>4. 点击页面右上角的接口文档链接查看 OpenAPI JSON。用 Ctrl+C 停止服务并清理演示环境。</p>
+<h3>在工作台查授权历史和修改姓名（0.160.0 源码版）</h3>
+<p>在源码仓库执行 <code>./moraine web office-demo</code>，用管理员登录。给账号 2 分配团队 2，再撤销这一项。打开“授权历史”，输入账号 2 并查询。最上面两条应依次是单项撤销、分配团队。点“显示全部”恢复全部账号。演示初始化时直接写入的授权没有变更流水。</p>
+<p>每页最多 20 条，按流水号从大到小排列。授权变更后列表回到筛选结果的第一页。其他管理员可能同时操作，翻页期间有新记录时可重新查询。只读账号不能查看流水。</p>
+<div class="scroll"><table>
+<tr><th>管理员接口</th><th>用途</th></tr>
+<tr><td>GET /grant-audit?offset=0</td><td>全部账号的授权变更</td></tr>
+<tr><td>GET /grant-audit/2?offset=20</td><td>账号 2 的第二页</td></tr>
+</table></div>
+<p>返回数组中的 <code>id</code> 为十进制字符串，<code>actor</code> 为操作人编号，<code>account_id</code> 为只读账号编号。正的 <code>team_id</code> 表示分配，负数表示撤销对应团队，0 表示撤销全部。页面显示的是历史编号，不能据此推断当前权限。</p>
+<p>在成员行点击“改名”，输入新姓名并确认。姓名限 1–64 个 UTF-8 字节。改名保留编号、团队和剩余名额，不改变登录账号，也不写入授权历史。</p>
+<p>已有 0.159.0 工作台可以沿用原库。用新模板在另一个目录生成工程，合并 main.zh 的授权历史函数和接口，再运行 <code>moraine web routes --write</code> 和 <code>moraine project build --locked</code>。用新版 SDK 重启控制台。未添加这两个接口的旧工程会隐藏历史区域。</p>
+<h3>成员完整生命周期与附件目录（0.161.0）</h3>
+<p>成员行可改名、调动和移除。先创建两个团队，再添加成员。调动时填写目标团队编号，成功后原团队名额加一、目标团队名额减一；移除归还一个名额。目标满员、原团队已变化或重复提交返回 409，任何一步失败均回滚。成员编号不可通过改名改变。</p>
+<p>管理员可按成员编号查询操作审计，包含添加、改名、跨团队调动和移除。每页最多 20 条，流水号与 UTC Unix 微秒时间戳（created_at_us）用字符串保存精度，浏览器显示本地时间。原/新团队为 0 分别表示添加/移除，二者相等表示改名。审计与成员和名额变更在同一 MySQL 事务内提交，不记录演示直接初始化的 SQL。</p>
+<div class="scroll"><table>
+<tr><th>管理员接口</th><th>请求</th></tr>
+<tr><td>POST /members/move/10</td><td>{&quot;from&quot;:1,&quot;to&quot;:2}</td></tr>
+<tr><td>POST /members/remove/10</td><td>{&quot;from&quot;:2}</td></tr>
+<tr><td>GET /member-audit?offset=0</td><td>全部成员操作</td></tr>
+<tr><td>GET /member-audit/10?offset=20</td><td>成员 10 的下一页</td></tr>
+</table></div>
+<p>“小附件”区可按团队查看文件编号和名称，直接下载或由管理员删除。只读账号自动使用当前授权团队，切换或撤权后清空旧列表。<code>GET /teams/files/1?offset=0</code> 每页最多 20 条，不返回附件内容；下载仍需独立鉴权。二进制对象库仍按编号访问，暂不提供目录列表。</p>
+<p>已有 0.160 工程先备份并停止服务，在测试副本合入新模板的成员和附件接口与代码。确认原库没有 member_audit 表后运行下列增量 DDL；不要重新导入完整 schema.sql。再生成路由、重锁和编译，使用新版 SDK 重启。旧工程未声明新路由时，控制台不会显示相应入口。既有成员不补造历史。</p>
+<pre><code>CREATE TABLE member_audit (
+ id BIGINT AUTO_INCREMENT PRIMARY KEY,
+ actor INT NOT NULL, member_id INT NOT NULL, old_team INT NOT NULL, new_team INT NOT NULL,
+ created_at TIMESTAMP(6) DEFAULT CURRENT_TIMESTAMP(6),
+ created_at_us BIGINT NOT NULL DEFAULT (CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(6))*1000000 AS SIGNED)),
+ INDEX member_history (member_id,id)
+) ENGINE=InnoDB;</code></pre>
 <h3>创建自己的工程</h3>
 <p>以下命令会创建一个新项目。如果 office 目录已经存在，请换一个项目目录名。</p>
 <pre><code>mkdir -p &quot;$HOME/moraine-work&quot;
@@ -530,11 +560,11 @@ moraine versions --verify
 moraine --version
 moraine registry sync
 moraine search web</code></pre>
-<p>确认当前版本为 0.159.0，搜索结果包含 Web 0.12.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。</p>
+<p>确认当前版本为 0.161.0，搜索结果包含 Web 0.12.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。</p>
 <pre><code>moraine update web --online --dry-run
 moraine update web --online
 moraine project build --locked</code></pre>
-<p>需要回退时，先用 <code>moraine versions --verify</code> 确认安装记录。若仍保留 0.151.0，可运行 <code>moraine rollback --version 0.151.0</code>。切回新版请直接运行 <code>&quot;$HOME/.local/share/moraine/sdk/versions/0.159.0/moraine&quot; use 0.159.0</code>。切换 SDK 不会恢复项目文件、锁文件或数据库。</p>
+<p>需要回退时，先用 <code>moraine versions --verify</code> 确认安装记录。若仍保留 0.151.0，可运行 <code>moraine rollback --version 0.151.0</code>。切回新版请直接运行 <code>&quot;$HOME/.local/share/moraine/sdk/versions/0.161.0/moraine&quot; use 0.161.0</code>。切换 SDK 不会恢复项目文件、锁文件或数据库。</p>
 <h3>处理过载和数据库断线</h3>
 <p>启用 <code>MORAINE_WORKER_QUEUE=1</code> 后，可用 <code>MORAINE_QUEUE_MS=50</code> 将等待限制在 50 毫秒。有效范围为 1 至 100，默认 100。Web 0.12.0 在 503 响应中提示等待一秒。遇到写入超时或提交失败先核对业务记录，避免重复提交。</p>
 <p>原生项目可用 <code>std:mysql</code> 的 <code>pool_replace</code> 替换空闲连接池。需提供新凭据并预留新池所需的连接槽，成功后使用返回的新池编号。详情见<a href="https://github.com/bayon2025/moraine-lang/blob/main/USER-MANUAL.md">使用手册</a>。</p>
@@ -545,7 +575,7 @@ moraine project build --locked</code></pre>
   &quot;groups&quot;: [[&quot;user_id&quot;, [&quot;id&quot;, &quot;&gt;&quot;]], [[&quot;amount&quot;, &quot;&gt;=&quot;], &quot;title&quot;]]
 }</code></pre>
 <p>更多示例见 <a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/orm/README.md">ORM 指南</a>、<a href="https://github.com/bayon2025/moraine-lang/blob/main/REGISTRY.md">社区签名仓库与版本撤回</a>和<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/backend-labs/README.md">本机压测与三语言 HTTP 对照</a>。</p></article></main><footer>
-    <span>Moraine · v0.159.0</span>
+    <span>Moraine · v0.161.0</span>
     <a href="https://github.com/bayon2025/moraine-lang">GitHub 源码与文档 ↗</a>
   </footer>
   <script>
