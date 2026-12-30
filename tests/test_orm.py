@@ -60,7 +60,7 @@ class OrmTests(unittest.TestCase):
         self.assertIn("WHERE user_id=? AND amount>=? AND amount<? ORDER BY amount DESC,id ASC LIMIT ",source)
         self.assertIn("Order_parent_user_id",source)
         self.assertIn("Order_for_user_id",source)
-        for args in (["--where","金额分>=1"],["--where","title OR id"],["--relation","标题"],
+        for args in (["--any","金额分"],["--any","用户编号.姓名","--any","标题"],["--where","金额分>=1"],["--where","title OR id"],["--relation","标题"],
                      ["--where","用户编号.缺失"],["--where","标题.姓名"],["--sort","缺失"],["--where","金额分","--where","amount="]):
             self.cli(*base,*args,code=1)
 
@@ -95,7 +95,7 @@ class OrmTests(unittest.TestCase):
     def test_real_orm(self):
         extended=self.root/"parent.json"
         extended.write_text(self.cli("orm","query",SAMPLE/"models.json","--model","订单","--name","owner",
-                            "--zh","查询客户订单","--version","0.1.1","--where","用户编号.姓名","--where","金额分>="))
+                            "--zh","查询客户订单","--version","0.1.1","--where","用户编号.姓名","--any","金额分>=","--any","编号"))
         self.cli("orm","generate",extended,"-o","generated")
         self.cli("new","shop","--template","zh-orm")
         with fixture.running() as db:
@@ -126,7 +126,7 @@ export fn moraine_main(argc:i32)->i32 {
     if orm.User_delete(c,1)>=0 || orm.Order_delete(c,42)!=0 {return 7;}
     using missing=orm.Order_find(c,42);
     match move missing {ok(item){return 8;} err(e){if e!=2u8 {return 9;}}}
-    using result=orm.Order_query_owner(c,borrow text,4i64,20,0);
+    using result=orm.Order_query_owner(c,borrow text,4i64,99,20,0);
     match move result {
         ok(page){match io.write_chunk(1,borrow page,len(page)){ok(n){}err(e){return 10;}}}
         err(e){return 11;}

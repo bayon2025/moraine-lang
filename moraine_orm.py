@@ -84,18 +84,22 @@ def validate(schema):
         require(isinstance(queries,list) and len(queries)<=8, "expected up to 8 queries per model")
         methods=set()
         for q in queries:
-            require(isinstance(q,dict) and set(q)-{"sort"}=={"name","zh","where","order"}, "invalid query")
+            require(isinstance(q,dict) and set(q)-{"sort","any"}=={"name","zh","where","order"}, "invalid query")
             check_name(q["name"],r"[a-z][a-z0-9_]{0,30}")
             check_name(q["zh"],r"[一-鿿]{1,12}")
             require(not methods.intersection((q["name"],q["zh"])), "duplicate query")
             methods.update((q["name"],q["zh"]))
             keys=q["where"]
             require(isinstance(keys,list) and len(keys)<=7, "expected up to 7 filters")
+            alternatives=q.get("any",[])
+            require(isinstance(alternatives,list) and ("any" not in q or len(alternatives)>=2)
+                    and len(keys)+len(alternatives)<=7,"OR group needs at least two terms and at most seven total filters")
             filters=set()
-            for key in keys:
+            for pos,key in enumerate(keys+alternatives):
                 require(isinstance(key,str) or (isinstance(key,list) and len(key)==2 and
                         all(isinstance(v,str) for v in key)), "invalid filter")
                 column,op=condition(key)
+                require(pos<len(keys) or "." not in column,"OR group requires local fields")
                 require(filter_field(m,seen,column)[0] and op in ("=","<",">","<=",">=") and
                         (column,op) not in filters, "unknown or repeated filter")
                 filters.add((column,op))
@@ -442,15 +446,15 @@ def generate_model(m, models):
     return move result;'''
         yield public(name+"_summary","统计"+zh,conn+[("id","i32")],TEXT,body)
 
-    pages=[("_page","分页查询"+zh,[], "id","20")]
+    pages=[("_page","分页查询"+zh,[], "id","20",[])]
     for field in m["fields"]:
-        pages.append(("_by_"+field["name"],"按"+field["zh"]+"查询"+zh,[field["name"]],"id","20"))
+        pages.append(("_by_"+field["name"],"按"+field["zh"]+"查询"+zh,[field["name"]],"id","20",[]))
     for q in m.get("queries",[]):
         sort=q.get("sort","id")
         ordering=sort+" "+q["order"].upper()+(",id ASC" if sort!="id" else "")
-        pages.append(("_query_"+q["name"],q["zh"],q["where"],ordering,None))
-    for suffix,label,filters,direction,limit in pages:
-        filters=[condition(k) for k in filters]
+        pages.append(("_query_"+q["name"],q["zh"],q["where"],ordering,None,q.get("any",[])))
+    for suffix,label,filters,direction,limit,alternatives in pages:
+        filters=[condition(k) for k in filters+alternatives]
         clauses,params=[],[]
         for i,(k,op) in enumerate(filters):
             field,parent=filter_field(m,models,k)
@@ -459,6 +463,9 @@ def generate_model(m, models):
                 term=k.split(".")[0]+" IN (SELECT id FROM "+parent["table"]+" WHERE "+term+")"
             clauses.append(term)
             params.append(("filtervalue" if limit else "v"+str(i),field["type"]))
+        if alternatives:
+            start=len(filters)-len(alternatives)
+            clauses[start:]=["("+" OR ".join(clauses[start:])+")"]
         where=" WHERE "+" AND ".join(clauses) if clauses else ""
         params.append(("offset","i32"))
         inputs=params[:]
@@ -675,7 +682,7 @@ def query_schema(args):
         require(label in fields,"unknown query field: "+label)
         return fields[label]
     filters=[]
-    for expression in args.where:
+    for expression in args.where+args.any:
         match=re.fullmatch(r"([a-z][a-z0-9_]*|[一-鿿]+)(?:[.]([a-z][a-z0-9_]*|[一-鿿]+))?(<=|>=|=|<|>)?",expression)
         require(match,"expected a field and optional comparison operator, without a value")
         key=column(match[1])
@@ -686,8 +693,9 @@ def query_schema(args):
             require(match[2] in remote,"unknown parent field")
             key+="."+remote[match[2]]
         filters.append([key,match[3] or "="])
-    model.setdefault("queries",[]).append(dict(name=args.name,zh=args.zh,where=filters,
+    model.setdefault("queries",[]).append(dict(name=args.name,zh=args.zh,where=filters[:len(args.where)],
             sort=column(args.sort),order={"升序":"asc","降序":"desc"}.get(args.order,args.order)))
+    if args.any:model["queries"][-1]["any"]=filters[len(args.where):]
     for label in args.relation:
         foreign=column(label)
         for key in ("relations","belongs_to"):
@@ -706,6 +714,7 @@ def main(argv):
     for option in ("model","name","zh","version"):
         query.add_argument("--"+option,required=True)
     query.add_argument("--where",action="append",default=[],help="field with optional operator, e.g. 金额分>= or 用户编号.姓名")
+    query.add_argument("--any",action="append",default=[],help="repeat 2+ local comparisons for a grouped OR after --where")
     query.add_argument("--sort",default="id")
     query.add_argument("--order",choices=["asc","desc","升序","降序"],default="asc")
     query.add_argument("--relation",action="append",default=[],help="generate both directions for a foreign key")
