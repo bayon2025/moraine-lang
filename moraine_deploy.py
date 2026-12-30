@@ -54,7 +54,20 @@ def port_available(port):
 TEMP_PATHS = ("body", "proxy", "fastcgi", "uwsgi", "scgi")
 
 
-def nginx_config(port, upstream, hostname):
+def nginx_config(port, upstream, hostname, console=False, preview=False):
+    tls = "" if preview else """
+        ssl_certificate cert.pem;
+        ssl_certificate_key key.pem;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        ssl_ciphers ECDHE+AESGCM:ECDHE+CHACHA20;
+        ssl_session_tickets off;
+        ssl_session_cache off;
+"""
+    assets = """
+        location = / { root public; try_files /index.html =404; default_type text/html; charset utf-8; }
+        location = /openapi.json { alias public/openapi.json; default_type application/json; }
+        add_header Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" always;
+""" if console else ""
     # All interpolated values are validated bounded integers or DNS labels.
     # Private filenames are relative to the isolated prefix, never interpolated.
     return f"""worker_processes 1;
@@ -79,19 +92,15 @@ http {{
     uwsgi_temp_path uwsgi;
     scgi_temp_path scgi;
     server {{
-        listen 127.0.0.1:{port} ssl;
+        listen 127.0.0.1:{port}{"" if preview else " ssl"};
         server_name {hostname};
-        ssl_certificate cert.pem;
-        ssl_certificate_key key.pem;
-        ssl_protocols TLSv1.2 TLSv1.3;
-        ssl_ciphers ECDHE+AESGCM:ECDHE+CHACHA20;
-        ssl_session_tickets off;
-        ssl_session_cache off;
+        {tls}
         add_header X-Content-Type-Options nosniff always;
         add_header Cache-Control no-store always;
         if ($http_host = "") {{ return 400; }}
         if ($host != {hostname}) {{ return 421; }}
         if ($http_transfer_encoding != "") {{ return 400; }}
+        {assets}
         location / {{
             proxy_pass http://127.0.0.1:{upstream};
             proxy_http_version 1.1;
@@ -236,7 +245,8 @@ def emit_logs(selector, proc, buffer):
             buffer.clear()
 
 
-def serve(args, sdk):
+def serve(args, sdk, *, preview_ready=None):
+    preview=preview_ready is not None
     port = args.port
     if not 1024 <= port <= 65535:
         raise ValueError("TLS port must be 1024–65535")
@@ -256,18 +266,20 @@ def serve(args, sdk):
     with tempfile.TemporaryDirectory(prefix="moraine-tls-", dir="/tmp") as temp:
         root = Path(temp).resolve()
         private_copy(root, "config.json", safe_bytes(args.config, 65536, private=True))
-        private_copy(root, "cert.pem", safe_bytes(args.cert, 262144))
-        private_copy(root, "key.pem", safe_bytes(args.key, 262144, private=True))
-        ca = None
-        if args.ca is not None:
-            ca = private_copy(root, "ca.pem", safe_bytes(args.ca, 262144))
-        try:
-            server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            server_context.load_cert_chain(root / "cert.pem", root / "key.pem", password=lambda: b"")
-            trust = ssl.create_default_context(cafile=str(ca) if ca else None)
-            trust.minimum_version = ssl.TLSVersion.TLSv1_2
-        except (ssl.SSLError, OSError):
-            raise ValueError("invalid TLS certificate, private key or trust CA") from None
+        trust=None
+        if not preview:
+            private_copy(root, "cert.pem", safe_bytes(args.cert, 262144))
+            private_copy(root, "key.pem", safe_bytes(args.key, 262144, private=True))
+            ca = None
+            if args.ca is not None:
+                ca = private_copy(root, "ca.pem", safe_bytes(args.ca, 262144))
+            try:
+                server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                server_context.load_cert_chain(root / "cert.pem", root / "key.pem", password=lambda: b"")
+                trust = ssl.create_default_context(cafile=str(ca) if ca else None)
+                trust.minimum_version = ssl.TLSVersion.TLSv1_2
+            except (ssl.SSLError, OSError):
+                raise ValueError("invalid TLS certificate, private key or trust CA") from None
         port_available(port)
         # Check generated source and locked build without preparing or modifying
         # the caller's Chinese source, credentials or lock file.
@@ -283,6 +295,14 @@ def serve(args, sdk):
         binary = project / ".moraine" / config["name"]
         if binary.is_symlink() or not binary.is_file() or built.stdout.splitlines()[-1:] != [os.fsencode(binary)]:
             raise RuntimeError("unexpected locked build output")
+        if args.console:
+            spec=subprocess.run([*command,"web","openapi","--project",project],capture_output=True,timeout=60,check=True).stdout
+            if "/files" not in json.loads(spec)["paths"]:
+                raise ValueError("--console requires the zh-office template")
+            public=root/"public"
+            public.mkdir(mode=0o700)
+            private_copy(public,"index.html",safe_read(sdk,"examples/web/office/index.html",65536))
+            private_copy(public,"openapi.json",spec)
         backend = proxy = None
         requested = False
         def shutdown(*_):
@@ -301,7 +321,7 @@ def serve(args, sdk):
             # Prefix is private and unique; do not read default nginx config,
             # use system pid file or write logs into any existing installation.
             # Paths in ssl_certificate are relative to config directory.
-            (root / "nginx.conf").write_text(nginx_config(port, upstream, hostname))
+            (root / "nginx.conf").write_text(nginx_config(port, upstream, hostname,args.console,preview))
             for name in TEMP_PATHS:
                 (root / name).mkdir(mode=0o700)
             options = [nginx, "-p", str(root) + "/", "-c", str(root / "nginx.conf")]
@@ -316,7 +336,9 @@ def serve(args, sdk):
                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL, start_new_session=True)
             verify_proxy(proxy, port, hostname, trust, lambda: requested)
-            print(f"HTTPS ready: https://{hostname}:{port} (127.0.0.1 only)", flush=True)
+            if preview:preview_ready()
+            scheme="http" if preview else "https"
+            print(f"{scheme.upper()} ready: {scheme}://{hostname}:{port} (127.0.0.1 only)", flush=True)
             with selectors.DefaultSelector() as selector:
                 selector.register(backend.stdout, selectors.EVENT_READ)
                 buffer = bytearray()

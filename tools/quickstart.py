@@ -27,7 +27,7 @@ EXAMPLES = {"api": "json-service", "crud": "record-crud", "mysql": "mysql-record
             "desktop": "desktop-canvas", "chat": "configured-desktop"}
 STARTERS = {**{name: path + "/app" for name, path in EXAMPLES.items()},
             **{"zh-" + name: path + "/zh-app" for name, path in EXAMPLES.items()},
-            "zh-web": "web/zh-app", "zh-shop": "web/shop", "zh-admin": "web/admin",
+            "zh-web": "web/zh-app", "zh-shop": "web/shop", "zh-admin": "web/admin", "zh-office": "web/admin",
             "zh-orm": "orm/zh-app",
             "zh-crud-dev": "record-crud/zh-dev-app",
             "zh-rest-dev": "record-crud/zh-rest-dev-app"}
@@ -113,6 +113,30 @@ def catalog():
             yield name, cfg["package_version"]
 
 
+def office(project):
+    models=project/"models.json"
+    schema=json.loads(models.read_text())
+    schema["version"]="0.15.0"
+    schema["models"].append(dict(name="Attachment",zh="附件",table="attachments",objects=True,find_json=True,fields=[
+        dict(name="team_id",zh="团队编号",type="i32",references="Team"),
+        dict(name="filename",zh="文件名",type="text"),
+        dict(name="payload",zh="内容",type="text")]))
+    models.write_text(json.dumps(schema,ensure_ascii=False,indent=2)+"\n")
+    config=manifest(project)
+    config["name"]="office"
+    config["dependencies"]["orm"]["version"]=schema["version"]
+    (project/"moraine.json").write_text(json.dumps(config,indent=2)+"\n")
+    source=project/"main.zh"
+    files=(ROOT/"examples/web/office/files.zh").read_text()
+    text='导入 编码 "std:bytes"\n'+source.read_text()
+    for marker in ["# moraine web routes begin","    设 团队探针:","且 探测表(连接, 成员探针)"]:
+        if text.count(marker)!=1:raise ValueError("office template marker mismatch: "+marker)
+    text=text.replace("# moraine web routes begin",files+"\n# moraine web routes begin")
+    text=text.replace("    设 团队探针:",'    设 附件探针: 文本 = 文本()\n    若 !追加文本(附件探针, "SELECT id FROM attachments LIMIT 1")\n        返回 假\n    设 团队探针:')
+    text=text.replace("且 探测表(连接, 成员探针)","且 探测表(连接, 成员探针) 且 探测表(连接, 附件探针)")
+    source.write_text(text)
+
+
 def run(argv=None):
     parser = argparse.ArgumentParser(prog="moraine quickstart", description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -126,8 +150,8 @@ def run(argv=None):
     p.add_argument("--port", type=int, help="listen port (0 or 1024–65535) for web, shop or development service templates")
     args = parser.parse_args(argv)
     if args.action == "create" and args.port is not None:
-        if args.template not in ("zh-crud-dev", "zh-rest-dev", "zh-web", "zh-shop", "zh-admin"):
-            parser.error("--port is only for zh-crud-dev, zh-rest-dev, zh-web, zh-shop and zh-admin")
+        if args.template not in ("zh-crud-dev", "zh-rest-dev", "zh-web", "zh-shop", "zh-admin", "zh-office"):
+            parser.error("--port is only for zh-crud-dev, zh-rest-dev, zh-web, zh-shop, zh-admin and zh-office")
         if args.port != 0 and not 1024 <= args.port <= 65535:
             parser.error("--port must be 0 or 1024–65535")
     if args.action == "list":
@@ -172,10 +196,11 @@ def run(argv=None):
             else:
                 source = ROOT / "examples" / STARTERS[args.template]
                 shutil.copytree(source, project)
+                if args.template=="zh-office":office(project)
             if args.port is not None:
                 entry = project / "main.zh"
                 source_text = entry.read_text(encoding="utf-8")
-                if args.template in ("zh-web", "zh-shop", "zh-admin"):
+                if args.template in ("zh-web", "zh-shop", "zh-admin", "zh-office"):
                     old, new = "网页.监听(0)", f"网页.监听({args.port})"
                 else:
                     old, new = "(8765, 100000, 允许修改)", f"({args.port}, 100000, 允许修改)"
@@ -184,15 +209,19 @@ def run(argv=None):
                 entry.write_text(source_text.replace(old, new), encoding="utf-8")
             for alias, dep in manifest(project).get("dependencies", {}).items():
                 name = dep["path"].split("/")[-1]
-                if args.template in ("zh-shop", "zh-admin") and name == "orm":
+                if args.template in ("zh-shop", "zh-admin", "zh-office") and name == "orm":
                     cli("orm", "generate", project / "models.json", "-o", work / "models")
                     paths = [work / "models/orm.morpkg"]
                 else:
                     paths = export(name, archives, work)
                 cli("package", "install", "--project", project, "--alias", alias, *paths)
+            if args.template=="zh-office":
+                (project/"main.mor").write_text("export fn main()->i32{return 0;}\n")
+                cli("project","lock","--project",project)
+                cli("web","routes","--write","--project",project)
             if (project / "main.zh").exists():
                 (project / "main.mor").write_bytes(cli("zh", "lower", "--project", project, project / "main.zh"))
-            if args.template in ("zh-shop", "zh-admin"):
+            if args.template in ("zh-shop", "zh-admin", "zh-office"):
                 shutil.copyfile(work / "models/schema.sql", project / "schema.sql")
             cli("project", "lock", "--project", project)
             cli("project", "check", "--locked", "--project", project)

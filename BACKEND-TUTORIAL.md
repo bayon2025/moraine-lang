@@ -435,3 +435,57 @@ PYTHONPATH=tests python3 -m unittest -v test_sdk_online.SignedSDKTests.test_firs
 测试先生成**合成**发行密钥、私有 TLS 服务和版本化 SDK，在全新 HOME 中从 HTTPS 下载并安装，随后从另一套已签名扩展快照联网获取 Web/ORM，再做真实 MySQL 查询、事项接口、事务、权限与 HTTPS。缺关键依赖则失败，不把跳过算作完整验收。测试只使用临时数据并清理，不能替代公开真实发行服务器的验收。发布前应由独立人员按真实部署地址再次安装并验收。
 
 完成入门后，从[工单与预算后端实验](examples/backend-labs/README.md)创建两个有不同业务模型的独立工程，练习原子状态流转和避免超支的事务。
+
+## 10. 中文团队工作台（0.140.0 本地开发版）
+
+先体验完整后台。在源码根目录执行下面的命令。需要 Python 3.11 或 3.12、Clang、OpenSSL 3、Nginx、Oracle MySQL 8.x 的 mysqld、mysql 和 mysql_config。以普通用户运行。演示只监听本机，使用临时私有数据库，退出后数据清空。
+
+```sh
+./moraine web office-demo
+```
+
+等终端显示 HTTP ready 后打开 http://127.0.0.1:8765/ 。端口占用可加 `--port 8877`。终端显示两枚临时登录令牌，请避免录屏或共享终端。演示使用本机 HTTP，下面的独立项目可启用 TLS。
+
+1. 用管理员令牌登录，查看预置的产品组和研发组。创建编号 3、名额 4 的团队，再添加一名团队编号为 3 的成员。团队剩余名额应变为 3。
+2. 选择一个小文件，填入附件编号 7 和团队编号 3。上传后按编号下载。下载文件以 attachment-7.bin 保存，内容与原文件一致。附件编号全库唯一。
+3. 退出后用只读令牌登录。页面隐藏写入操作。只读账号仍能下载任意团队的附件，直接调用上传或删除接口会收到 403。权限按角色划分，未实现团队间的数据隔离。
+4. 点击页面右上角的接口文档链接查看 OpenAPI JSON。用 Ctrl+C 停止服务并清理演示环境。
+
+### 创建自己的工程
+
+在源码根目录运行。将创建新目录，如果目录已存在请换名字。下列命令将源码启动器加入当前终端 PATH。
+
+```sh
+export PATH="$PWD:$PATH"
+mkdir -p "$HOME/moraine-work"
+cd "$HOME/moraine-work"
+moraine new office --template zh-office
+cd office
+moraine web openapi > openapi.json
+moraine project build --locked
+```
+
+编辑 main.zh 中的中文接口。上传使用严格结构校验和标准库 Base64 解码。附件与团队通过外键关联，存储在 MySQL 中，服务端不会按客户端文件名写磁盘。浏览器通过 JSON 发送数据，当前每份原文件限 1–768 字节，文件名限 1–96 个 UTF-8 字节。此模板适合演示小附件，未提供 multipart、大文件流式传输或对象存储。
+
+| 方法和路径 | 身份 | 行为 |
+|---|---|---|
+| POST /files | 管理员 | 提交 id、team_id、filename、payload，成功返回 201 |
+| GET /files/{id} | 已登录 | 返回附件 JSON，payload 为 Base64 |
+| DELETE /files/{id} | 管理员 | 成功返回 200，记录不存在返回 404 |
+
+下面是一份内容为 hello 的请求体，要求编号 3 的团队已存在。
+
+```json
+{"id":7,"team_id":3,"filename":"hello.txt","payload":"aGVsbG8="}
+```
+
+### 启动带管理页的 HTTPS 服务
+
+按第 5 章使用本工程 schema.sql 初始化独立空数据库、准备私有账号配置，再按第 7 章准备证书。不要向已有数据库直接导入整份 schema.sql。使用浏览器访问时需要浏览器信任的 localhost 证书。
+
+```sh
+moraine web serve --console --project . --config "$HOME/.config/moraine-course/admin.json" \
+  --cert "$CERT" --key "$KEY" --ca "$CA" --hostname localhost --port 8443
+```
+
+管理页位于 https://localhost:8443/ 。管理页和 /openapi.json 无需登录即可读取，业务数据受会话保护。页面来自 SDK，定制业务路由后需自行适配前端。路由变化时先执行第 4 章的生成、准备和编译步骤，再重新导出文档、重启服务。文档覆盖账号后台的声明式路由、守卫和常见严格请求结构，手写响应和自定义校验仍需人工核对。此部署仅限本机联调。

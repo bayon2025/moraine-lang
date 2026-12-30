@@ -31,6 +31,7 @@ DATABASE = {
     "读取长整数":"read_i64", "读取文本":"read_text", "列类型":"kind",
 }
 MEMBERS = {
+    "std:bytes": {"解码Base64":"base64_decode"},
     "std:cli": {"读取私有文本":"private_text"},
     "std:sqlite": DATABASE,
     "std:mysql": {**DATABASE, "创建连接池":"pool_open", "连接池大小":"pool_size", "空闲连接数":"pool_idle", "借出连接":"acquire",

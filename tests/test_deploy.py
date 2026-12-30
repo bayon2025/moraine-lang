@@ -137,6 +137,43 @@ class DeploymentTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 socket.create_connection(("127.0.0.1",port),timeout=.5)
 
+    def test_office_console_and_files(self):
+        import base64
+        with tempfile.TemporaryDirectory() as tmp,shop("zh-office") as (binary,config,secret,db):
+            ca,cert,key=certs(Path(tmp))
+            port=free_port()
+            trust=ssl.create_default_context(cafile=str(ca))
+            reader=secrets.token_hex(32)
+            config.write_text(json.dumps(dict(json.loads(config.read_text()),reader_token=reader)))
+            argv=self.args(binary.parent.parent,config,cert,key,ca,port)+["--console"]
+            with self.deployment(argv,port):
+                def req(*args):return request(port,trust,*args)
+                self.assertEqual(req("GET","/")[0],200)
+                self.assertEqual(req("GET","/ready")[0],200)
+                status,spec=req("GET","/openapi.json")
+                self.assertEqual(status,200)
+                upload=spec["paths"]["/files"]["post"]
+                self.assertIn("管理员验证",upload["x-moraine-guards"])
+                self.assertEqual(upload["requestBody"]["content"]["application/json"]["schema"]["properties"]["payload"]["format"],"byte")
+                self.assertEqual(req("GET","/files/4")[0],401)
+                admin=req("POST","/auth/login",secret,{})[1]["token"]
+                read=req("POST","/auth/login",reader,{})[1]["token"]
+                self.assertEqual(req("POST","/teams",admin,dict(id=1,name="设计",seats=2))[0],201)
+                payload=base64.b64encode(bytes(range(256))*3).decode()
+                row=dict(id=4,team_id=1,filename="测试.bin",payload=payload)
+                self.assertEqual(req("POST","/files",read,row)[0],403)
+                for bad in [dict(payload="!bad"),dict(payload=payload+"AAAA"),dict(extra=1),dict(filename="")]:
+                    self.assertEqual(req("POST","/files",admin,dict(row,**bad))[0],400)
+                self.assertEqual(req("POST","/files",admin,dict(row,team_id=99))[0],409)
+                self.assertEqual(req("POST","/files",admin,row)[0],201)
+                self.assertEqual(req("POST","/files",admin,row)[0],409)
+                self.assertEqual(req("GET","/files/4",read),(200,row))
+                self.assertEqual(req("DELETE","/files/4",read)[0],403)
+                self.assertEqual(req("DELETE","/files/4",admin)[0],200)
+                self.assertEqual(req("GET","/files/4",read)[0],404)
+                self.assertEqual(req("POST","/auth/logout",admin,{})[0],200)
+                self.assertEqual(req("POST","/files",admin,row)[0],401)
+
     def test_real_https_admin(self):
         with tempfile.TemporaryDirectory() as tmp,shop("zh-admin") as (binary,config,secret,db):
             ca,cert,key=certs(Path(tmp))

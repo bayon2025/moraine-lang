@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>团队工作台 · Moraine</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f4;color:#183536;font:15px/1.6 system-ui,sans-serif}
+header{background:#103537;color:#effff9}nav,main{width:min(1050px,92%);margin:auto}
+nav,form,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}nav{padding:20px 0}
+strong{font-size:21px;letter-spacing:-.8px}a{color:#abecda;margin-left:auto}h1{font-size:32px;margin:40px 0 8px;letter-spacing:-1px}
+p,label,small{color:#51706a}small{font-size:13px}section{padding:24px;background:white;border:1px solid #d7e3de;border-radius:15px;margin:18px 0}
+h2{margin:0 0 15px;font-size:19px}input,button{padding:10px 13px;border-radius:7px;border:1px solid #c6d6d1;font:inherit;color:inherit;background:white;max-width:100%}
+input{display:block;width:100%;margin-top:4px}label{flex:1 1 120px;font-size:14px}form{align-items:flex-end}
+button{cursor:pointer;background:#07695c;color:white;border-color:transparent}button:hover{background:#054b43}button:disabled{opacity:.5}
+[hidden]{display:none!important}#login{max-width:520px;margin:42px auto;padding:32px}#login label{flex-basis:100%}
+table{width:100%;border-collapse:collapse;margin:15px 0}td,th{text-align:left;border-bottom:1px solid #deebe5;padding:10px;overflow-wrap:anywhere}
+th{color:#56736d;font-weight:500;background:#f3f8f5}#msg{position:sticky;top:0;background:#f3f6f4;padding:10px 0;font-weight:500}
+.row{justify-content:space-between}.minor{background:#e1f1eb;color:#174843}.minor:hover{background:#cfe6dd}.danger{background:#973d31}
+</style>
+<header><nav><strong>Moraine</strong> / 团队工作台<a href="/openapi.json" target="_blank" rel="noopener">接口文档 ↗</a><span id="role"></span><button id="logout" hidden>退出</button></nav></header>
+<main>
+<div id="msg" role="status"></div>
+<section id="login"><h2>登录工作台</h2><p>使用管理员或只读账号的登录令牌。会话仅保存在当前页面。</p>
+<form id="auth"><label>登录令牌<input type="password" name="secret" autocomplete="off" required></label><button>登录</button></form></section>
+<div id="office" hidden>
+<h1>团队管理</h1><small>团队与成员 · 每页 10 条</small>
+<section><h2>团队</h2>
+<form id="teams" class="write"><label>编号<input name="id" type="number" min="1" required></label><label>团队名称<input name="name" required></label><label>名额<input name="seats" type="number" min="1" max="500" required></label><button>创建团队</button></form>
+<table><thead><tr><th>编号</th><th>名称</th><th>剩余名额</th></tr></thead><tbody id="teamRows"></tbody></table>
+<div class="row"><button class="minor" data-step="-1" data-list="teams">上一页</button><span id="teamsPage"></span><button class="minor" data-step="1" data-list="teams">下一页</button></div></section>
+<section><h2>成员</h2>
+<form id="members" class="write"><label>编号<input name="id" type="number" min="1" required></label><label>姓名<input name="name" required></label><label>团队编号<input name="team_id" type="number" min="1" required></label><button>添加成员</button></form>
+<table><thead><tr><th>编号</th><th>姓名</th><th>团队编号</th></tr></thead><tbody id="memberRows"></tbody></table>
+<div class="row"><button class="minor" data-step="-1" data-list="members">上一页</button><span id="membersPage"></span><button class="minor" data-step="1" data-list="members">下一页</button></div></section>
+<section><h2>团队附件</h2><p>每份 1–768 字节。所有登录账号可凭编号下载。</p>
+<form id="files" class="write"><label>附件编号<input name="id" type="number" min="1" required></label><label>团队编号<input name="team_id" type="number" min="1" required></label><label>文件<input type="file" name="file" required></label><button>上传</button></form>
+<form id="fetchFile"><label>已有附件编号<input name="id" type="number" min="1" required></label><button>下载</button><button class="write danger" value="delete">删除</button></form></section>
+</div></main>
+<script>
+const el=id=>document.getElementById(id), pages={teams:1,members:1};
+let token="";
+function clearSession(){
+ token=""; el("role").textContent=""; el("login").hidden=false;
+ el("office").hidden=el("logout").hidden=true;
+ for(const form of document.forms)form.reset();
+ for(const id of ["teamRows","memberRows"])el(id).replaceChildren();
+ pages.teams=pages.members=1;
+}
+async function api(url,method="GET",body,key=token){
+ const headers={Authorization:"Bearer "+key};
+ if(body)headers["Content-Type"]="application/json";
+ const r=await fetch(url,{method,headers,body:JSON.stringify(body),cache:"no-store",redirect:"error"});
+ if(r.status===401)clearSession();
+ if(!r.ok)throw Error(({400:"检查字段和长度",401:"令牌无效或已过期，请重新登录",403:"没有权限",404:"记录不存在",409:"编号冲突、团队不存在或名额不足",503:"服务暂不可用，请先核对写入结果"})[r.status]||"请求失败 "+r.status);
+ return r.json();
+}
+async function load(list,page){
+ const data=await api("/"+list+"?page="+page+"&limit=10");
+ const rows=el(list==="teams"?"teamRows":"memberRows");
+ rows.replaceChildren();
+ for(const item of data.items){
+  const row=rows.insertRow();
+  for(const value of [item.id,item.name,item.seats??item.team_id])row.insertCell().textContent=value;
+ }
+ pages[list]=page;el(list+"Page").textContent="第 "+page+" 页 · 共 "+data.total+" 条";
+ for(const b of document.querySelectorAll("[data-list="+list+"]"))b.disabled=b.dataset.step==="1"?page*10>=data.total:page===1;
+}
+async function run(fn){
+ if(document.body.inert)return;
+ document.body.inert=true; el("msg").textContent="处理中…";
+ try{el("msg").textContent=await fn()||""}catch(e){el("msg").textContent=e.message}
+ finally{document.body.inert=false}
+}
+for(const b of document.querySelectorAll("[data-list]"))b.onclick=()=>run(()=>load(b.dataset.list,pages[b.dataset.list]+Number(b.dataset.step)));
+el("logout").onclick=()=>run(async()=>{try{await api("/auth/logout","POST",{})}finally{clearSession()}return "已退出"});
+for(const form of document.forms)form.onsubmit=e=>{
+ e.preventDefault();const data=Object.fromEntries(new FormData(form)),remove=e.submitter?.value==="delete";
+ run(async()=>{
+  if(form.getAttribute("id")==="auth"){
+   form.reset();token=(await api("/auth/login","POST",{},data.secret)).token;
+   const me=await api("/auth/me");
+   el("role").textContent=me.role==="admin"?"管理员":"只读账号";
+   for(const node of document.querySelectorAll(".write"))node.hidden=me.role!=="admin";
+   el("office").hidden=el("logout").hidden=false;el("login").hidden=true;
+   await load("teams",1);await load("members",1);return;
+  }
+  for(const k of ["id","team_id","seats"])if(k in data)data[k]=Number(data[k]);
+  if(form.getAttribute("id")==="fetchFile"){
+   const url="/files/"+data.id;
+   if(remove){if(!confirm("删除附件 "+data.id+"？"))return;await api(url,"DELETE");return "已删除"}
+   const f=await api(url),link=document.createElement("a");
+   link.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(f.payload),c=>c.charCodeAt(0))],{type:"application/octet-stream"}));
+   link.download="attachment-"+data.id+".bin";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+   return "已下载 "+f.filename;
+  }
+  if(form.getAttribute("id")==="files"){
+   const file=data.file;
+   if(!file.size||file.size>768||new TextEncoder().encode(file.name).length>96)throw Error("文件须为 1–768 字节，文件名最多 96 字节");
+   data.payload=btoa(String.fromCharCode(...new Uint8Array(await file.arrayBuffer())));data.filename=file.name;delete data.file;
+  }
+  await api("/"+form.getAttribute("id"),"POST",data);form.reset();
+  if(form.getAttribute("id")==="files"){el("fetchFile").elements.id.value=data.id;return "已上传附件 "+data.id}
+  await load("teams",pages.teams);await load("members",pages.members);return "记录已保存";
+ });
+};
+</script></html>

@@ -204,6 +204,7 @@ RECEIPT_ADDITIONS = {
                 "examples/backend-labs/service.zh","examples/backend-labs/tickets.json",
                 "examples/backend-labs/tickets.zh"},
     (0,128,0): {"examples/backend-labs/sustained.py"},
+    (0,140,0): {"examples/web/office/files.zh","examples/web/office/index.html"},
     (0,130,0): {"moraine_online.py","tests/test_online_site.py","tools/site.html"},
 }
 

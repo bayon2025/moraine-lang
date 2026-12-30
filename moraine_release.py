@@ -49,6 +49,8 @@ examples/web/provider/moraine.json
 examples/web/zh-app/main.zh
 examples/web/zh-app/moraine.json
 examples/web/admin/main.zh
+examples/web/office/files.zh
+examples/web/office/index.html
 examples/web/admin/routes.json
 examples/web/admin/models.json
 examples/web/admin/moraine.json

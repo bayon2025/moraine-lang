@@ -16,10 +16,11 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 
 
-def build(root, template, name):
+def build(root, template, name, *, compile_project=True):
     project = root / name
-    for args in (("new", project, "--template", template),
-                 ("project", "build", "--locked", "--project", project)):
+    steps=[("new",project,"--template",template)]
+    if compile_project:steps.append(("project","build","--locked","--project",project))
+    for args in steps:
         subprocess.run([sys.executable, "-E","-s","-S","-B","-X","pycache_prefix=/dev/null", ROOT / "moraine.py", *args], check=True, timeout=60)
     return project / ".moraine" / name
 
@@ -47,7 +48,7 @@ def server(binary, *args):
 
 
 @contextmanager
-def shop(template="zh-shop"):
+def shop(template="zh-shop", *, compile_project=True):
     spec = importlib.util.spec_from_file_location("web_fixture", ROOT / "examples/mysql-records/fixture.py")
     fixture = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fixture)
@@ -56,7 +57,7 @@ def shop(template="zh-shop"):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         name = template.removeprefix("zh-")
-        binary = build(root, template, name)
+        binary = build(root, template, name, compile_project=compile_project)
         schema = (root / name / "schema.sql").read_text(encoding="utf-8")
         with fixture.running() as db:
             db.query("USE moraine_fixture;\n" + schema)
@@ -131,6 +132,78 @@ def generate_routes(rows):
     return "\n".join(lines + ["    返回 成功(请求.错误(404))", END])
 
 
+def openapi(source,zh):
+    """Export checked Chinese admin declarations, including explicit access guards."""
+    from moraine_version import VERSION
+    paths={}
+    def add(method,path,summary,guards,body=None,page=False):
+        route=path.replace("/:id","/{id}")
+        ops=paths.setdefault(route,{})
+        if method.lower() in ops:raise ValueError("重复系统路由 "+path)
+        auth="login" if path=="/auth/login" else "session"
+        responses={"default":{"description":"请求失败，检查 HTTP 状态码"}}
+        success="201" if method=="POST" and body else "200"
+        responses[success]={"description":"成功"}
+        if guards:
+            responses["401"]={"description":"凭据缺失或失效"}
+            if len(guards)>1:responses["403"]={"description":"权限不足"}
+        op=dict(summary=summary,security=[{auth:[]}] if guards else [],responses=responses)
+        op["x-moraine-guards"]=guards
+        if route.endswith("/{id}"):
+            op["parameters"]=[{"in":"path","name":"id","required":True,"schema":dict(type="integer",minimum=1)}]
+        if page:
+            op.setdefault("parameters",[]).extend([{"in":"query","name":k,"schema":dict(type="integer",minimum=1,**opts)}
+                for k,opts in [("page",{}),("limit",{"maximum":20})]])
+        if method=="POST" or body:
+            op["requestBody"]=dict(required=True,content={"application/json":{"schema":body or {"type":"object"}}})
+        ops[method.lower()]=op
+
+    for path,title in [("/health","服务存活"),("/ready","数据库就绪")]:
+        add("GET",path,title,[])
+    for name,title in [("login","登录并获取会话"),("me","当前账号"),("logout","注销当前会话"),("logout-all","注销全部会话")]:
+        add("GET" if name=="me" else "POST","/auth/"+name,title,["登录令牌" if name=="login" else "登录验证"])
+    rows=zh.scan(source)
+    records={}
+    for i,(depth,tokens,_) in enumerate(rows):
+        if depth!=0 or tokens[0].text!="结构":continue
+        fields={}
+        for level,parts,_ in rows[i+1:]:
+            if level is None:continue
+            if level!=1:break
+            words=[t.text for t in parts]
+            if "映射" not in words:continue
+            key=json.loads(words[words.index("映射")+1])
+            field={"title":words[0],"type":"string" if words[2]=="文本" else "integer"}
+            if "正数" in words:field["minimum"]=1
+            if "校验" in words:
+                rule="".join(words[words.index("校验")+1:])
+                field["description"]=rule
+                bounds=re.fullmatch(r"整数范围\((-?\d+),(-?\d+)\)",rule)
+                if bounds:field.update(minimum=int(bounds[1]),maximum=int(bounds[2]))
+            if key=="payload" and tokens[1].text=="附件资料":
+                field.update(format="byte",minLength=4,maxLength=1024,description="Base64，原文件 1–768 字节")
+            fields[key]=field
+        if fields:records[tokens[1].text]=dict(type="object",properties=fields,required=list(fields),additionalProperties=False)
+    for (i,verb,path,name),(_,_,_,guards) in zip(zh.endpoint_headers(rows),zh.endpoint_inventory(source),strict=True):
+        body=None
+        page=False
+        for level,parts,_ in rows[i+1:]:
+            if level==0:break
+            words=[t.text for t in parts]
+            if "严格解析为" in words:
+                body=records.get(words[words.index("严格解析为")+2])
+                if body is None:raise ValueError("无法生成请求结构 "+name.text)
+                if path.endswith("/:id"):
+                    props={k:v for k,v in body["properties"].items() if k!="id"}
+                    body=dict(body,properties=props,required=list(props))
+            page=page or "统一分页" in words
+        add(verb,path,name.text,guards,body,page)
+    schemes={name:dict(type="http",scheme="bearer",description=desc) for name,desc in
+             [("login","账号登录令牌"),("session","登录响应中的 token")]}
+    return dict(openapi="3.0.3",info=dict(title="Moraine 中文后台",version=VERSION),
+                paths=paths,components=dict(securitySchemes=schemes))
+
+
 def routes(args):
     from moraine_packages import safe_read, decode_json
     from moraine_frontends import load
@@ -179,6 +252,10 @@ def routes(args):
         zh.diagnose_overlay(updated, target, root, host_triple())
     except zh.ZhError as exc:
         raise ValueError(f"main.zh:{exc.token.row}: {zh.decode_message(exc.message)}") from None
+    if getattr(args,"openapi",False):
+        if rows or "网页.账号会话操作(" not in updated:
+            raise ValueError("OpenAPI 需要使用中文接口声明的账号后台")
+        return openapi(updated,zh)
     if args.write and original != updated.encode():
         with tempfile.TemporaryDirectory(dir=root) as folder:
             staged = Path(folder) / "main.zh"
@@ -286,9 +363,32 @@ def admin_demo():
     return 0
 
 
+def office_demo(port):
+    """Run only the SDK template against a disposable private MySQL instance."""
+    from moraine_deploy import serve
+    if not 1024<=port<=65535:raise ValueError("port must be 1024–65535")
+    with shop("zh-office",compile_project=False) as (binary,config,_,db):
+        credentials=[secrets.token_hex(32) for _ in range(2)]
+        private=json.loads(config.read_text())
+        del private["token"]
+        private["accounts"]=[dict(id=i,role=role,token_sha256=hashlib.sha256(key.encode()).hexdigest())
+            for i,(role,key) in enumerate(zip(("admin","reader"),credentials),1)]
+        config.write_text(json.dumps(private))
+        db.query("INSERT INTO moraine_fixture.teams VALUES(1,'产品组',3),(2,'研发组',5)")
+        args=argparse.Namespace(project=binary.parent.parent,config=config,console=True,
+                                hostname="127.0.0.1",port=port)
+        def ready():
+            print("临时演示，仅限本机。Ctrl+C 退出并清理本次数据。")
+            print("管理员",credentials[0])
+            print("只读账号",credentials[1],flush=True)
+        return serve(args,ROOT,preview_ready=ready)
+
+
 def main(argv):
     parser = argparse.ArgumentParser(prog="moraine web", description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
+    preview=commands.add_parser("office-demo",help="start a disposable local office console with MySQL")
+    preview.add_argument("--port",type=int,default=8765)
     commands.add_parser("admin-demo",help="exercise the isolated Chinese admin API")
     credential = commands.add_parser("account-token",help="generate one random 256-bit login credential and its SHA-256 account descriptor")
     credential.add_argument("--id", type=int, required=True)
@@ -302,6 +402,10 @@ def main(argv):
     deploy.add_argument("--ca", type=Path, help="optional explicitly trusted CA for the startup HTTPS probe")
     deploy.add_argument("--hostname", default="localhost")
     deploy.add_argument("--port", type=int, default=8443)
+    docs=commands.add_parser("openapi",help="export checked Chinese admin routes as OpenAPI JSON")
+    docs.add_argument("--project",type=Path,default=Path("."))
+    docs.set_defaults(check=True,list=False,write=False,openapi=True)
+    deploy.add_argument("--console",action="store_true",help="serve the office UI and OpenAPI on this origin")
     generate = commands.add_parser("routes", help="preview or validate static Chinese shop routes")
     generate.add_argument("--project", type=Path, default=Path("."))
     mode = generate.add_mutually_exclusive_group()
@@ -317,10 +421,14 @@ def main(argv):
             # Exact explicit CLI invocation only: do not persist or log this token elsewhere.
             print(json.dumps(dict(account=descriptor,login_token=raw),ensure_ascii=False))
             return 0
+        if args.action == "office-demo":return office_demo(args.port)
         if args.action == "admin-demo":return admin_demo()
         if args.action == "serve":
             from moraine_deploy import serve
             return serve(args,ROOT)
+        if args.action == "openapi":
+            print(json.dumps(routes(args),ensure_ascii=False,indent=2))
+            return 0
         if args.action == "routes":
             return routes(args)
         with shop() as (binary, config, token, _), server(binary, config) as port:

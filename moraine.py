@@ -2855,7 +2855,7 @@ def main(argv=None,package_graph=None,source_map=None):
   moraine quickstart {list,create,export}
   moraine project {check,lock,build,run,test}
   moraine run, moraine dev, moraine zh {lower,prepare,run}
-  moraine web {demo,admin-demo,account-token,routes,serve}
+  moraine web {demo,admin-demo,office-demo,account-token,routes,openapi,serve}
   moraine orm {demo,generate}
 Packages and SDK:
   moraine search/add/list/update/remove/publish
