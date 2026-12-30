@@ -409,6 +409,180 @@ class DeploymentTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 storage_directory(path)
 
+    def test_tcp_tls_backend_and_deploy(self):
+        from moraine_web import request as plain_request, server as plain_server
+        from moraine_deploy import database_config
+        with tempfile.TemporaryDirectory(prefix="mor-tls-backend-") as tmp,fixture.running() as db:
+            root=Path(tmp).resolve()
+            project=root/"api"
+            def cli(*args,code=0,timeout=90):
+                result=subprocess.run([ROOT/"moraine",*map(str,args)],capture_output=True,text=True,timeout=timeout)
+                self.assertEqual(result.returncode,code,result.stderr)
+                return result
+            api_port=free_port()
+            cli("new",project,"--template","zh-admin","--mysql-tls","--port",str(api_port))
+            for filename in ("database.socket.example.json","database.tls.example.json"):
+                example=json.loads((project/filename).read_text());self.assertEqual(example["password"],"");self.assertEqual(example["accounts"][0]["token_sha256"],"")
+            manifest=json.loads((project/"moraine.json").read_text())
+            self.assertIn("db.mysql.tls",manifest["capabilities"])
+            cli("project","check","--project",project,"--locked")
+            binary=Path(cli("project","build","--project",project,"--locked").stdout.strip())
+            db.query("USE moraine_fixture;\n"+(project/"schema.sql").read_text())
+            token=secrets.token_hex(32);reader=secrets.token_hex(32)
+            accounts=[dict(id=1,role="admin",token_sha256=hashlib.sha256(token.encode()).hexdigest()),
+                      dict(id=2,role="reader",token_sha256=hashlib.sha256(reader.encode()).hexdigest())]
+            config=root/"db.json";config.touch(mode=0o600)
+            creds=dict(user="moraine_fixture",password="fixture-pass-92",schema="moraine_fixture",accounts=accounts)
+            config.write_text(json.dumps(dict(creds,socket=str(db.sock))))
+            self.assertEqual(json.loads(cli("web","check-config","--project",project,"--config",config,"--mysql-tls").stdout)["transport"],"socket")
+            cli("web","check-config","--project",project,"--config",config,code=1)
+            # SAME source and locked native binary works with socket locally.
+            with plain_server(binary,config) as port:
+                self.assertEqual(plain_request(port,"GET","/ready"),(200,{"ok":True}))
+                session=plain_request(port,"POST","/auth/login",token,{})[1]["token"]
+                self.assertEqual(plain_request(port,"POST","/teams",session,dict(id=1,name="本地团队",seats=3))[0],201)
+            # Start a NEW TCP listener only on the dedicated fixture after creating
+            # an SSL-required and schema-scoped account. No configured MySQL is touched.
+            db.query("CREATE USER 'moraine_fixture'@'127.0.0.1' IDENTIFIED BY 'fixture-pass-92' REQUIRE SSL; GRANT SELECT,INSERT,UPDATE,DELETE ON moraine_fixture.* TO 'moraine_fixture'@'127.0.0.1';")
+            db.stop()
+            db_tls=root/"mysql-cert";db_tls.mkdir()
+            db_ca,db_cert,db_key=certs(db_tls)
+            db_port=free_port()
+            opts=[x for x in db.options() if x!="--skip-networking"]
+            argv=[db.server,*opts,"--bind-address=127.0.0.1",f"--port={db_port}","--skip-name-resolve",
+                  "--require-secure-transport=ON",f"--socket={db.sock}",f"--pid-file={db.pidfile}",
+                  f"--ssl-ca={db_ca}",f"--ssl-cert={db_cert}",f"--ssl-key={db_key}",
+                  "--secure-file-priv=NULL","--local-infile=OFF","--innodb-buffer-pool-size=32M",
+                  f"--log-error={db.root}/tls-backend.log"]
+            def start_tls():
+                db.proc=subprocess.Popen(argv,cwd=db.root,env=db.env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                until=time.monotonic()+40
+                while time.monotonic()<until:
+                    if db.proc.poll() is not None:self.fail("isolated TLS MySQL exited")
+                    try:ready=db.query("SELECT @@port,@@bind_address,@@require_secure_transport")
+                    except (OSError,RuntimeError,subprocess.TimeoutExpired):time.sleep(.1);continue
+                    self.assertEqual(ready,f"{db_port}\t127.0.0.1\t1\n".encode())
+                    return
+                self.fail("isolated TLS MySQL did not start")
+            start_tls()
+            good=dict(creds,host="localhost",port=db_port,ca=str(db_ca))
+            config.write_text(json.dumps(good))
+            report=cli("web","check-config","--project",project,"--config",config,"--mysql-tls").stdout
+            self.assertEqual(json.loads(report)["transport"],"tcp-tls")
+            self.assertNotIn(creds["password"],report)
+            self.assertNotIn(token,report)
+            inside_config=project/"private-db.json";inside_config.touch(mode=0o600);inside_config.write_text(json.dumps(good))
+            self.assertIn("outside the project",cli("web","check-config","--project",project,"--config",inside_config,"--mysql-tls",code=1).stderr)
+            inside_config.unlink()
+            for invalid in (dict(good,socket=str(db.sock)),dict(good,port=True),dict(good,ca="relative.pem")):
+                with self.assertRaises(ValueError):database_config(json.dumps(invalid).encode(),manifest["capabilities"],True)
+            invalid=dict(good,socket=str(db.sock))
+            config.write_text(json.dumps(invalid))
+            rejected=subprocess.run([binary,config],capture_output=True,timeout=10)
+            self.assertEqual(rejected.returncode,3)
+            self.assertFalse(rejected.stdout)
+            config.write_text(json.dumps(good))
+            # Deployment proxy uses a separate TLS certificate and snapshots DB CA.
+            https_dir=root/"https-cert";https_dir.mkdir()
+            ca,cert,key=certs(https_dir)
+            port=free_port();trust=ssl.create_default_context(cafile=str(ca))
+            cmd=self.args(project,config,cert,key,ca,port)+["--mysql-tls"]
+            original=config.read_bytes()
+            with self.deployment(cmd,port):
+                self.assertEqual(request(port,trust,"GET","/ready"),(200,{"ok":True}))
+                session=request(port,trust,"POST","/auth/login",token,{})[1]["token"]
+                read_session=request(port,trust,"POST","/auth/login",reader,{})[1]["token"]
+                self.assertEqual(request(port,trust,"POST","/teams",read_session,dict(id=2,name="禁止",seats=3))[0],403)
+                self.assertEqual(request(port,trust,"POST","/teams",session,dict(id=2,name="线上TLS团队",seats=4))[0],201)
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    results=list(pool.map(lambda _:request(port,trust,"GET","/teams",session),range(2)))
+                for status,body in results:
+                    self.assertEqual(status,200)
+                    self.assertEqual([row["id"] for row in body["items"]],[1,2])
+                self.assertEqual(db.query("SELECT COUNT(*) FROM moraine_fixture.teams"),b"2\n")
+                db.stop()
+                self.assertEqual(request(port,trust,"GET","/ready")[0],503)
+                self.assertEqual(request(port,trust,"GET","/health")[0],200)
+                start_tls()
+                self.assertEqual(request(port,trust,"GET","/ready")[0],200)
+                self.assertEqual(request(port,trust,"GET","/teams",session)[0],200)
+            self.assertEqual(config.read_bytes(),original)
+            # Correct CA with wrong identity, or wrong CA with correct identity:
+            # never mark a failed database deployment ready or bind the proxy.
+            for bad in (dict(good,host="127.0.0.1"),dict(good,ca=str(ca))):
+                config.write_text(json.dumps(bad))
+                port=free_port()
+                failed=subprocess.run(self.args(project,config,cert,key,ca,port)+["--mysql-tls"],capture_output=True,text=True,timeout=90)
+                self.assertNotEqual(failed.returncode,0)
+                self.assertIn("database TLS readiness failed",failed.stderr)
+                self.assertNotIn("HTTPS ready:",failed.stdout)
+                self.assertNotIn(creds["password"],failed.stderr+failed.stdout)
+                with self.assertRaises(OSError):socket.create_connection(("127.0.0.1",port),timeout=.5)
+            # Explicit TLS capability must not allow a DB-initialized parent to fork.
+            # A TLS pool deliberately opened and closed before admission still marks
+            # that process and causes /ready to reject worker dispatch.
+            config.write_text(json.dumps(good))
+            unsafe=root/"parent-guard"
+            shutil.copytree(project,unsafe)
+            source=unsafe/"main.zh";text=source.read_text()
+            marker="                成功 凭据\n                    设 只读权限"
+            replacement="""                成功 凭据
+                    匹配 建池(内容)
+                        成功 父池
+                            若 父池 <= 0
+                                返回 20
+                            常量 父关闭 = 数据库.关闭连接池(父池)
+                            若 父关闭 != 0
+                                返回 21
+                        失败 原因
+                            返回 22
+                    设 只读权限"""
+            self.assertEqual(text.count(marker),1);source.write_text(text.replace(marker,replacement))
+            cli("zh","prepare","--project",unsafe,"--locked",source)
+            guarded=Path(cli("project","build","--project",unsafe,"--locked").stdout.strip())
+            with plain_server(guarded,config) as port:
+                self.assertEqual(plain_request(port,"GET","/health")[0],200)
+                self.assertEqual(plain_request(port,"GET","/ready")[0],503)
+            # Exported native code runs against real TLS with no SDK/project checkout or PATH.
+            from unittest.mock import patch
+            delivery=root/"delivery";cli("web","export","--project",project,"-o",delivery,"--deploy-guide")
+            exposed=json.loads((delivery/"manifest.json").read_text())
+            self.assertEqual(exposed["database_transports"],["socket","tcp-tls"])
+            for file in delivery.iterdir():
+                if file.name=="manifest.json":continue
+                self.assertEqual(hashlib.sha256(file.read_bytes()).hexdigest(),exposed["sha256"][file.name])
+            unit=(delivery/"moraine-api.service.example").read_text();nginx=(delivery/"nginx-moraine-api.conf.example").read_text()
+            self.assertIn("User=moraine-api",unit);self.assertIn("NoNewPrivileges=true",unit);self.assertIn("127.0.0.1:"+str(api_port),nginx)
+            self.assertIn("api.example.invalid",nginx);self.assertIn("proxy_pass_request_headers off",nginx)
+            self.assertNotIn(creds["password"],(delivery/"database.tls.example.json").read_text())
+            self.assertNotIn(creds["password"],(delivery/"manifest.json").read_text())
+            shutil.rmtree(project)
+            nginx_bin=shutil.which("nginx")
+            with patch.dict(os.environ,{"PATH":"","MORAINE_WORKER_REUSE":"1"}),plain_server(delivery/"api",config) as port:
+                self.assertEqual(port,api_port)
+                self.assertEqual(plain_request(port,"GET","/ready")[0],200)
+                session=plain_request(port,"POST","/auth/login",token,{})[1]["token"]
+                for _ in range(4):
+                    self.assertEqual(plain_request(port,"GET","/teams",session)[0],200)
+                # Exercise the exported nginx template, on a disposable loopback
+                # port with generated test certs instead of its public example.
+                from moraine_deploy import TEMP_PATHS, verify_proxy, stop_group
+                prefix=root/"export-proxy";prefix.mkdir()
+                for item in TEMP_PATHS:(prefix/item).mkdir(mode=0o700)
+                ingress=free_port()
+                template=nginx.replace("listen 443 ssl;",f"listen 127.0.0.1:{ingress} ssl;").replace("api.example.invalid","localhost").replace("/etc/ssl/moraine-api/fullchain.pem",str(cert)).replace("/etc/ssl/moraine-api/privkey.pem",str(key))
+                dirs="\n".join(f"{item if item!='body' else 'client_body'}_temp_path {item};" for item in TEMP_PATHS)
+                (prefix/"nginx.conf").write_text("pid nginx.pid;\nerror_log /dev/null crit;\nevents {worker_connections 64;}\nhttp {\n"+dirs+"\n"+template+"\n}\n")
+                opts=[nginx_bin,"-p",str(prefix)+"/","-c",str(prefix/"nginx.conf")]
+                checked=subprocess.run([*opts,"-t"],capture_output=True,timeout=10)
+                self.assertEqual(checked.returncode,0,checked.stderr.decode(errors="replace"))
+                proxy=subprocess.Popen([*opts,"-g","daemon off;"],cwd=prefix,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+                try:
+                    verify_proxy(proxy,ingress,"localhost",trust,lambda:False)
+                    self.assertEqual(request(ingress,trust,"GET","/ready")[0],200)
+                    self.assertEqual(request(ingress,trust,"GET","/teams",session)[0],200)
+                finally:self.assertTrue(stop_group(proxy,signal.SIGQUIT,10))
+
     def test_real_https_admin(self):
         with tempfile.TemporaryDirectory() as tmp,shop("zh-admin") as (binary,config,secret,db):
             ca,cert,key=certs(Path(tmp))

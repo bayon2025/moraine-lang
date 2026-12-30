@@ -46,6 +46,174 @@ def host_name(value):
     return name
 
 
+
+def database_config(raw, capabilities, mysql_tls=False):
+    """Validate explicitly selected credentials without connecting or logging values.
+    Return a redacted summary, parsed configuration, and optional CA snapshot.
+    """
+    from moraine_packages import decode_json
+    try:
+        value=decode_json(raw)
+    except (ValueError,UnicodeError,TypeError):
+        raise ValueError("invalid private database JSON (including duplicate keys)") from None
+    if not isinstance(value,dict):
+        raise ValueError("database configuration must be a JSON object")
+    if ("db.mysql.tls" in capabilities)!=mysql_tls:
+        raise ValueError("TLS-capable project requires explicit --mysql-tls; flag not valid without db.mysql.tls")
+    for name in ("user","schema"):
+        item=value.get(name)
+        if not isinstance(item,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}",item):
+            raise ValueError("database user/schema must be 1–64 ASCII identifier characters")
+    password=value.get("password")
+    if not isinstance(password,str) or not re.fullmatch(r"[ -~]{1,128}",password):
+        raise ValueError("database password must be 1–128 printable ASCII characters")
+    tls_keys={"host","port","ca"}
+    has_socket="socket" in value
+    has_tls=bool(tls_keys & value.keys())
+    if has_socket and not has_tls:
+        item=value["socket"]
+        if not isinstance(item,str) or not item.startswith("/") or not re.fullmatch(r"[^\x00-\x1f\x7f]+",item) or not item.endswith(".sock"):
+            raise ValueError("socket must be an explicit absolute Unix socket path")
+        return {"transport":"socket","socket":item,"schema":value["schema"],"connection_tested":False},value,None
+    if has_socket or not tls_keys.issubset(value) or not mysql_tls:
+        raise ValueError("choose exactly one transport: socket or host/port/ca with --mysql-tls")
+    if not isinstance(value["host"],str) or not isinstance(value["ca"],str):
+        raise ValueError("TLS database host and CA must be strings")
+    host=host_name(value["host"])
+    port=value["port"]
+    if type(port) is not int or not 1<=port<=65535:
+        raise ValueError("database TCP port must be an integer 1–65535")
+    ca=Path(value["ca"])
+    if not ca.is_absolute() or ca.is_symlink() or ca.resolve(strict=True)!=ca:
+        raise ValueError("database CA must be a canonical absolute PEM file")
+    payload=safe_bytes(ca,262144)
+    try:
+        context=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.load_verify_locations(cadata=payload.decode("ascii"))
+    except (UnicodeError,ssl.SSLError,ValueError):
+        raise ValueError("database CA is not a valid trusted PEM certificate") from None
+    return {"transport":"tcp-tls","host":host,"port":port,"schema":value["schema"],"verify_identity":True,"connection_tested":False},value,payload
+
+
+
+def database_example(tls=False):
+    value=dict(user="moraine_api",password="",schema="moraine_app",
+               accounts=[dict(id=1,role="admin",token_sha256="")])
+    if tls:
+        value=dict(host="db.example.invalid",port=3306,ca="/etc/moraine-api/mysql-ca.pem",**value)
+    else:
+        value=dict(socket="/absolute/private/mysql.sock",**value)
+    return (json.dumps(value,ensure_ascii=False,indent=2)+"\n").encode("utf-8")
+
+
+def deployment_guide(project,config):
+    """Explicit example files; no host changes, no secrets, no generated certificates."""
+    from moraine_packages import safe_read
+    if "db.mysql.tls" not in config["capabilities"]:
+        raise ValueError("--deploy-guide requires a project with db.mysql.tls")
+    source=safe_read(project,"main.zh",2097152).decode("utf-8")
+    ports=re.findall(r"网页\.监听\(([0-9]{1,5})\)",source)
+    if len(ports)!=1 or not 1024<=int(ports[0])<=65535:
+        raise ValueError("--deploy-guide requires a single fixed template API port (moraine new --port 8765, or edit and prepare the project)")
+    port=int(ports[0])
+    unit="""[Unit]
+Description=Moraine API (review paths and service account)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=moraine-api
+Group=moraine-api
+WorkingDirectory=/opt/moraine-api
+ExecStart=/opt/moraine-api/api /etc/moraine-api/database.json
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+KillMode=control-group
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target
+"""
+    nginx=f"""# Example for the operator's existing nginx http context.
+# REPLACE api.example.invalid and certificate paths before enabling.
+limit_req_zone $binary_remote_addr zone=moraine_example:10m rate=10r/s;
+server {{
+    listen 443 ssl;
+    server_name api.example.invalid;
+    ssl_certificate /etc/ssl/moraine-api/fullchain.pem;
+    ssl_certificate_key /etc/ssl/moraine-api/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    server_tokens off;
+    access_log off;
+    client_max_body_size 8192;
+    client_header_timeout 5s;
+    client_body_timeout 5s;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Cache-Control no-store always;
+    if ($http_host = "") {{ return 400; }}
+    if ($host != api.example.invalid) {{ return 421; }}
+    if ($http_transfer_encoding != "") {{ return 400; }}
+    location / {{
+        limit_req zone=moraine_example burst=8 nodelay;
+        proxy_pass http://127.0.0.1:{port};
+        proxy_http_version 1.1;
+        proxy_request_buffering on;
+        proxy_buffering on;
+        proxy_pass_request_headers off;
+        proxy_set_header Host localhost;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header Content-Type $http_content_type;
+        proxy_set_header Content-Length $content_length;
+        proxy_set_header Connection close;
+        proxy_connect_timeout 2s;
+        proxy_send_timeout 5s;
+        proxy_read_timeout 10s;
+        proxy_next_upstream off;
+    }}
+}}
+"""
+    doc=f"""# Moraine API 部署示例（请先审核）
+本包的 API 监听 127.0.0.1:{port}。先核对 manifest.json 的平台/CPU 和文件摘要。
+必须在目标 Linux 平台构建（不能直接使用 macOS 二进制）；安装匹配 Oracle MySQL 8 客户端动态库及其依赖。
+目标运行机器无需 Python 或 Moraine SDK。以下文件是配置示例，不自动安装、建库、授权、修改现有服务或开放网络。
+
+1. DBA 在独立业务 MySQL 创建专用空库，导入 schema.sql，运行账号只需 SELECT/INSERT/UPDATE/DELETE，并强制 TLS。已有数据库应先备份并审核增量迁移。
+2. 将 database.tls.example.json 复制到项目外的 /etc/moraine-api/database.json，填入真实 host（与证书身份匹配）、port、CA、库名、账号、密码和登录令牌摘要。账号使用独立权限，文件归运行用户所有且权限 0600。CA 不同于 API 服务器证书。禁止把凭据交给代码仓库。
+3. 配置非 root 服务用户 moraine-api，审核并安装 api 到 /opt/moraine-api/api；检查系统动态库依赖。
+4. 审核 moraine-api.service.example 后按实际路径和服务用户安装为 systemd 单元。由管理员启动；检查本机 http://127.0.0.1:{port}/health 与 /ready 均成功，再启用外部代理。
+5. nginx-moraine-api.conf.example 是 http 上下文里的模板。替换保留域名 api.example.invalid 和 HTTPS 证书路径，检查现有端口/站点冲突、域名、限流、防火墙和证书续期，再由管理员验证并启用。不要直接公开 API 回环端口或数据库端口。
+6. 保留独立备份与恢复方案、可观察的运行日志、密钥轮换、最小权限、监控与告警。先做目标环境验收，再对外服务。
+
+本示例不宣称已在真实生产环境完成验收，未验证目标 Linux systemd/实际域名、公有云数据库和公网访问。
+"""
+    return {"database.tls.example.json":database_example(True),
+            "moraine-api.service.example":unit.encode(),
+            "nginx-moraine-api.conf.example":nginx.encode(),
+            "DEPLOY.md":doc.encode()}
+
+def check_database_config(args):
+    from moraine_packages import read_json,valid_config
+    project=args.project.resolve(strict=True)
+    manifest=read_json(project/"moraine.json")
+    valid_config(manifest)
+    if "db.mysql.local" not in manifest.get("capabilities",[]):
+        raise ValueError("project does not declare MySQL capability")
+    if args.mysql_tls and args.config.resolve(strict=True).is_relative_to(project):
+        raise ValueError("keep private TLS database configuration outside the project")
+    report,_,_=database_config(safe_bytes(args.config,8192,private=True),manifest["capabilities"],args.mysql_tls)
+    print(json.dumps(report,ensure_ascii=False,indent=2))
+    return 0
+
 def port_available(port):
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -187,14 +355,15 @@ def read_port(proc):
     raise RuntimeError("backend failed to announce a valid local port")
 
 
-def health_probe(port, hostname, context=None):
-    with socket.create_connection(("127.0.0.1", port), timeout=1) as raw:
+def health_probe(port, hostname, context=None, route="/health"):
+    with socket.create_connection(("127.0.0.1", port), timeout=8 if route=="/ready" else 1) as raw:
         if context is None:
             sock = raw
         else:
             sock = context.wrap_socket(raw, server_hostname=hostname)
         try:
-            sock.sendall(f"GET /health HTTP/1.1\r\nHost: {hostname}\r\nConnection: close\r\n\r\n".encode("ascii"))
+            if route not in ("/health","/ready"):raise ValueError("invalid service probe")
+            sock.sendall(f"GET {route} HTTP/1.1\r\nHost: {hostname}\r\nConnection: close\r\n\r\n".encode("ascii"))
             response = http.client.HTTPResponse(sock)
             response.begin()
             return response.status == 200 and response.read(128) == b'{"ok":true}'
@@ -301,7 +470,8 @@ def export_api(args,sdk):
                         check=True,capture_output=True,timeout=60).stdout
     files={"api":safe_read(project,binary.relative_to(project),128*1024*1024),
            "schema.sql":safe_read(project,"schema.sql",1048576),"openapi.json":spec}
-    manifest=dict(sdk=VERSION,platform=sys.platform,machine=platform.machine(),
+    if getattr(args,"deploy_guide",False):files.update(deployment_guide(project,config))
+    manifest=dict(sdk=VERSION,platform=sys.platform,machine=platform.machine(),database_transports=(["socket","tcp-tls"] if "db.mysql.tls" in config["capabilities"] else ["socket"]),capabilities=config["capabilities"],
                   sha256={k:hashlib.sha256(v).hexdigest() for k,v in files.items()})
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         stage=Path(tmp)/"api"
@@ -341,7 +511,14 @@ def serve(args, sdk, *, preview_ready=None):
     # Snapshot all sensitive inputs before launching any service.
     with tempfile.TemporaryDirectory(prefix="moraine-tls-", dir="/tmp") as temp:
         root = Path(temp).resolve()
-        private_copy(root, "config.json", safe_bytes(args.config, 65536, private=True))
+        if getattr(args,"mysql_tls",False) and args.config.resolve(strict=True).is_relative_to(project):
+            raise ValueError("keep private TLS database configuration outside the project")
+        summary,db_config,db_ca=database_config(safe_bytes(args.config,8192,private=True),config["capabilities"],getattr(args,"mysql_tls",False))
+        if db_ca is not None:
+            db_config["ca"]=str(private_copy(root,"mysql-ca.pem",db_ca))
+        config_bytes=json.dumps(db_config,separators=(",",":"),ensure_ascii=False).encode("utf-8")
+        if len(config_bytes)>8192:raise ValueError("private database configuration exceeds 8192 bytes after CA snapshot")
+        private_copy(root, "config.json", config_bytes)
         trust=None
         if not preview:
             private_copy(root, "cert.pem", safe_bytes(args.cert, 262144))
@@ -399,6 +576,8 @@ def serve(args, sdk, *, preview_ready=None):
             upstream = read_port(backend)
             if upstream == port or not health_probe(upstream, "localhost"):
                 raise RuntimeError("backend failed loopback liveness check")
+            if summary["transport"]=="tcp-tls" and not health_probe(upstream,"localhost",route="/ready"):
+                raise RuntimeError("database TLS readiness failed; deployment not started")
             # Prefix is private and unique; do not read default nginx config,
             # use system pid file or write logs into any existing installation.
             # Paths in ssl_certificate are relative to config directory.

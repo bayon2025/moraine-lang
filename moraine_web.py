@@ -469,9 +469,15 @@ def main(argv):
     bundle=commands.add_parser("export",help="build a native local API without credentials, SDK or console")
     bundle.add_argument("--project",type=Path,default=Path("."))
     bundle.add_argument("-o","--output",type=Path,required=True)
+    bundle.add_argument("--deploy-guide",action="store_true",help="also export editable Linux systemd, nginx and private DB configuration examples")
     deploy = commands.add_parser("serve", help="run a locked admin project behind a verified loopback HTTPS proxy")
     deploy.add_argument("--project", type=Path, default=Path("."))
     deploy.add_argument("--config", type=Path, required=True)
+    deploy.add_argument("--mysql-tls",action="store_true",help="explicitly authorize verified MySQL TCP/TLS capability")
+    check_config=commands.add_parser("check-config",help="validate private database connection configuration without connecting")
+    check_config.add_argument("--project",type=Path,default=Path("."))
+    check_config.add_argument("--config",type=Path,required=True)
+    check_config.add_argument("--mysql-tls",action="store_true")
     deploy.add_argument("--cert", type=Path, required=True)
     deploy.add_argument("--key", type=Path, required=True)
     deploy.add_argument("--ca", type=Path, help="optional explicitly trusted CA for the startup HTTPS probe")
@@ -503,6 +509,9 @@ def main(argv):
         if args.action == "export":
             from moraine_deploy import export_api
             return export_api(args,ROOT)
+        if args.action == "check-config":
+            from moraine_deploy import check_database_config
+            return check_database_config(args)
         if args.action == "serve":
             from moraine_deploy import serve
             return serve(args,ROOT)

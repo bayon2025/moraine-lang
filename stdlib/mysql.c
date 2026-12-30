@@ -120,12 +120,20 @@ static void discard(struct connection *c){
 }
 static int valid_endpoint(int32_t port){
     if(port<1||port>65535||!nh||ca_path[0]!='/')return 0;
+    size_t label=0;
     for(size_t i=0;i<nh;i++){
         char b=host[i];
-        if(!((b>='a'&&b<='z')||(b>='A'&&b<='Z')||(b>='0'&&b<='9')||b=='-'||b=='.'))return 0;
+        if(b=='.'){
+            if(!label||host[i-1]=='-')return 0;
+            label=0;continue;
+        }
+        if(!((b>='a'&&b<='z')||(b>='A'&&b<='Z')||(b>='0'&&b<='9')||b=='-'))return 0;
+        if((!label&&b=='-')||++label>63)return 0;
     }
-    struct stat st;
-    return !lstat(ca_path,&st)&&S_ISREG(st.st_mode);
+    if(!label||host[nh-1]=='-')return 0;
+    struct stat st;char canonical[PATH_MAX];
+    return realpath(ca_path,canonical)&&!strcmp(ca_path,canonical)&&
+           !lstat(ca_path,&st)&&S_ISREG(st.st_mode)&&(st.st_uid==geteuid()||st.st_uid==0)&&!(st.st_mode&022);
 }
 static int32_t connect_one(struct connection *c,int32_t pool,int32_t port){
     unsigned int protocol=port?MYSQL_PROTOCOL_TCP:MYSQL_PROTOCOL_SOCKET;
@@ -145,6 +153,7 @@ static int32_t connect_one(struct connection *c,int32_t pool,int32_t port){
        mysql_options(db,MYSQL_OPT_MAX_ALLOWED_PACKET,&packet)||
        mysql_options(db,MYSQL_SET_CHARSET_NAME,"utf8mb4"))goto fail;
     if(port&&(mysql_options(db,MYSQL_OPT_SSL_CA,ca_path)||
+              mysql_options(db,MYSQL_OPT_TLS_VERSION,"TLSv1.2,TLSv1.3")||
               mysql_options(db,MYSQL_OPT_SSL_MODE,&mode)))goto fail;
     // UPDATE counts matched rows, including an identical replacement.
     if(!mysql_real_connect(db,port?host:"localhost",user,password,database,

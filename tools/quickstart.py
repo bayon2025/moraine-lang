@@ -162,6 +162,92 @@ def office(project):
     source.write_text(text)
 
 
+
+def enable_mysql_tls(project):
+    """Explicit template option. The default remains private local socket only."""
+    config=manifest(project)
+    if "db.mysql.tls" in config["capabilities"]:
+        raise ValueError("template already grants MySQL TLS")
+    config["capabilities"].append("db.mysql.tls")
+    (project/"moraine.json").write_text(json.dumps(config,ensure_ascii=False,indent=2)+"\n")
+    source=project/"main.zh"
+    text=source.read_text(encoding="utf-8")
+    start=text.index("函数 建池(内容: 借用 文本)")
+    end=text.index("\n函数 ",start+1)
+    # An explicitly TLS-capable project can use its private socket for local
+    # development, or verified TCP for deployment; no fallback between modes.
+    replacement="""函数 数据库端口(内容: 借用 文本, 偏移: 无符号整数) 返回 结果<整数, 字节>
+    匹配 解析.读取整数(内容, 偏移, 字节数(内容))
+        成功 值
+            若 值 < 1 或 值 > 65535
+                返回 失败<整数, 字节>(2u8)
+            返回 成功<整数, 字节>(值)
+        失败 原因
+            返回 失败<整数, 字节>(2u8)
+
+函数 检查数据库配置(内容: 借用 文本) 返回 结果<整数, 字节>
+    若 !解析.验证(内容, 字节数(内容))
+        返回 失败<整数, 字节>(1u8)
+    设 Socket键: 文本 = 文本()
+    若 !追加文本(Socket键, "socket")
+        返回 失败<整数, 字节>(1u8)
+    设 主机键: 文本 = 文本()
+    若 !追加文本(主机键, "host")
+        返回 失败<整数, 字节>(1u8)
+    设 端口键: 文本 = 文本()
+    若 !追加文本(端口键, "port")
+        返回 失败<整数, 字节>(1u8)
+    设 证书键: 文本 = 文本()
+    若 !追加文本(证书键, "ca")
+        返回 失败<整数, 字节>(1u8)
+    常量 Socket位 = 解析.查找字段(内容, 0u32, 字节数(内容), 借用 Socket键)
+    常量 主机位 = 解析.查找字段(内容, 0u32, 字节数(内容), 借用 主机键)
+    常量 端口位 = 解析.查找字段(内容, 0u32, 字节数(内容), 借用 端口键)
+    常量 证书位 = 解析.查找字段(内容, 0u32, 字节数(内容), 借用 证书键)
+    常量 缺失 = 解析.字段缺失()
+    设 账号 = 尝试 网页.配置文本(内容, "user")
+    设 密码 = 尝试 网页.配置文本(内容, "password")
+    设 库名 = 尝试 网页.配置文本(内容, "schema")
+    若 字节数(账号) == 0u32 或 字节数(密码) == 0u32 或 字节数(库名) == 0u32
+        返回 失败<整数, 字节>(1u8)
+    若 Socket位 < 字节数(内容) 且 主机位 == 缺失 且 端口位 == 缺失 且 证书位 == 缺失
+        设 地址 = 尝试 网页.配置文本(内容, "socket")
+        若 字节数(地址) == 0u32
+            返回 失败<整数, 字节>(2u8)
+        返回 成功<整数, 字节>(1)
+    若 Socket位 == 缺失 且 主机位 < 字节数(内容) 且 端口位 < 字节数(内容) 且 证书位 < 字节数(内容)
+        设 主机 = 尝试 网页.配置文本(内容, "host")
+        设 证书 = 尝试 网页.配置文本(内容, "ca")
+        常量 端口: 整数 = 尝试 数据库端口(内容, 端口位)
+        若 字节数(主机) == 0u32 或 字节数(证书) == 0u32 或 端口 < 1 或 端口 > 65535
+            返回 失败<整数, 字节>(2u8)
+        返回 成功<整数, 字节>(2)
+    返回 失败<整数, 字节>(2u8)
+
+函数 建池(内容: 借用 文本) 返回 结果<整数, 字节>
+    常量 方式: 整数 = 尝试 检查数据库配置(内容)
+    设 账号 = 尝试 网页.配置文本(内容, "user")
+    设 密码 = 尝试 网页.配置文本(内容, "password")
+    设 库名 = 尝试 网页.配置文本(内容, "schema")
+    若 方式 == 1
+        设 地址 = 尝试 网页.配置文本(内容, "socket")
+        返回 成功(数据库.创建连接池(地址, 账号, 密码, 库名, 1))
+    设 主机 = 尝试 网页.配置文本(内容, "host")
+    设 证书 = 尝试 网页.配置文本(内容, "ca")
+    设 端口键: 文本 = 文本()
+    若 !追加文本(端口键, "port")
+        返回 失败<整数, 字节>(1u8)
+    常量 端口位 = 解析.查找字段(内容, 0u32, 字节数(内容), 借用 端口键)
+    常量 端口: 整数 = 尝试 数据库端口(内容, 端口位)
+    返回 成功(数据库.创建加密连接池(主机, 端口, 证书, 账号, 密码, 库名, 1))
+"""
+    text='导入 解析 "std:json"\n'+text[:start]+replacement+text[end:]
+    marker="        成功 内容\n            匹配 网页.读取账号(内容)"
+    if text.count(marker)!=1:
+        raise ValueError("database configuration startup marker mismatch")
+    text=text.replace(marker,"        成功 内容\n            匹配 检查数据库配置(内容)\n                成功 方式\n                    若 方式 < 1 或 方式 > 2\n                        返回 3\n                失败 错误\n                    返回 3\n            匹配 网页.读取账号(内容)")
+    source.write_text(text,encoding="utf-8")
+
 def run(argv=None):
     parser = argparse.ArgumentParser(prog="moraine quickstart", description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -173,7 +259,10 @@ def run(argv=None):
     p.add_argument("template", choices=TEMPLATES)
     p.add_argument("directory", type=Path)
     p.add_argument("--port", type=int, help="listen port (0 or 1024–65535) for web, shop or development service templates")
+    p.add_argument("--mysql-tls", action="store_true", help="explicitly enable TLS-capable MySQL configuration (zh-admin/zh-office only)")
     args = parser.parse_args(argv)
+    if args.action=="create" and args.mysql_tls and args.template not in ("zh-admin","zh-office"):
+        parser.error("--mysql-tls is only for zh-admin and zh-office")
     if args.action == "create" and args.port is not None:
         if args.template not in ("zh-crud-dev", "zh-rest-dev", "zh-web", "zh-shop", "zh-admin", "zh-office"):
             parser.error("--port is only for zh-crud-dev, zh-rest-dev, zh-web, zh-shop, zh-admin and zh-office")
@@ -222,6 +311,7 @@ def run(argv=None):
                 source = ROOT / "examples" / STARTERS[args.template]
                 shutil.copytree(source, project)
                 if args.template=="zh-office":office(project)
+                if args.mysql_tls:enable_mysql_tls(project)
             if args.port is not None:
                 entry = project / "main.zh"
                 source_text = entry.read_text(encoding="utf-8")
@@ -248,6 +338,11 @@ def run(argv=None):
                 (project / "main.mor").write_bytes(cli("zh", "lower", "--project", project, project / "main.zh"))
             if args.template in ("zh-shop", "zh-admin", "zh-office"):
                 shutil.copyfile(work / "models/schema.sql", project / "schema.sql")
+            if args.template in ("zh-admin","zh-office"):
+                sys.path.insert(0,str(ROOT))
+                from moraine_deploy import database_example
+                (project/"database.socket.example.json").write_bytes(database_example(False))
+                if args.mysql_tls:(project/"database.tls.example.json").write_bytes(database_example(True))
             if args.template=="zh-office":
                 with (project/"schema.sql").open("a") as sql:
                     sql.write("""

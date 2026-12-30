@@ -153,7 +153,10 @@ def enforce(graph, parsed, project):
         return
     result=report(graph,parsed,project)
     if 'task.worker' in result['required']:
-        forbidden=set(result['required'])&{'task.parallel','ffi','unsafe','ui.desktop','net.loopback.client','db.local','db.mysql.tls'}
+        # MySQL TLS may run only in the same bounded child-worker model as socket MySQL.
+        # connect_one marks DB initialization before mysql_init; host.c refuses any
+        # later worker fork in that process. Other network clients/threads remain forbidden.
+        forbidden=set(result['required'])&{'task.parallel','ffi','unsafe','ui.desktop','net.loopback.client','db.local'}
         if forbidden:
             raise ValueError('service worker project cannot combine with: '+', '.join(sorted(forbidden)))
     if result['missing']:

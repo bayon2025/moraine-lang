@@ -113,6 +113,8 @@ moraine project check --locked
 | vendor/ | 局部扩展源码；不要手改已经锁定的包 |
 | .moraine/ | 项目编译输出 |
 
+上面的模板会自动创建 main.zh、main.mor、moraine.json、moraine.lock、依赖目录、模型、路由表和初始 schema.sql，不需要手动新建这些文件。日常编写中文程序只改中文业务源码；涉及持久化结构时再编辑 models.json。不要复制或修改 main.mor 中自动生成的 zh_ 开头标识符，也不要手改 vendor 下已锁定的依赖。修改中文接口后按第 4 章生成路由、准备源码及编译。
+
 ## 4. 新增事项模型、读写接口
 
 在 `models.json` 的 models 数组末尾加一个对象（注意逗号），把顶部 version 从 0.14.0 改为 0.15.0，这是练习工程自己的 ORM 包版本。
@@ -180,7 +182,7 @@ moraine project build --locked
 
 代码工坊中文后台工程点击运行，选择“启动专用开发库”：首次为本工程新建独立 MySQL 私有实例并导入 schema.sql，停止服务后保留数据。之后运行直接复用，不自动覆盖已存在的表或导入新 schema。也可选择“查看官方配置手册”或“选择已有配置”，按以下步骤准备专用库及项目外私有 JSON。无需数据库的 zh-web 模板可直接运行。 工程工具 → 数据库管理可查看 Socket、数据库名及管理账号，点击复制本机密码。Navicat 新建 MySQL 连接，主机 localhost，高级设置使用 Socket 文件，无 TCP 端口。管理账号仅具备本项目库权限，与应用最小权限账号分离。停止工程会关闭专用数据库，数据保留；下次运行再连接。
 
-SDK 的本机数据库能力要求 **canonical 私有 Unix socket**：socket 与其直接父目录均由当前普通用户拥有，父目录权限 0700。系统 MySQL 的共享 /tmp/mysql.sock、mysql 用户拥有的 socket 或 TCP 连接不符合本模板的约束，不要通过 chmod、chown 或切换 root 来放宽它。
+0.161.0 的默认本机后台模板要求 **canonical 私有 Unix socket**（0.162.0 开发版显式启用的 MySQL TLS 模板见第 12 章）：socket 与其直接父目录均由当前普通用户拥有，父目录权限 0700。系统 MySQL 的共享 /tmp/mysql.sock、mysql 用户拥有的 socket 或 TCP 连接不符合本模板的约束，不要通过 chmod、chown 或切换 root 来放宽它。
 
 ### 启动一个独立练习数据库
 
@@ -686,3 +688,86 @@ moraine project build --locked
 ```
 
 更多示例见 [ORM 指南](examples/orm/README.md)、[社区签名仓库与版本撤回](REGISTRY.md)和[本机压测与三语言 HTTP 对照](examples/backend-labs/README.md)。
+
+## 12. 从专用开发库到独立 MySQL 服务器（0.162.0 开发中）
+
+本节的新增命令适用于 0.162.0 源码开发版，**尚未发布到 0.161.0 在线签名 SDK**。本地开发库只是可选便利功能，不是部署依赖。Moraine 语言核心不负责创建数据库、安装数据库服务器、管理长期凭据或修改线上数据库。
+
+### 12.1 创建可切换连接方式的后台工程
+
+```sh
+moraine new team-api --template zh-admin --mysql-tls --port 8765
+cd team-api
+moraine project check --locked
+```
+
+完整团队工作台可用 zh-office 模板配合同一选项。该选项明确声明 db.mysql.local 和 db.mysql.tls，两种连接方式按私有配置选择，不自动尝试另一种方式。未选此选项的旧模板行为保持不变。
+
+本地仍能使用上文的私有 socket 配置；需要 TCP 时必须提供 host、port 和 ca，且不能同时提供 socket。应用只使用明确的库名、受限运行账号与可信 CA；不会自动扫描本机数据库，不支持关闭证书校验或明文 TCP 回退。
+
+### 12.2 在独立数据库服务器准备业务库
+
+由数据库管理员在已安装的 Oracle MySQL 8 或兼容的已验收服务中创建专用空库，导入本工程 schema.sql，创建只允许业务服务器连入的运行账号。以下为示意，替换账号来源地址、数据库名和高强度随机密码：
+
+```sql
+CREATE DATABASE moraine_app CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+CREATE USER 'moraine_api'@'<API服务器私网IP>' IDENTIFIED BY '<随机密码>' REQUIRE SSL;
+GRANT SELECT, INSERT, UPDATE, DELETE ON moraine_app.* TO 'moraine_api'@'<API服务器私网IP>';
+```
+
+使用数据库管理账号导入 schema.sql，运行账号不需要建表权限。已有库请先备份、审核并实际执行增量迁移，而不是重新运行整份 schema.sql。使用 Navicat 或 mysql 客户端管理数据库；验证数据库仅在计划的私网及防火墙范围内可访问，不开放公网 3306。托管数据库按照提供商的权限配置和 CA 下载说明操作。
+
+### 12.3 私有连接配置与部署前检查
+
+把配置放在工程外，仅允许运行用户读取，权限 0600。示例中的 CA 文件必须是可信数据库 CA，使用真实证书匹配的 DNS 主机名。替换全部占位符：
+
+```json
+{
+  "host": "db.example.internal",
+  "port": 3306,
+  "ca": "/absolute/private/mysql-ca.pem",
+  "user": "moraine_api",
+  "password": "<专用数据库账号密码>",
+  "schema": "moraine_app",
+  "accounts": [
+    {"id": 1, "role": "admin", "token_sha256": "<64字符SHA256摘要>"}
+  ]
+}
+```
+
+用 moraine web account-token --id 1 --role admin 生成登录令牌与摘要（见第 5 章）。密码和原始登录令牌都不应进入源码、日志、截图或 Git；数据库登录和业务 API 登录是两套凭据。
+
+```sh
+chmod 600 /absolute/private/database.json
+moraine web check-config --project . \
+  --config /absolute/private/database.json --mysql-tls
+moraine project build --locked
+./.moraine/admin /absolute/private/database.json
+```
+
+check-config 校验配置格式、能力声明、端口和 CA 内容，输出脱敏摘要，明确不会连接数据库。第二个终端请求 http://127.0.0.1:8765/health 和 /ready，前者只表示 HTTP 存活，后者发出真实数据库查询。任一数据库认证、证书或网络故障会使 /ready 失败，不会切回 Socket 或明文 TCP。修改私有连接配置后重启进程。
+
+### 12.4 HTTPS 部署与原生交付
+
+在带 MySQL 客户端开发库的目标平台构建；目前验证在本机隔离环境，不能使用 Mac 二进制直接部署到 Linux。目标机器不需要 Python、Clang 或 Moraine SDK 来运行导出的原生二进制，但需要匹配的 MySQL 客户端动态库及其系统依赖。
+
+先用锁定工程做前台 HTTPS 联调：
+
+```sh
+moraine web serve --project . --config /absolute/private/database.json \
+  --mysql-tls --cert /absolute/private/server-chain.pem \
+  --key /absolute/private/server-key.pem --hostname localhost --port 8443 \
+  --ca /absolute/private/test-ca.pem
+```
+
+服务器证书与数据库 CA 是不同概念。启动器验证服务 HTTPS 证书，同时在对代理报告 ready 之前执行真实 TLS 数据库 /ready 检查；不满足则退出并回收本次进程。代理只监听本机回环，尚不代表完成公网生产发布。
+
+导出不含凭据的原生 API（输出目录必须尚不存在）：
+
+```sh
+moraine web export --project . -o ./release --deploy-guide
+```
+
+导出目录包含 api、schema.sql、openapi.json 和 manifest.json（目标平台/CPU、权限、支持的数据库连接方式和文件摘要）。可选 --deploy-guide 要求启用 MySQL TLS 的模板及固定端口，同时生成 database.tls.example.json、moraine-api.service.example、nginx-moraine-api.conf.example 和 DEPLOY.md，所有文件均无真实凭据并列入摘要清单。示例需要更换域名、证书路径及账号，不能直接启用。默认不加此选项时保留原来的四个文件。先核对清单，将 api 安装到受控服务目录，另行配置运行用户拥有的私有 JSON 和 CA 文件。固定监听端口的服务可由 Linux systemd 等进程管理器运行。外部 Nginx / 负载均衡器负责公网 HTTPS、安全的 Host 转发、限流、防火墙、监控和证书续期，API 本体只监听回环。没有自动部署或修改任何线上系统的步骤。
+
+生产验收仍包括目标 Linux 实机、真实云数据库的网络与 CA、备份恢复、监控告警、负载测试、身份安全和增量迁移。不要把本机回环验收等同于完整生产验收。

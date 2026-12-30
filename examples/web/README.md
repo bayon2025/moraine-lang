@@ -10,6 +10,10 @@ moraine web demo
 
 演示创建 zh-shop 工程，编译原生程序，在独立临时 MySQL 的 Unix socket 上建表，用随机令牌通过 HTTP 创建用户、普通订单、商品和采购单，再查询并核对内容。演示还会创建第二个用户、修改姓名、读回核对、删除并检查剩余用户。演示同时核验统一分页、关联包含及订单详情。退出时关闭服务并清理临时数据，不读取现有数据库配置。
 
+## 标准独立 MySQL 与部署（0.162.0 开发中）
+
+使用 `moraine new admin --template zh-admin --mysql-tls` 或 zh-office，按 [第 12 章](../../BACKEND-TUTORIAL.md) 配置真实业务库。相同工程支持私有 Socket 和显式 host/port/CA 的 TCP/TLS，不允许两种字段同时存在，不自动初始化线上数据或降级连接。部署前使用 `moraine web check-config --mysql-tls` 并给出实际项目及私有配置；HTTPS serve 在报告 ready 前验证实际数据库就绪。
+
 ## 中文团队管理后台
 
 先运行 `moraine web admin-demo`。需要已安装的 Oracle MySQL 8.x、mysql_config 和本机编译工具链。演示在临时目录创建数据库和服务，用 HTTP 检查登录、角色权限、团队和成员操作、事务冲突、断线恢复与注销。演示只启动和停止自己的临时数据库，退出后清理数据。

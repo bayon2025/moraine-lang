@@ -61,10 +61,12 @@ def new_project(argv):
                            help="start with the Chinese frontend")
     templates.add_argument("--template", help="see moraine quickstart list")
     parser.add_argument("--port", type=int, help="local server port for web, shop or development service templates")
+    parser.add_argument("--mysql-tls", action="store_true", help="enable explicit verified MySQL TCP/TLS configuration in zh-admin or zh-office")
     args = parser.parse_args(argv)
     port = [] if args.port is None else ["--port", str(args.port)]
+    database = ["--mysql-tls"] if args.mysql_tls else []
     return subprocess.call([sys.executable, "-E","-s","-S","-B","-X","pycache_prefix=/dev/null", str(ROOT.parent / "tools/quickstart.py"),
-                            "create", args.template or "starter", *port, "--", args.directory])
+                            "create", args.template or "starter", *port, *database, "--", args.directory])
 
 
 def run_project(argv, native):

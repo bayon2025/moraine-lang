@@ -1,5 +1,7 @@
 # Moraine
 
+**下一版 0.162.0 开发中（尚未发布）**：中文后台可明确启用 MySQL TCP/TLS、同一工程切换专用 Socket 与独立数据库、部署前配置检查和真实数据库就绪校验。见 [开发与部署手册第 12 章](BACKEND-TUTORIAL.md#12-从专用开发库到独立-mysql-服务器01620-开发中)。在线安装仍为 0.161.0。
+
 0.161.0 提供签名源码 SDK 和 Web 0.12.0。由 0.151.0 或更早版本升级，请重新运行[网络安装命令](INSTALL.md#网络安装)。[在线手册第 11 章](https://bayon2025.github.io/moraine-lang/web.html#ch11)介绍升级、回退和新功能。
 
 开发者预览版 0.161.0 支持中文团队工作台、多团队授权、账号令牌轮换、16 MiB 文件传输和原生 API 导出。在线安装后运行 `moraine doctor --web` 检查工具，准备 Oracle MySQL 8 和 Nginx 后运行 `moraine web office-demo`。详见 [Web 手册第 10 章](BACKEND-TUTORIAL.md)。[在线阅读](https://bayon2025.github.io/moraine-lang/web.html#ch10)
