@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="在线安装 Moraine 开发者预览版，创建中文项目，从签名仓库获取 Web 和 ORM 扩展。">
-  <title>安装 Moraine 0.130.0 · 开发者预览版</title>
+  <title>安装 Moraine 0.130.1 · 开发者预览版</title>
   <style>
     :root {
       --ink: #132f33;
@@ -132,7 +132,7 @@
         <path fill="#0d5751" d="m245 240 60-34 45-12 6-62 52 39 34-7 38-36v112z"/>
         <path fill="#123e40" d="m280 240 85-12 16-15 54-5 45-26v58z"/>
       </svg>
-      <div class="release">开发者预览版 · v0.130.0</div>
+      <div class="release">开发者预览版 · v0.130.1</div>
       <h1>安装 Moraine</h1>
       <p>无需克隆源码或预装 SDK。准备好 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl，即可在终端运行下方命令。</p>
       <div class="platform">darwin-arm64, darwin-x86_64, linux-x86_64</div>
@@ -148,7 +148,7 @@
   trap &#x27;rm -rf &quot;$d&quot;&#x27; EXIT
   cd &quot;$d&quot; || exit 1
   curl -q -fsS --proto &#x27;=https&#x27; --max-time 90 https://bayon2025.github.io/moraine-lang/install.pyz -o install.pyz &amp;&amp;
-  python3 -I -S -c &#x27;import hashlib,sys; sys.exit(hashlib.sha256(open(&quot;install.pyz&quot;,&quot;rb&quot;).read()).hexdigest() != &quot;d21670d412fb5684f59eb73453f5627e2411e68889ff65452c5f7a0c0015376f&quot;)&#x27; &amp;&amp;
+  python3 -I -S -c &#x27;import hashlib,sys; sys.exit(hashlib.sha256(open(&quot;install.pyz&quot;,&quot;rb&quot;).read()).hexdigest() != &quot;f7d377c97d4ea1a8f74e55c265b0e835a7a7f5f31b78023c90ef606402da126f&quot;)&#x27; &amp;&amp;
   python3 -E -s -S -B -X pycache_prefix=/dev/null install.pyz
 ) &amp;&amp; export PATH=&quot;$HOME/.local/share/moraine/sdk/current:$PATH&quot;</code></pre>
       </div>
@@ -165,7 +165,7 @@
 cd hello
 moraine run</code></pre>
         <p>看到「你好，世界！」后，打开 <code>main.zh</code> 开始编程。</p>
-        <p><a href="moraine-language-0.130.0.vsix" download>下载 VS Code 扩展</a> · <a href="moraine-language-0.130.0.vsix.sha256">SHA-256</a> · <a href="moraine-language-0.130.0.vsix.sig" download>签名</a></p>
+        <p><a href="moraine-language-0.130.1.vsix" download>下载 VS Code 扩展</a> · <a href="moraine-language-0.130.1.vsix.sha256">SHA-256</a> · <a href="moraine-language-0.130.1.vsix.sig" download>签名</a></p>
       </section>
       <section>
         <h2>添加 Web 和 ORM</h2>
@@ -186,15 +186,15 @@ moraine add orm</code></pre>
       <h2>校验信息</h2>
       <p>安装器、SDK 和扩展仓库分别列出摘要或公钥指纹。请与发布者在其他可信渠道提供的值对照。</p>
       <dl>
-        <dt>安装器 SHA-256</dt><dd>d21670d412fb5684f59eb73453f5627e2411e68889ff65452c5f7a0c0015376f</dd>
+        <dt>安装器 SHA-256</dt><dd>f7d377c97d4ea1a8f74e55c265b0e835a7a7f5f31b78023c90ef606402da126f</dd>
         <dt>SDK 公钥指纹</dt><dd>6bc91c2a0a6e3f4fad95b88240bb59997509e26e2b07f4315b21cea31cd83de5</dd>
         <dt>扩展仓库公钥指纹</dt><dd>38c55cc82560d1f7a1c6612b98ddcc821c0cda6d88ba959da77e63190d9e0100</dd>
-        <dt>签名索引有效期至</dt><dd>2027-03-27 15:08 UTC</dd>
+        <dt>签名索引有效期至</dt><dd>2027-03-28 00:38 UTC</dd>
       </dl>
     </section>
   </main>
   <footer>
-    <span>Moraine · v0.130.0</span>
+    <span>Moraine · v0.130.1</span>
     <a href="https://github.com/bayon2025/moraine-lang">GitHub 源码与文档 ↗</a>
   </footer>
   <script>
