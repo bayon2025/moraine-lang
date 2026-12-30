@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="在线安装 Moraine 开发者预览版，创建中文项目，从签名仓库获取 Web 和 ORM 扩展。">
-  <title>Web 开发手册 · Moraine 0.161.0 · 开发者预览版</title>
+  <title>Web 开发手册 · Moraine 0.162.0 · 开发者预览版</title>
   <style>
     :root {
       --ink: #132f33;
@@ -139,7 +139,7 @@
       <a href="https://github.com/bayon2025/moraine-lang">GitHub ↗</a>
     </nav>
   </header>
-  <main class="book"><aside><b>Web · v0.161.0</b><a href="#ch1">1. 安装和确认环境</a><a href="#ch2">2. 第一个中文接口（无数据库）</a><a href="#ch3">3. 后台工程组织</a><a href="#ch4">4. 新增事项模型、读写接口</a><a href="#ch5">5. 专用数据库与私有配置</a><a href="#ch6">6. 运行、登录与验收</a><a href="#ch7">7. 本机 HTTPS 和故障诊断</a><a href="#ch8">8. 从签名仓库添加 Web 和 ORM</a><a href="#ch9">9. 维护者可复验的首次使用闭环</a><a href="#ch10">10. 中文团队工作台（0.159.0）</a><a href="#ch11">11. 升级与回退</a></aside><article><h1>Moraine Web 开发手册</h1>
+  <main class="book"><aside><b>Web · v0.162.0</b><a href="#ch1">1. 安装和确认环境</a><a href="#ch2">2. 第一个中文接口（无数据库）</a><a href="#ch3">3. 后台工程组织</a><a href="#ch4">4. 新增事项模型、读写接口</a><a href="#ch5">5. 专用数据库与私有配置</a><a href="#ch6">6. 运行、登录与验收</a><a href="#ch7">7. 本机 HTTPS 和故障诊断</a><a href="#ch8">8. 从签名仓库添加 Web 和 ORM</a><a href="#ch9">9. 维护者可复验的首次使用闭环</a><a href="#ch10">10. 中文团队工作台（0.159.0）</a><a href="#ch11">11. 升级与回退</a><a href="#ch12">12. 从专用开发库到独立 MySQL 服务器（0.162.0）</a></aside><article><h1>Moraine Web 开发手册</h1>
 <p>从一个返回 JSON 的中文接口开始，再做一个带角色权限的团队事项后台。前两个章节只用 SDK 和本机工具链。第 3 至 7 章使用专用测试数据库，所有练习请在新目录中完成。第 8 章单独演示网络扩展包。</p>
 <div class="scroll"><table>
 <tr><th>想完成的功能</th><th>从哪里开始</th><th>如何确认</th></tr>
@@ -149,16 +149,16 @@
 <tr><td>防止重复扣减</td><td>第 6 章，团队名额事务</td><td>重复创建返回 409，剩余名额不变</td></tr>
 <tr><td>本机 TLS 联调</td><td>第 7 章，HTTPS</td><td>验证证书并检查 /ready</td></tr>
 <tr><td>体验中文团队工作台</td><td>第 10 章，真实 MySQL 和浏览器</td><td>切换团队、管理授权和下载文件</td></tr>
-<tr><td>升级 SDK 和 Web 包</td><td>第 11 章，升级与回退</td><td>验证 0.161.0 并完成锁定构建</td></tr>
+<tr><td>升级 SDK 和 Web 包</td><td>第 11 章，升级与回退</td><td>验证 0.162.0 并完成锁定构建</td></tr>
 <tr><td>从仓库添加依赖</td><td>第 8 章，签名包</td><td>锁定检查通过</td></tr>
 </table></div>
 <h2 id="ch1">1. 安装和确认环境</h2>
 <p>从 0.151.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 <code>moraine versions --verify</code>。旧版项目请先备份，工作台数据库升级步骤见第 10 章。</p>
-<p>打开<a href="index.html">安装页</a>，复制适合当前版本的安装命令。Intel Mac（macOS 13+）推荐<a href="portable.html">独立安装</a>，无需自行安装 Python、编译器及 OpenSSL；其他支持平台的源码 SDK 需要自行准备 Python 3.11/3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。</p>
+<p>打开<a href="index.html">安装页</a>，复制适合当前版本的安装命令。Intel Mac（macOS 13+）推荐独立安装，工具链自带 Python、Clang 兼容编译器及 OpenSSL；其他支持平台的源码 SDK 需要自行准备 Python 3.11/3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。</p>
 <pre><code>moraine --version
 moraine doctor
 moraine frontend list</code></pre>
-<p>中文扩展列表应包含 <code>zh .zh installed</code>。Intel Mac 新版独立安装器自动配置稳定 zsh 命令路径，重新打开终端即可使用。已有 SDK 可重复运行新版安装入口修复 PATH，不再次下载。源码 SDK 使用下行；不同安装渠道不要混用 PATH。</p>
+<p>中文扩展列表应包含 <code>zh .zh installed</code>。Intel Mac 新版独立安装器会配置 zsh 稳定 PATH，新开的系统终端及更新后的代码工坊终端可以直接使用。旧安装可重复运行新版安装入口，无需再次下载。源码 SDK 安装器仅设置当前终端，新终端使用下行；不同渠道的 PATH 不要混用。</p>
 <pre><code>export PATH=&quot;$HOME/.local/share/moraine/sdk/current:$PATH&quot;</code></pre>
 <p>数据库章节需要 Oracle MySQL 8.x 服务端、客户端和开发库（mysql_config），HTTPS 章节还要 Nginx。其他安装方式见<a href="https://github.com/bayon2025/moraine-lang/blob/main/INSTALL.md">安装指南</a>。</p>
 <h2 id="ch2">2. 第一个中文接口（无数据库）</h2>
@@ -212,6 +212,7 @@ moraine project check --locked</code></pre>
 <tr><td>vendor/</td><td>局部扩展源码；不要手改已经锁定的包</td></tr>
 <tr><td>.moraine/</td><td>项目编译输出</td></tr>
 </table></div>
+<p>上面的模板会自动创建 main.zh、main.mor、moraine.json、moraine.lock、依赖目录、模型、路由表和初始 schema.sql，不需要手动新建这些文件。日常编写中文程序只改中文业务源码；涉及持久化结构时再编辑 models.json。不要复制或修改 main.mor 中自动生成的 zh_ 开头标识符，也不要手改 vendor 下已锁定的依赖。修改中文接口后按第 4 章生成路由、准备源码及编译。</p>
 <h2 id="ch4">4. 新增事项模型、读写接口</h2>
 <p>在 <code>models.json</code> 的 models 数组末尾加一个对象（注意逗号），把顶部 version 从 0.14.0 改为 0.15.0，这是练习工程自己的 ORM 包版本。</p>
 <pre><code>{&quot;name&quot;:&quot;Task&quot;,&quot;zh&quot;:&quot;事项&quot;,&quot;table&quot;:&quot;tasks&quot;,&quot;objects&quot;:true,&quot;fields&quot;:[
@@ -251,8 +252,8 @@ moraine zh prepare --project . --locked main.zh
 moraine project build --locked</code></pre>
 <p><code>统一分页</code> 返回 items、total、page 等分页数据。这里继续使用模板中已有的只读权限名，所有已登录人员可读、管理员可写；这不是按记录所有人授权。ID、标题、优先级经过严格解析及范围检查。</p>
 <h2 id="ch5">5. 专用数据库与私有配置</h2>
-<p>代码工坊中文后台工程点击运行，选择“启动专用开发库”，首次导入该工程 schema.sql 到独立私有库，停止后数据保留，后续运行复用。若 schema.sql 改变，需审核增量迁移；不会覆盖已存在的表。也可选择已有私有配置或打开手册。无需数据库的 zh-web 可直接运行。 工程工具 → 数据库管理显示 Socket、库名及独立管理账号；点击复制本机密码。Navicat 新建 MySQL 连接，主机 localhost，高级设置使用 Socket 文件。管理账号只管理本项目库，应用账号仍最小权限。停止工程会关闭专用实例，但保留数据。</p>
-<p>SDK 的本机数据库能力要求 <strong>canonical 私有 Unix socket</strong>：socket 与其直接父目录均由当前普通用户拥有，父目录权限 0700。系统 MySQL 的共享 /tmp/mysql.sock、mysql 用户拥有的 socket 或 TCP 连接不符合本模板的约束，不要通过 chmod、chown 或切换 root 来放宽它。</p>
+<p>代码工坊中文后台工程点击运行，选择“启动专用开发库”：首次为本工程新建独立 MySQL 私有实例并导入 schema.sql，停止服务后保留数据。之后运行直接复用，不自动覆盖已存在的表或导入新 schema。也可选择“查看官方配置手册”或“选择已有配置”，按以下步骤准备专用库及项目外私有 JSON。无需数据库的 zh-web 模板可直接运行。 工程工具 → 数据库管理可查看 Socket、数据库名及管理账号，点击复制本机密码。Navicat 新建 MySQL 连接，主机 localhost，高级设置使用 Socket 文件，无 TCP 端口。管理账号仅具备本项目库权限，与应用最小权限账号分离。停止工程会关闭专用数据库，数据保留；下次运行再连接。</p>
+<p>0.162.0 的默认本机后台模板要求 <strong>canonical 私有 Unix socket</strong>（0.162.0显式启用的 MySQL TLS 模板见第 12 章）：socket 与其直接父目录均由当前普通用户拥有，父目录权限 0700。系统 MySQL 的共享 /tmp/mysql.sock、mysql 用户拥有的 socket 或 TCP 连接不符合本模板的约束，不要通过 chmod、chown 或切换 root 来放宽它。</p>
 <h3>启动一个独立练习数据库</h3>
 <p>准备 Oracle MySQL 8.x 的 mysqld、mysql、mysql_config 和 OpenSSL；<code>command -v mysqld</code> 必须找到实际安装的 8.x。以下脚本只创建自己的全新临时数据目录、私有 socket 和专用练习库，不连接、不启动、不停止已有 MySQL 实例，不监听 TCP。脚本不需要 sudo，保持当前普通登录用户执行。练习结束后停止并清除自己的临时数据库；需要持久化数据的正式开发请另行设计受支持的私有实例，勿直接套用这个销毁式脚本。</p>
 <p>在已生成 schema.sql 的 team-api 工程目录，将下面保存为 <code>course-db.sh</code>，执行 <code>bash course-db.sh</code>，保持此终端打开。所有宿主配置、登录路径和临时数据均独立。脚本中的初始密码为空的 root 仅用于引导独占私有 socket，不能用于共享主机或公网；应用使用随机密码及仅练习库 DML 权限的 course_api。</p>
@@ -554,18 +555,18 @@ cd ../office-api
 moraine orm generate selected.json -o selected-models</code></pre>
 <p>条件相当于 <code>team_id = ? AND (id = ? OR name = ?)</code>。--any 需要两个以上本表条件，全部过滤项合计不超过七个。外键关联条件可放在 --where。项目使用新接口前按第 4 章替换模型包并重新锁定。</p>
 <h2 id="ch11">11. 升级与回退</h2>
-<p>从 0.151.0 或更早的网络版升级，请在 <a href="index.html">安装页</a> 重新运行一行安装命令。旧管理器无法识别新增的 HTTP 对照实验文件。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供独立工具链开发者预览（无需自行安装 Python、Clang、OpenSSL），<a href="portable.html">从零安装手册</a>。Apple Silicon 与 Linux 的独立发行仍待验证。</p>
+<p>从 0.151.0 或更早的网络版升级，请在 <a href="index.html">安装页</a> 重新运行一行安装命令。旧管理器无法识别新增的 HTTP 对照实验文件。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供<a href="https://github.com/bayon2025/moraine-lang/blob/main/INSTALL.md">独立工具链预览</a>，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。</p>
 <h3>确认版本和扩展</h3>
 <pre><code>export PATH=&quot;$HOME/.local/share/moraine/sdk/current:$PATH&quot;
 moraine versions --verify
 moraine --version
 moraine registry sync
 moraine search web</code></pre>
-<p>确认当前版本为 0.161.0，搜索结果包含 Web 0.12.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。</p>
+<p>确认当前版本为 0.162.0，搜索结果包含 Web 0.12.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。</p>
 <pre><code>moraine update web --online --dry-run
 moraine update web --online
 moraine project build --locked</code></pre>
-<p>需要回退时，先用 <code>moraine versions --verify</code> 确认安装记录。若仍保留 0.151.0，可运行 <code>moraine rollback --version 0.151.0</code>。切回新版请直接运行 <code>&quot;$HOME/.local/share/moraine/sdk/versions/0.161.0/moraine&quot; use 0.161.0</code>。切换 SDK 不会恢复项目文件、锁文件或数据库。</p>
+<p>需要回退时，先用 <code>moraine versions --verify</code> 确认安装记录。若仍保留 0.151.0，可运行 <code>moraine rollback --version 0.151.0</code>。切回新版请直接运行 <code>&quot;$HOME/.local/share/moraine/sdk/versions/0.162.0/moraine&quot; use 0.162.0</code>。切换 SDK 不会恢复项目文件、锁文件或数据库。</p>
 <h3>处理过载和数据库断线</h3>
 <p>启用 <code>MORAINE_WORKER_QUEUE=1</code> 后，可用 <code>MORAINE_QUEUE_MS=50</code> 将等待限制在 50 毫秒。有效范围为 1 至 100，默认 100。Web 0.12.0 在 503 响应中提示等待一秒。遇到写入超时或提交失败先核对业务记录，避免重复提交。</p>
 <p>原生项目可用 <code>std:mysql</code> 的 <code>pool_replace</code> 替换空闲连接池。需提供新凭据并预留新池所需的连接槽，成功后使用返回的新池编号。详情见<a href="https://github.com/bayon2025/moraine-lang/blob/main/USER-MANUAL.md">使用手册</a>。</p>
@@ -575,8 +576,54 @@ moraine project build --locked</code></pre>
   &quot;project&quot;: {&quot;title&quot;: &quot;user_id.name&quot;},
   &quot;groups&quot;: [[&quot;user_id&quot;, [&quot;id&quot;, &quot;&gt;&quot;]], [[&quot;amount&quot;, &quot;&gt;=&quot;], &quot;title&quot;]]
 }</code></pre>
-<p>更多示例见 <a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/orm/README.md">ORM 指南</a>、<a href="https://github.com/bayon2025/moraine-lang/blob/main/REGISTRY.md">社区签名仓库与版本撤回</a>和<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/backend-labs/README.md">本机压测与三语言 HTTP 对照</a>。</p></article></main><footer>
-    <span>Moraine · v0.161.0</span>
+<p>更多示例见 <a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/orm/README.md">ORM 指南</a>、<a href="https://github.com/bayon2025/moraine-lang/blob/main/REGISTRY.md">社区签名仓库与版本撤回</a>和<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/backend-labs/README.md">本机压测与三语言 HTTP 对照</a>。</p>
+<h2 id="ch12">12. 从专用开发库到独立 MySQL 服务器（0.162.0）</h2>
+<p>本节需要 0.162.0 SDK。请先运行 <code>moraine --version</code>。如果代码工坊仍使用 0.161.0，请在独立终端使用新版命令生成新工程。升级 SDK 不会重写已有项目，旧模板仅修改 JSON 无法启用 TLS。请对照新工程迁移业务代码与配置，保留原工程和数据库备份。线上数据库、账号和授权由部署方提前准备。</p>
+<h3>12.1 创建可切换连接方式的后台工程</h3>
+<pre><code>moraine new team-api --template zh-admin --mysql-tls --port 8765
+cd team-api
+moraine project check --locked</code></pre>
+<p>完整团队工作台可用 zh-office 模板配合同一选项。该选项明确声明 db.mysql.local 和 db.mysql.tls，两种连接方式按私有配置选择，不自动尝试另一种方式。未选此选项的旧模板行为保持不变。</p>
+<p>本地仍能使用上文的私有 socket 配置；需要 TCP 时必须提供 host、port 和 ca，且不能同时提供 socket。应用只使用明确的库名、受限运行账号与可信 CA；不会自动扫描本机数据库，不支持关闭证书校验或明文 TCP 回退。</p>
+<h3>12.2 在独立数据库服务器准备业务库</h3>
+<p>由数据库管理员在已安装的 Oracle MySQL 8 或兼容的已验收服务中创建专用空库，导入本工程 schema.sql，创建只允许业务服务器连入的运行账号。以下为示意，替换账号来源地址、数据库名和高强度随机密码：</p>
+<pre><code>CREATE DATABASE moraine_app CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+CREATE USER &#x27;moraine_api&#x27;@&#x27;&lt;API服务器私网IP&gt;&#x27; IDENTIFIED BY &#x27;&lt;随机密码&gt;&#x27; REQUIRE SSL;
+GRANT SELECT, INSERT, UPDATE, DELETE ON moraine_app.* TO &#x27;moraine_api&#x27;@&#x27;&lt;API服务器私网IP&gt;&#x27;;</code></pre>
+<p>使用数据库管理账号导入 schema.sql，运行账号不需要建表权限。已有库请先备份、审核并实际执行增量迁移，而不是重新运行整份 schema.sql。使用 Navicat 或 mysql 客户端管理数据库；验证数据库仅在计划的私网及防火墙范围内可访问，不开放公网 3306。托管数据库按照提供商的权限配置和 CA 下载说明操作。</p>
+<h3>12.3 私有连接配置与部署前检查</h3>
+<p>把配置放在工程外，仅允许运行用户读取，权限 0600。示例中的 CA 文件必须是可信数据库 CA，使用真实证书匹配的 DNS 主机名。替换全部占位符：</p>
+<pre><code>{
+  &quot;host&quot;: &quot;db.example.internal&quot;,
+  &quot;port&quot;: 3306,
+  &quot;ca&quot;: &quot;/absolute/private/mysql-ca.pem&quot;,
+  &quot;user&quot;: &quot;moraine_api&quot;,
+  &quot;password&quot;: &quot;&lt;专用数据库账号密码&gt;&quot;,
+  &quot;schema&quot;: &quot;moraine_app&quot;,
+  &quot;accounts&quot;: [
+    {&quot;id&quot;: 1, &quot;role&quot;: &quot;admin&quot;, &quot;token_sha256&quot;: &quot;&lt;64字符SHA256摘要&gt;&quot;}
+  ]
+}</code></pre>
+<p>用 moraine web account-token --id 1 --role admin 生成登录令牌与摘要（见第 5 章）。密码和原始登录令牌都不应进入源码、日志、截图或 Git；数据库登录和业务 API 登录是两套凭据。</p>
+<pre><code>chmod 600 /absolute/private/database.json
+moraine web check-config --project . \
+  --config /absolute/private/database.json --mysql-tls
+moraine project build --locked
+./.moraine/admin /absolute/private/database.json</code></pre>
+<p>check-config 校验配置格式、能力声明、端口和 CA 内容，输出脱敏摘要，明确不会连接数据库。第二个终端请求 http://127.0.0.1:8765/health 和 /ready，前者只表示 HTTP 存活，后者发出真实数据库查询。任一数据库认证、证书或网络故障会使 /ready 失败，不会切回 Socket 或明文 TCP。修改私有连接配置后重启进程。</p>
+<h3>12.4 HTTPS 部署与原生交付</h3>
+<p>在带 MySQL 客户端开发库的目标平台构建；目前验证在本机隔离环境，不能使用 Mac 二进制直接部署到 Linux。目标机器不需要 Python、Clang 或 Moraine SDK 来运行导出的原生二进制，但需要匹配的 MySQL 客户端动态库及其系统依赖。</p>
+<p>先用锁定工程做前台 HTTPS 联调：</p>
+<pre><code>moraine web serve --project . --config /absolute/private/database.json \
+  --mysql-tls --cert /absolute/private/server-chain.pem \
+  --key /absolute/private/server-key.pem --hostname localhost --port 8443 \
+  --ca /absolute/private/test-ca.pem</code></pre>
+<p>服务器证书与数据库 CA 是不同概念。启动器验证服务 HTTPS 证书，同时在对代理报告 ready 之前执行真实 TLS 数据库 /ready 检查；不满足则退出并回收本次进程。代理只监听本机回环，尚不代表完成公网生产发布。</p>
+<p>导出不含凭据的原生 API（输出目录必须尚不存在）：</p>
+<pre><code>moraine web export --project . -o ./release --deploy-guide</code></pre>
+<p>导出目录包含 api、schema.sql、openapi.json 和 manifest.json（目标平台/CPU、权限、支持的数据库连接方式和文件摘要）。可选 --deploy-guide 要求启用 MySQL TLS 的模板及固定端口，同时生成 database.tls.example.json、moraine-api.service.example、nginx-moraine-api.conf.example 和 DEPLOY.md，所有文件均无真实凭据并列入摘要清单。示例需要更换域名、证书路径及账号，不能直接启用。默认不加此选项时保留原来的四个文件。先核对清单，将 api 安装到受控服务目录，另行配置运行用户拥有的私有 JSON 和 CA 文件。固定监听端口的服务可由 Linux systemd 等进程管理器运行。外部 Nginx / 负载均衡器负责公网 HTTPS、安全的 Host 转发、限流、防火墙、监控和证书续期，API 本体只监听回环。没有自动部署或修改任何线上系统的步骤。</p>
+<p>生产验收仍包括目标 Linux 实机、真实云数据库的网络与 CA、备份恢复、监控告警、负载测试、身份安全和增量迁移。不要把本机回环验收等同于完整生产验收。</p></article></main><footer>
+    <span>Moraine · v0.162.0</span>
     <a href="https://github.com/bayon2025/moraine-lang">GitHub 源码与文档 ↗</a>
   </footer>
   <script>

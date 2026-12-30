@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="在线安装 Moraine 开发者预览版，创建中文项目，从签名仓库获取 Web 和 ORM 扩展。">
-  <title>安装 Moraine 0.161.0 · 开发者预览版</title>
+  <title>安装 Moraine 0.162.0 · 开发者预览版</title>
   <style>
     :root {
       --ink: #132f33;
@@ -153,23 +153,12 @@
         <path fill="#0d5751" d="m245 240 60-34 45-12 6-62 52 39 34-7 38-36v112z"/>
         <path fill="#123e40" d="m280 240 85-12 16-15 54-5 45-26v58z"/>
       </svg>
-      <div class="release">开发者预览版 · v0.161.0</div>
+      <div class="release">开发者预览版 · v0.162.0</div>
       <h1>安装 Moraine</h1>
       <p>用中文编写 Web API，从第一个 JSON 接口到多团队后台。<a href="web.html">阅读 Web 开发手册 →</a></p>
       <div class="platform">darwin-arm64, darwin-x86_64, linux-x86_64</div>
     </div>
-    <section id="portable" aria-label="Intel Mac 独立安装">
-      <h2>独立安装 · Intel Mac 推荐</h2>
-      <p>macOS 13+（x86_64） · 约 74 MB · 开发者预览。自带 Python 3.12.16、Zig 编译器与 OpenSSL 3.5.10 LTS，无需自行安装这三项。无需 Git Clone 或登录。</p>
-      <div class="terminal" style="margin-top:14px">
-        <div class="bar"><span><span aria-hidden="true" class="prompt">&gt;_</span>一条命令安装 · Bash / Zsh</span><button id="copy-portable" type="button" hidden aria-live="polite">复制命令</button></div>
-        <pre><code id="portable-command">(set -o pipefail &amp;&amp; curl -qfsS https://bayon2025.github.io/moraine-lang/install-intel.sh | sh) &amp;&amp; export PATH=&quot;$HOME/.local/share/moraine/portable/current/bin:$PATH&quot;</code></pre>
-      </div>
-      <div class="links"><a href="portable.html">从零创建第一个中文接口 →</a><a href="moraine-0.161.0-darwin-x86_64-portable.tar.gz">下载完整便携归档 ↓</a><a href="moraine-0.161.0-darwin-x86_64-portable.tar.gz.sha256">SHA-256</a><a href="moraine-0.161.0-darwin-x86_64-portable.tar.gz.sig">发行签名</a><a href="portable-intel-provenance.json">来源及依赖清单</a></div>
-      <p>安装器核验整个归档、发行签名及 SDK/扩展签名。只在用户目录安装，不更改系统工具；新版入口自动配置 zsh 的稳定命令路径，已有 SDK 会复用。重新打开系统终端或代码工坊终端即可使用。Apple Silicon 与 Linux 的独立包尚未发布；可使用下方源码 SDK。此 CLI 预览未进行 Apple Developer ID 公证。</p>
-    </section>
-    <section aria-label="在线安装源码 SDK">
-      <h2 style="margin:22px 0 10px">源码 SDK · 其他支持平台 / 进阶用户</h2>
+    <section aria-label="在线安装">
       <div class="terminal">
         <div class="bar">
           <span><span aria-hidden="true" class="prompt">&gt;_</span>在线安装源码 SDK · Bash / Zsh</span>
@@ -179,9 +168,10 @@
       </div>
       <div class="links">
         <p>源码 SDK 环境要求 · Python 3.11 或 3.12、Clang、OpenSSL 3、curl</p>
-        <a href="https://bayon2025.github.io/moraine-lang/install.pyz" download>下载安装器 ↓</a>
+        <a href="https://bayon2025.github.io/moraine-lang/install-0.162.0.pyz" download>下载安装器 ↓</a>
       </div>
-
+      <p><a href="web.html#ch12">第 12 章 · 配置已有 MySQL 数据库并部署中文后台</a></p>
+      <p><strong>免系统工具依赖的独立工具链：</strong>Intel Mac（macOS 13+）独立工具链开发者预览已公开，包含 Python、编译器及 OpenSSL，自动配置 zsh 稳定命令路径；其他平台独立包尚待实机验证。<a href="https://bayon2025.github.io/moraine-lang/portable.html">从零独立安装 →</a></p>
       <p>从 0.151.0 或更早的网络版升级，请重新运行上方命令，再执行 <code>moraine versions --verify</code>。<a href="web.html#ch11">升级、回退与新版功能</a>。快速安装会执行<a href="install.sh">本站脚本</a>，并为当前终端设置 PATH。<a href="web.html#ch1">新终端配置</a></p>
       <details>
         <summary>手动校验安装器</summary>
@@ -195,8 +185,8 @@
   d=$(mktemp -d) || exit 1
   trap &#x27;rm -rf &quot;$d&quot;&#x27; EXIT
   cd &quot;$d&quot; || exit 1
-  curl -q -fsS --proto &#x27;=https&#x27; --max-time 90 https://bayon2025.github.io/moraine-lang/install.pyz -o install.pyz &amp;&amp;
-  python3 -I -S -c &#x27;import hashlib,sys; sys.exit(hashlib.sha256(open(&quot;install.pyz&quot;,&quot;rb&quot;).read()).hexdigest() != &quot;45b5f97a0a971932e7337d5e6a87c180aab5f21a44db3b07671b26e60799e3a1&quot;)&#x27; ||
+  curl -q -fsS --proto &#x27;=https&#x27; --max-time 90 https://bayon2025.github.io/moraine-lang/install-0.162.0.pyz -o install.pyz &amp;&amp;
+  python3 -I -S -c &#x27;import hashlib,sys; sys.exit(hashlib.sha256(open(&quot;install.pyz&quot;,&quot;rb&quot;).read()).hexdigest() != &quot;c7efd67f0cead433d9e672902c7b0bc1dca362ec949e09ea092fd767e80d9268&quot;)&#x27; ||
     { echo &quot;Moraine: download or SHA-256 verification failed&quot; &gt;&amp;2; exit 1; }
   python3 -E -s -S -B -X pycache_prefix=/dev/null install.pyz
 ) &amp;&amp; export PATH=&quot;$HOME/.local/share/moraine/sdk/current:$PATH&quot;</code></pre>
@@ -211,7 +201,7 @@ cd hello-api
 moraine project build --locked
 ./.moraine/server</code></pre>
         <p>编辑 <code>main.zh</code>，<a href="web.html#ch2">添加自己的路由 →</a></p>
-        <p><a href="moraine-language-0.161.0.vsix" download>下载 VS Code 扩展</a> · <a href="moraine-language-0.161.0.vsix.sha256">SHA-256</a> · <a href="moraine-language-0.161.0.vsix.sig" download>签名</a></p>
+        <p><a href="moraine-language-0.162.0.vsix" download>下载 VS Code 扩展</a> · <a href="moraine-language-0.162.0.vsix.sha256">SHA-256</a> · <a href="moraine-language-0.162.0.vsix.sig" download>签名</a></p>
       </section>
       <section>
         <h2>测试第一个接口</h2>
@@ -239,23 +229,21 @@ moraine web office-demo</code></pre>
       <h2>校验信息</h2>
       <p>安装器、SDK 和扩展仓库分别列出摘要或公钥指纹。请与发布者在其他可信渠道提供的值对照。</p>
       <dl>
-        <dt>Intel 独立安装器 SHA-256</dt><dd>ac2d73fdf617f135791a3fca130af7a9d1ec512681a44127d5f0187d8f3ab501</dd>
-        <dt>Intel 便携归档 SHA-256</dt><dd>4a24f6966f98f86bda7d67f92fc32b33be97b8d7622ed9a84c8d97b2ac08b061</dd>
-        <dt>安装器 SHA-256</dt><dd>45b5f97a0a971932e7337d5e6a87c180aab5f21a44db3b07671b26e60799e3a1</dd>
+        <dt>安装器 SHA-256</dt><dd>c7efd67f0cead433d9e672902c7b0bc1dca362ec949e09ea092fd767e80d9268</dd>
         <dt>SDK 公钥指纹</dt><dd>6bc91c2a0a6e3f4fad95b88240bb59997509e26e2b07f4315b21cea31cd83de5</dd>
         <dt>扩展仓库公钥指纹</dt><dd>38c55cc82560d1f7a1c6612b98ddcc821c0cda6d88ba959da77e63190d9e0100</dd>
-        <dt>签名索引有效期至</dt><dd>2027-03-28 05:17 UTC</dd>
+        <dt>签名索引有效期至</dt><dd>2027-03-29 07:58 UTC</dd>
       </dl>
     </section>
   </main>
   <footer>
-    <span>Moraine · v0.161.0</span>
+    <span>Moraine · v0.162.0</span>
     <a href="https://github.com/bayon2025/moraine-lang">GitHub 源码与文档 ↗</a>
   </footer>
   <script>
     document.querySelectorAll("pre > code").forEach(command => {
-      const primary = command.id === "command" || command.id === "portable-command";
-      const button = primary ? document.getElementById(command.id === "portable-command" ? "copy-portable" : "copy") : document.createElement("button");
+      const primary = command.id === "command";
+      const button = primary ? document.getElementById("copy") : document.createElement("button");
       if (!primary) {
         if (!command.closest("article, details")) return;
         command.before(button);
