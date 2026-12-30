@@ -64,6 +64,7 @@ tests/test_web.py
 tests/test_admin.py
 tests/test_backend_labs.py
 examples/backend-labs/compare.py
+examples/backend-labs/http_compare.py
 examples/backend-labs/create.py
 examples/backend-labs/measure.py
 examples/backend-labs/sustained.py

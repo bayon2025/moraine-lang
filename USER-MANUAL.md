@@ -295,3 +295,7 @@ Web 0.12.0 的 503 提示等待一秒。非幂等写入需先核对结果。std:
 ## 0.158.0 · 社区发布者可签名撤回版本并保留审计记录
 
 自建仓库使用 registry publish --withdraw 包名@版本，详见 REGISTRY.md。
+
+## 0.159.0 · 三语言 HTTP 对照与安装回归
+
+运行 `python3 -B examples/backend-labs/http_compare.py`。详见实验手册的本机 HTTP 对照。

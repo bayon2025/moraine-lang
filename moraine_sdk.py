@@ -192,6 +192,7 @@ def switch(root,version):
 # Paths introduced after the first managed SDK. This only applies to existing
 # receipts. Newly downloaded archives still require the entire active inventory.
 RECEIPT_ADDITIONS = {
+    (0,159,0): {"examples/backend-labs/http_compare.py"},
     (0,102,0): {"moraine_dev.py","tests/test_dev.py"},
     (0,120,0): {"examples/web/admin/main.zh","examples/web/admin/models.json",
                 "examples/web/admin/moraine.json","examples/web/admin/routes.json","tests/test_admin.py"},

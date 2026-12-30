@@ -217,7 +217,7 @@ MORAINE_WORKER_QUEUE=1 MORAINE_WORKER_REUSE=1 python3 examples/backend-labs/sust
 MORAINE_WORKER_QUEUE=1 MORAINE_WORKER_REUSE=1 python3 examples/backend-labs/sustained.py --lab tickets --workers 8 --duration 200 --batch 8 --strict --max-rss-mib 128 --max-p95-ms 150
 ```
 
---strict 检查采样到的业务连接数是否超过工作进程上限，开启复用时还需观察到复用事件。RSS 统计整个服务进程树，每秒采样，可能重复计入共享页或漏掉短峰。单轮 60 至 600 秒，工单初始行数须覆盖全部计划写入。600 秒可用 --rate 40 --rows 5000。
+--strict 检查采样到的业务连接数是否超过工作进程上限，开启复用时还需观察到复用事件。RSS 统计整个服务进程树，每秒采样，可能重复计入共享页或漏掉短峰。单轮 60 至 3600 秒，工单初始行数须覆盖全部计划写入。600 秒可用 --rate 40 --rows 5000。
 
 ## 三语言订单查询对照（0.148 起）
 
@@ -235,3 +235,7 @@ MORAINE_WORKER_QUEUE=1 MORAINE_WORKER_REUSE=1 python3 examples/backend-labs/sust
 ```
 
 脚本在临时目录构建三个客户端，使用独立的临时数据库。各客户端串行查询 1,000 个订单编号共五轮，每次准备、绑定、查询并关闭语句，每个进程校验金额总和 2,502,500。先预热一轮，再轮换顺序测三轮。wall_ms 包含进程启动、驱动初始化、连接和关闭，不含编译。驱动实现与版本影响结果，本实验不涉及 HTTP、并发、写入或吞吐极限。
+
+## 本机 HTTP 对照
+
+运行 `python3 -B examples/backend-labs/http_compare.py`，需已有 Go 和 Node.js。每种服务启动三次，轮换顺序，四并发预热 4 次、测量 48 次，逐次新建连接并检查 /health 的状态与 JSON。客户端使用 Python，包含客户端调度开销。测量结束采样单进程 RSS，构建时间使用现有编译器缓存。zh-web 有访问日志与限流，Go 和 Node 为最小处理程序。结果仅用于短程验收。

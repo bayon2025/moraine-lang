@@ -127,13 +127,17 @@ class OnlineSiteTests(unittest.TestCase):
             self.assertFalse(os.path.lexists(current))
             if os.environ.get("TEST_PORTABLE"):
                 archive = Path(os.environ["TEST_PORTABLE"]).resolve()
-                os.link(archive, site/archive.name)
+                shutil.copyfile(archive, site/archive.name)
                 env["MORAINE_TEST_CA"] = str(cert)
                 with archive.open("rb") as stream:
                     digest = hashlib.file_digest(stream,"sha256").hexdigest()
                 invoke("sh",CLI.parent/"tools/portable.sh",f"https://127.0.0.1:{port}/repo",
                        archive.name.split("-")[1],digest,expected.hex())
                 del env["MORAINE_TEST_CA"]
+                portable = home/".local/share/moraine/portable"/archive.name.split("-")[1]/"sdk/bin/moraine"
+                self.assertEqual(invoke(portable,"--version").strip(),"Moraine "+VERSION)
+                self.assertIn("web@",invoke(portable,"search","web"))
+                invoke(portable,"upgrade","--online","--dry-run")
             context = ssl.create_default_context(cafile=str(cert))
             client = http.client.HTTPSConnection("127.0.0.1", port, context=context, timeout=10)
             with contextlib.closing(client):

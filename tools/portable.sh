@@ -32,6 +32,7 @@ fetch install.pyz "$4"
 tar -xzf "$work/$archive" -C "$work"
 base=$work/moraine-$version
 export PATH="$base/engine/bin:$PATH"
+if [ -r /etc/ssl/cert.pem ]; then export SSL_CERT_FILE=/etc/ssl/cert.pem; fi
 unset SDKROOT ZIG_LIB_DIR ZIG_LIBC MORAINE_LLVM_LIBRARY
 set --
 if [ -n "${MORAINE_TEST_CA:-}" ]; then set -- --allow-loopback --ca-file "$MORAINE_TEST_CA"; fi
@@ -41,6 +42,7 @@ cat > "$base/bin/moraine" <<'LAUNCH'
 set -eu
 base=$(CDPATH= cd -P "${0%/*}/.." && pwd)
 export PATH="$base/engine/bin:$PATH"
+if [ -r /etc/ssl/cert.pem ]; then export SSL_CERT_FILE=/etc/ssl/cert.pem; fi
 unset SDKROOT ZIG_LIB_DIR ZIG_LIBC MORAINE_LLVM_LIBRARY
 exec "$base/python/bin/python3.12" -E -s -S -B -X pycache_prefix=/dev/null "$base/managed/current/moraine.py" "$@"
 LAUNCH
