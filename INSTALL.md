@@ -11,16 +11,16 @@
 签名开发者预览：Intel Mac x86_64，无需自行安装 Python、Clang、OpenSSL，也无需 Git Clone 或登录。使用系统终端、curl、tar 与 SHA-256。独立工具链约 74 MB，包含 Python 3.12.16、Zig 0.13.0、OpenSSL 3.5.10 LTS，Apple Silicon 与 Linux 独立包尚未发布。当前 CLI 包有发行者签名，未做 Apple Developer ID 公证；使用终端安装，不关闭系统安全机制。
 
 ~~~sh
-(set -o pipefail && curl -qfsS https://bayon2025.github.io/moraine-lang/install-portable-intel.sh | sh) && export PATH="$HOME/.local/share/moraine/portable/0.161.0/sdk/bin:$PATH"
+(set -o pipefail && curl -qfsS https://bayon2025.github.io/moraine-lang/install-intel.sh | sh) && export PATH="$HOME/.local/share/moraine/portable/current/bin:$PATH"
 ~~~
 
 按[从零开发指南](https://bayon2025.github.io/moraine-lang/portable.html)依次进行中文项目、签名扩展和实际 Web API。需要手动核验时，下载脚本并比对可信渠道的 SHA-256：
 
-- 独立安装脚本：`ac2d73fdf617f135791a3fca130af7a9d1ec512681a44127d5f0187d8f3ab501`
+- 原签名独立安装脚本（不配置 PATH）：`ac2d73fdf617f135791a3fca130af7a9d1ec512681a44127d5f0187d8f3ab501`
 - 便携归档：`4a24f6966f98f86bda7d67f92fc32b33be97b8d7622ed9a84c8d97b2ac08b061`
 - [依赖来源和许可](https://bayon2025.github.io/moraine-lang/portable-intel-provenance.json)
 
-安装到用户独立目录，不改变系统工具或 shell 配置。新终端重新设置 `export PATH="$HOME/.local/share/moraine/portable/0.161.0/sdk/bin:$PATH"`。工具链上面的 SDK 可通过 `moraine upgrade --online` 更新，已安装旧版时可回退。MySQL、Nginx 是后台示例的额外服务依赖，不属于语言核心工具链。
+安装到用户独立目录，不改变系统工具。上述新版安装入口仅追加带标记的 zsh PATH 配置（~/.zprofile 和 ~/.zshrc），已有 SDK 直接校验并复用；新终端可直接运行 `moraine --version`。Bash 本次终端已设置 PATH，如需永久设置可自行把 `export PATH="$HOME/.local/share/moraine/portable/current/bin:$PATH"` 加入 Bash 启动文件。旧版签名安装器（install-portable-intel.sh）仍保留且不编辑 shell 配置。新入口 SHA-256：`d6baf2e78c6d3bd597df22d2a6bcfcb30efa3915e1713a57e2ab97acdef768eb`。终端固定指向 portable/current/bin，SDK 更新在其 managed/current 内完成，不必改 PATH；工坊仍验证自身兼容版本，若升级到未适配版本须同步升级工坊。工具链上面的 SDK 可通过 `moraine upgrade --online` 更新，已安装旧版时可回退。MySQL、Nginx 是后台示例的额外服务依赖，不属于语言核心工具链。
 
 ## 网络安装
 

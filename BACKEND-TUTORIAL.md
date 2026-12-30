@@ -17,7 +17,7 @@
 
 从 0.151.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 `moraine versions --verify`。旧版项目请先备份，工作台数据库升级步骤见第 10 章。
 
-打开[安装页](https://bayon2025.github.io/moraine-lang/)，复制适合当前版本的安装命令。在 macOS 或 Linux 上准备 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。
+打开[安装页](https://bayon2025.github.io/moraine-lang/)，复制适合当前版本的安装命令。Intel Mac（macOS 13+）推荐独立安装，工具链自带 Python、Clang 兼容编译器及 OpenSSL；其他支持平台的源码 SDK 需要自行准备 Python 3.11/3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。
 
 ```sh
 moraine --version
@@ -25,7 +25,7 @@ moraine doctor
 moraine frontend list
 ```
 
-中文扩展列表应包含 `zh .zh installed`。新终端找不到命令时执行下行，也可以自行把它加入 zsh 的 ~/.zshrc 或 Bash 的 ~/.bashrc。安装器不会改写启动文件。
+中文扩展列表应包含 `zh .zh installed`。Intel Mac 新版独立安装器会配置 zsh 稳定 PATH，新开的系统终端及更新后的代码工坊终端可以直接使用。旧安装可重复运行新版安装入口，无需再次下载。源码 SDK 安装器仅设置当前终端，新终端使用下行；不同渠道的 PATH 不要混用。
 
 ```sh
 export PATH="$HOME/.local/share/moraine/sdk/current:$PATH"
@@ -177,6 +177,8 @@ moraine project build --locked
 `统一分页` 返回 items、total、page 等分页数据。这里继续使用模板中已有的只读权限名，所有已登录人员可读、管理员可写；这不是按记录所有人授权。ID、标题、优先级经过严格解析及范围检查。
 
 ## 5. 专用数据库与私有配置
+
+代码工坊中文后台工程点击运行，选择“启动专用开发库”：首次为本工程新建独立 MySQL 私有实例并导入 schema.sql，停止服务后保留数据。之后运行直接复用，不自动覆盖已存在的表或导入新 schema。也可选择“查看官方配置手册”或“选择已有配置”，按以下步骤准备专用库及项目外私有 JSON。无需数据库的 zh-web 模板可直接运行。 工程工具 → 数据库管理可查看 Socket、数据库名及管理账号，点击复制本机密码。Navicat 新建 MySQL 连接，主机 localhost，高级设置使用 Socket 文件，无 TCP 端口。管理账号仅具备本项目库权限，与应用最小权限账号分离。停止工程会关闭专用数据库，数据保留；下次运行再连接。
 
 SDK 的本机数据库能力要求 **canonical 私有 Unix socket**：socket 与其直接父目录均由当前普通用户拥有，父目录权限 0700。系统 MySQL 的共享 /tmp/mysql.sock、mysql 用户拥有的 socket 或 TCP 连接不符合本模板的约束，不要通过 chmod、chown 或切换 root 来放宽它。
 
@@ -644,7 +646,7 @@ moraine orm generate selected.json -o selected-models
 
 ## 11. 升级与回退
 
-从 0.151.0 或更早的网络版升级，请在 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行一行安装命令。旧管理器无法识别新增的 HTTP 对照实验文件。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供[独立工具链预览](https://bayon2025.github.io/moraine-lang/portable.html)，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。
+从 0.151.0 或更早的网络版升级，请在 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行一行安装命令。旧管理器无法识别新增的 HTTP 对照实验文件。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供[独立工具链预览](INSTALL.md)，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。
 
 ### 确认版本和扩展
 

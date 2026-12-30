@@ -4,7 +4,7 @@
 
 开发者预览版 0.161.0 支持中文团队工作台、多团队授权、账号令牌轮换、16 MiB 文件传输和原生 API 导出。在线安装后运行 `moraine doctor --web` 检查工具，准备 Oracle MySQL 8 和 Nginx 后运行 `moraine web office-demo`。详见 [Web 手册第 10 章](BACKEND-TUTORIAL.md)。[在线阅读](https://bayon2025.github.io/moraine-lang/web.html#ch10)
 
-**0.161.0 新功能**：成员调动、移除归还名额、成员操作审计、小附件目录。安装后运行 `moraine web office-demo`，按[后端手册第 10 章](BACKEND-TUTORIAL.md#10-中文团队工作台01590)体验。Intel Mac（macOS 13+）现可[独立安装](https://bayon2025.github.io/moraine-lang/portable.html)，无需自行安装 Python、Clang 或 OpenSSL；Apple Silicon 与 Linux x86_64 的独立包尚待实机验证。源码 SDK 三平台入口仍保留。
+**0.161.0 新功能**：成员调动、移除归还名额、成员操作审计、小附件目录。安装后运行 `moraine web office-demo`，按[后端手册第 10 章](BACKEND-TUTORIAL.md#10-中文团队工作台01590)体验。Intel Mac（macOS 13+）现可[独立安装](https://bayon2025.github.io/moraine-lang/portable.html)，无需自行安装 Python、Clang 或 OpenSSL；新版独立安装入口自动配置 zsh 的稳定命令路径，代码工坊与系统终端共用一次安装。Apple Silicon 与 Linux x86_64 的独立包尚待实机验证。源码 SDK 三平台入口仍保留。
 
 **[网络安装 / Install](https://bayon2025.github.io/moraine-lang/)** · [带摘要校验的安装命令](INSTALL.md#网络安装) · [签名扩展仓库](REGISTRY.md)
 
