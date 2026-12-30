@@ -50,6 +50,12 @@ class LabContracts(unittest.TestCase):
         with self.assertRaises(RuntimeError):load.enforce_budget(report,True,24)
         with self.assertRaises(RuntimeError):load.enforce_budget(dict(report,success=7),True,None)
         with self.assertRaises(RuntimeError):load.enforce_budget(dict(report,shutdown_survivors=1),True,None)
+        sampled=dict(report,workers=4,worker_reuse=True,observed_stage_metrics={"worker_reuse":{"count":1}},
+                     resources={"sample_count":1,"peak":{"lab_connections":4,"service_rss_kib":2048}})
+        load.enforce_budget(sampled,True,None,2)
+        with self.assertRaises(RuntimeError):load.enforce_budget(sampled,True,None,1)
+        with self.assertRaises(RuntimeError):load.enforce_budget(dict(sampled,workers=3),True,None)
+        with self.assertRaises(RuntimeError):load.enforce_budget(dict(sampled,observed_stage_metrics={}),True,None)
         self.assertEqual(load.percentile([1,2,3,4],.95),4)
         self.assertIsNone(load.percentile([], .5))
         self.assertEqual(load.cpu_seconds("1:02.34"),62.34)

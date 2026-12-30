@@ -317,7 +317,15 @@ def load(project,lab,schema,user,db,config,secret,tls,duration,rate,rows,batch):
         raise RuntimeError("no worker diagnostics observed")
     return report
 
-def enforce_budget(report,strict,max_p95):
+def enforce_budget(report,strict,max_p95,max_rss=None):
+    if max_rss is not None and (not report["resources"]["sample_count"] or
+            report["resources"]["peak"]["service_rss_kib"] > max_rss*1024):
+        raise RuntimeError("service RSS budget exceeded or no samples")
+    if strict and "resources" in report:
+        if report["resources"]["peak"]["lab_connections"] > report["workers"]:
+            raise RuntimeError("database connection budget exceeded")
+        if report["worker_reuse"] and not report["observed_stage_metrics"].get("worker_reuse",{}).get("count"):
+            raise RuntimeError("no worker reuse observed")
     if strict and (report["success"]!=report["attempted"] or report["shutdown_survivors"]):
         raise RuntimeError("strict workload requires all requests and clean shutdown")
     p95=report["latency_ms"]["all"]["p95"]
@@ -328,17 +336,21 @@ def enforce_budget(report,strict,max_p95):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--lab",choices=("tickets","budget","both"),default="both")
+    p.add_argument("--max-rss-mib",type=int,help="sampled service tree RSS ceiling in MiB")
     p.add_argument("--strict",action="store_true",help="fail on any rejected request or shutdown survivor")
     p.add_argument("--max-p95-ms",type=int,help="also fail when successful request p95 exceeds this budget")
     p.add_argument("--workers",choices=("4","8","both"),default="both")
-    p.add_argument("--duration",type=int,default=60,help="seconds per phase (60–180)")
+    p.add_argument("--duration",type=int,default=60,help="seconds per phase (60–600)")
     p.add_argument("--rate",type=int,default=48,help="planned attempts/s (1–48)")
     p.add_argument("--rows",type=int,default=3000,help="seed rows per independent schema (2000–5000)")
     p.add_argument("--batch",type=int,default=1,help="arrival group size (1 smooth, up to 8 burst)")
     args=p.parse_args()
+    if args.max_rss_mib is not None and args.max_rss_mib<=0:p.error("RSS budget must be positive")
     if args.max_p95_ms is not None and args.max_p95_ms<=0:p.error("p95 budget must be positive")
-    if not 60<=args.duration<=180 or not 1<=args.rate<=48 or not 2000<=args.rows<=5000 or not 1<=args.batch<=8:
-        p.error("duration 60–180, rate 1–48, rows 2000–5000, batch 1–8")
+    if not 60<=args.duration<=600 or not 1<=args.rate<=48 or not 2000<=args.rows<=5000 or not 1<=args.batch<=8:
+        p.error("duration 60–600, rate 1–48, rows 2000–5000, batch 1–8")
+    if args.lab!="budget" and (args.duration*args.rate+4)//5>args.rows:
+        p.error("increase --rows to cover unique ticket writes")
     if os.getuid()==0:p.error("run as an ordinary user in a disposable environment")
     fixture=fixture_module()
     if not fixture.installed() or not shutil.which("nginx") or not shutil.which("openssl"):
@@ -370,7 +382,7 @@ def main():
                 report["queue"]=os.getenv("MORAINE_WORKER_QUEUE")=="1"
                 report["build_ms"]=build_ms
                 print(json.dumps(report,ensure_ascii=False,sort_keys=True),flush=True)
-                enforce_budget(report,args.strict,args.max_p95_ms)
+                enforce_budget(report,args.strict,args.max_p95_ms,args.max_rss_mib)
                 reports.append(report)
     return 0
 
