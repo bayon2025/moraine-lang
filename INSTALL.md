@@ -20,7 +20,7 @@
 - 便携归档：`4a24f6966f98f86bda7d67f92fc32b33be97b8d7622ed9a84c8d97b2ac08b061`
 - [依赖来源和许可](https://bayon2025.github.io/moraine-lang/portable-intel-provenance.json)
 
-安装到用户独立目录，不改变系统工具。上述新版安装入口仅追加带标记的 zsh PATH 配置（~/.zprofile 和 ~/.zshrc），已有 SDK 直接校验并复用；新终端可直接运行 `moraine --version`。Bash 本次终端已设置 PATH，如需永久设置可自行把 `export PATH="$HOME/.local/share/moraine/portable/current/bin:$PATH"` 加入 Bash 启动文件。旧版签名安装器（install-portable-intel.sh）仍保留且不编辑 shell 配置。新入口 SHA-256：`e69f77ed0b98d7eee317c23f484da293bba8c6ff9e0952275fce397d01d03c48`。终端固定指向 portable/current/bin，SDK 更新在其 managed/current 内完成，不必改 PATH；工坊仍验证自身兼容版本，若升级到未适配版本须同步升级工坊。工具链上面的 SDK 可通过 `moraine upgrade --online` 更新，已安装旧版时可回退。MySQL、Nginx 是后台示例的额外服务依赖，不属于语言核心工具链。
+安装到用户独立目录，不改变系统工具。上述新版安装入口仅追加带标记的 zsh PATH 配置（~/.zprofile 和 ~/.zshrc），已有 SDK 直接校验并复用；新终端可直接运行 `moraine --version`。Bash 本次终端已设置 PATH，如需永久设置可自行把 `export PATH="$HOME/.local/share/moraine/portable/current/bin:$PATH"` 加入 Bash 启动文件。旧版签名安装器（install-portable-intel.sh）仍保留且不编辑 shell 配置。新入口 SHA-256：`86cd1512ba1fe272e0c4a12aad861922ad46cc3c2244100be9bc10902b95c603`。终端固定指向 portable/current/bin，SDK 更新在其 managed/current 内完成，不必改 PATH；工坊仍验证自身兼容版本，若升级到未适配版本须同步升级工坊。工具链上面的 SDK 可通过 `moraine upgrade --online` 更新，已安装旧版时可回退。MySQL、Nginx 是后台示例的额外服务依赖，不属于语言核心工具链。
 
 新版入口使用独立的 0.163.0 目录，保留原有 0.161.0 和 0.162.0 目录和旧版 install.pyz。新版底层脚本 `install-portable-0.163.0.sh` 复用已签名的 0.161.0 工具链归档，另行验签安装新版 SDK。
 
