@@ -11,12 +11,12 @@
 | 防止重复扣减 | 第 6 章，团队名额事务 | 重复创建返回 409，剩余名额不变 |
 | 本机 TLS 联调 | 第 7 章，HTTPS | 验证证书并检查 /ready |
 | 体验中文团队工作台 | 第 10 章，真实 MySQL 和浏览器 | 切换团队、管理授权和下载文件 |
-| 升级 SDK 和 Web 包 | 第 11 章，升级与回退 | 验证 0.162.0 并完成锁定构建 |
+| 升级 SDK 和 Web 包 | 第 11 章，升级与回退 | 验证 0.163.0 并完成锁定构建 |
 | 从仓库添加依赖 | 第 8 章，签名包 | 锁定检查通过 |
 
 ## 1. 安装和确认环境
 
-从 0.151.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 `moraine versions --verify`。旧版项目请先备份，工作台数据库升级步骤见第 10 章。
+从 0.162.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 `moraine versions --verify`。旧版项目请先备份，工作台数据库升级步骤见第 10 章。
 
 打开[安装页](https://bayon2025.github.io/moraine-lang/)，复制适合当前版本的安装命令。Intel Mac（macOS 13+）推荐独立安装，工具链自带 Python、Clang 兼容编译器及 OpenSSL；其他支持平台的源码 SDK 需要自行准备 Python 3.11/3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。
 
@@ -649,7 +649,7 @@ moraine orm generate selected.json -o selected-models
 
 ## 11. 升级与回退
 
-从 0.151.0 或更早的网络版升级，请在 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行一行安装命令。旧管理器无法识别新增的 HTTP 对照实验文件。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供[独立工具链预览](INSTALL.md)，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。
+从 0.162.0 或更早的网络版升级，请在 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行一行安装命令。旧管理器无法识别新增的公共响应和技能文件。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供[独立工具链预览](INSTALL.md)，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。
 
 ### 确认版本和扩展
 
@@ -661,7 +661,7 @@ moraine registry sync
 moraine search web
 ```
 
-使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.163.0 本地版随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
+使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.163.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
 
 ```sh
 moraine update web --online --dry-run
@@ -669,7 +669,7 @@ moraine update web --online
 moraine project build --locked
 ```
 
-需要回退时，先用 `moraine versions --verify` 确认安装记录。若仍保留 0.151.0，可运行 `moraine rollback --version 0.151.0`。切回新版请直接运行 `"$HOME/.local/share/moraine/sdk/versions/0.162.0/moraine" use 0.162.0`。切换 SDK 不会恢复项目文件、锁文件或数据库。
+需要回退时，先用 `moraine versions --verify` 确认安装记录。若仍保留 0.151.0，可运行 `moraine rollback --version 0.151.0`。切回新版请直接运行 `"$HOME/.local/share/moraine/sdk/versions/0.163.0/moraine" use 0.163.0`。切换 SDK 不会恢复项目文件、锁文件或数据库。
 
 ### 处理过载和数据库断线
 
@@ -692,7 +692,7 @@ moraine project build --locked
 
 ## 12. 从专用开发库到独立 MySQL 服务器（0.162.0）
 
-本节需要 0.162.0 SDK。请先运行 `moraine --version`。如果代码工坊仍使用 0.161.0，请在独立终端使用新版命令生成新工程。升级 SDK 不会重写已有项目，旧模板仅修改 JSON 无法启用 TLS。请对照新工程迁移业务代码与配置，保留原工程和数据库备份。线上数据库、账号和授权由部署方提前准备。
+本节需要 0.162.0 或更高版本的 SDK。请先运行 `moraine --version`。如果代码工坊仍使用 0.161.0，请在独立终端使用新版命令生成新工程。升级 SDK 不会重写已有项目，旧模板仅修改 JSON 无法启用 TLS。请对照新工程迁移业务代码与配置，保留原工程和数据库备份。线上数据库、账号和授权由部署方提前准备。
 
 ### 12.1 创建可切换连接方式的后台工程
 
