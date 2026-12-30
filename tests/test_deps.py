@@ -93,7 +93,7 @@ class DependencyTests(unittest.TestCase):
         self.assertFalse(cache.exists())
         self.cli(*publish)
         self.assertFalse((author/"lib.mor").exists())
-        self.assertIn("web@0.10.0",self.cli("search","WEB"))
+        self.assertIn("web@0.11.0",self.cli("search","WEB"))
         self.assertEqual(self.cli("search","missing"),"")
         self.cli("add","pricing","--alias","calc","--cache",cache)
         (self.app/"main.zh").write_text((ROOT/"examples/zh-module-library/main.zh").read_text().replace("pkg:pricing","pkg:calc"))

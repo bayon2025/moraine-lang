@@ -256,7 +256,7 @@ class SignedSDKTests(unittest.TestCase):
         self.assertEqual(subprocess.check_output([cli,"run"],cwd=self.local/"hello",text=True,timeout=60).strip(),"42")
         subprocess.run([cli,"new","shop","--template","zh-shop"],cwd=self.local,check=True,capture_output=True,timeout=60)
         listed=subprocess.check_output([cli,"list"],cwd=self.local/"shop",text=True,timeout=60)
-        self.assertIn("web@0.10.0",listed);self.assertIn("orm@0.13.0",listed)
+        self.assertIn("web@0.11.0",listed);self.assertIn("orm@0.13.0",listed)
         subprocess.run([cli,"project","check","--locked"],cwd=self.local/"shop",check=True,capture_output=True,timeout=60)
         from test_mysql import fixture
         if fixture.installed():
@@ -405,13 +405,13 @@ class SignedSDKTests(unittest.TestCase):
         extension=workspace/"extension-api"
         before={p.relative_to(extension):p.read_bytes() for p in extension.rglob("*") if p.is_file()}
         opts=("--cache",cache,"--trust",trust)
-        self.assertIn("net.loopback",call(extension,"add","web@0.10.0",*opts,"--dry-run"))
+        self.assertIn("net.loopback",call(extension,"add","web@0.11.0",*opts,"--dry-run"))
         self.assertEqual(before,{p.relative_to(extension):p.read_bytes() for p in extension.rglob("*") if p.is_file()})
-        call(extension,"add","web@0.10.0","--cache",cache,code=1)
+        call(extension,"add","web@0.11.0","--cache",cache,code=1)
         # Wrong trust must fail without creating the dependency.
-        call(extension,"add","web@0.10.0","--cache",cache,"--trust",home/"absent-trust.json",code=1)
+        call(extension,"add","web@0.11.0","--cache",cache,"--trust",home/"absent-trust.json",code=1)
         self.assertEqual(before,{p.relative_to(extension):p.read_bytes() for p in extension.rglob("*") if p.is_file()})
-        call(extension,"add","web@0.10.0",*opts)
+        call(extension,"add","web@0.11.0",*opts)
         old_records=json.loads((extension/"vendor/.moraine-resolution.json").read_text())["packages"]
         call(extension,"add","orm@0.14.0",*opts)
         current_records=json.loads((extension/"vendor/.moraine-resolution.json").read_text())["packages"]
@@ -424,7 +424,7 @@ class SignedSDKTests(unittest.TestCase):
         call(hello,"package","resolve","--cache",cache,"--trust",trust)
         (hello/"main.mor").write_text(call(hello,"zh","lower","--project",".","main.zh"))
         call(hello,"project","lock")
-        self.assertIn("web@0.10.0",call(hello,"list"))
+        self.assertIn("web@0.11.0",call(hello,"list"))
         f=hello/"main.zh"
         f.write_text(f.read_text().replace("    返回 请求.错误(404)",snippet("first-route")+"    返回 请求.错误(404)",1))
         call(hello,"zh","prepare","--project",".","--locked","main.zh")
@@ -440,7 +440,7 @@ class SignedSDKTests(unittest.TestCase):
         (remote/"main.mor").write_text(call(remote,"zh","lower","--project",".","main.zh"))
         call(remote,"project","lock")
         self.assertIn("orm@0.14.0",call(remote,"list"))
-        self.assertIn("web@0.10.0",call(remote,"list"))
+        self.assertIn("web@0.11.0",call(remote,"list"))
         call(remote,"project","check","--locked")
         if not fixture.installed() or not shutil.which("nginx"):
             self.fail("full first-backend gate requires real Oracle MySQL 8 and Nginx; core and registry stages passed")

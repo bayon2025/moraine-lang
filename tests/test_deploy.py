@@ -144,7 +144,13 @@ class DeploymentTests(unittest.TestCase):
             port=free_port()
             trust=ssl.create_default_context(cafile=str(ca))
             reader=secrets.token_hex(32)
-            config.write_text(json.dumps(dict(json.loads(config.read_text()),reader_token=reader)))
+            other=secrets.token_hex(32)
+            secret=secrets.token_hex(32)
+            cfg=json.loads(config.read_text())
+            del cfg["token"]
+            cfg["accounts"]=[dict(id=i,role=role,token_sha256=hashlib.sha256(token.encode()).hexdigest())
+                             for i,(role,token) in enumerate([("admin",secret),("reader",reader),("reader",other)],1)]
+            config.write_text(json.dumps(cfg))
             storage=Path(tmp).resolve()/"storage"
             argv=self.args(binary.parent.parent,config,cert,key,ca,port)+["--console","--storage",storage]
             with self.deployment(argv,port):
@@ -160,6 +166,14 @@ class DeploymentTests(unittest.TestCase):
                 admin=req("POST","/auth/login",secret,{})[1]["token"]
                 read=req("POST","/auth/login",reader,{})[1]["token"]
                 self.assertEqual(req("POST","/teams",admin,dict(id=1,name="设计",seats=2))[0],201)
+                outsider=req("POST","/auth/login",other,{})[1]["token"]
+                self.assertEqual(req("POST","/teams",admin,dict(id=2,name="开发",seats=2))[0],201)
+                db.query("INSERT INTO moraine_fixture.team_grants VALUES (2,1,'A'),(3,2,'B')")
+                self.assertEqual(req("GET","/scope",read)[1]["id"],1)
+                self.assertEqual(req("GET","/scope",outsider)[1]["id"],2)
+                for path in ["/teams","/members","/members/team/1","/teams/members/1"]:
+                    self.assertEqual(req("GET",path,outsider)[0],403,path)
+                self.assertEqual(req("GET","/teams/members/1",read),(200,[]))
                 self.assertIn("/objects/{team}/{id}",spec["paths"])
                 def binary_request(method,key,body=None,path="/objects/1/42"):
                     conn=http.client.HTTPSConnection("localhost",port,context=trust,timeout=15)
@@ -172,6 +186,7 @@ class DeploymentTests(unittest.TestCase):
                 self.assertEqual(binary_request("PUT",admin,b"x","/objects/9/42")[0],404)
                 self.assertEqual(binary_request("PUT",admin,large)[0],201)
                 self.assertEqual(binary_request("PUT",admin,b"other")[0],409)
+                self.assertEqual(binary_request("GET",outsider)[0],403)
                 code,received=binary_request("GET",read)
                 self.assertEqual(code,200)
                 self.assertEqual(hashlib.sha256(received).digest(),hashlib.sha256(large).digest())
@@ -189,14 +204,21 @@ class DeploymentTests(unittest.TestCase):
                 self.assertEqual(req("POST","/files",admin,dict(row,team_id=99))[0],409)
                 self.assertEqual(req("POST","/files",admin,row)[0],201)
                 self.assertEqual(req("POST","/files",admin,row)[0],409)
+                self.assertEqual(req("GET","/files/4",outsider)[0],403)
                 self.assertEqual(req("GET","/files/4",read),(200,row))
                 self.assertEqual(req("DELETE","/files/4",read)[0],403)
                 self.assertEqual(req("DELETE","/files/4",admin)[0],200)
                 self.assertEqual(req("GET","/files/4",read)[0],404)
+                self.assertEqual(binary_request("PUT",admin,b"old","/objects/2/1")[0],201)
+                db.query("DELETE FROM moraine_fixture.team_grants WHERE id=3")
+                self.assertEqual(binary_request("GET",outsider,None,"/objects/2/1")[0],403)
+                self.assertEqual(req("DELETE","/teams/2",admin)[0],200)
+                self.assertEqual(req("POST","/teams",admin,dict(id=2,name="新团队",seats=1))[0],201)
+                self.assertEqual(binary_request("GET",admin,path="/objects/2/1")[0],404)
                 self.assertEqual(req("POST","/auth/logout",admin,{})[0],200)
                 self.assertEqual(req("POST","/files",admin,row)[0],401)
                 self.assertEqual(binary_request("PUT",admin,b"expired")[0],401)
-                self.assertEqual(list(storage.iterdir()), [storage/".moraine-objects-v1"])
+                self.assertEqual(len(list(storage.glob("*.blob"))),1)
 
     def test_storage_directory(self):
         from moraine_storage import storage_directory

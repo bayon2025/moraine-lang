@@ -81,7 +81,10 @@ class Transfer(http.server.BaseHTTPRequestHandler):
                     if role != "admin" and not (role=="reader" and self.command=="GET"):
                         return 403
                 else:
-                    response.read()
+                    epoch = json.loads(response.read(128))
+                    if type(epoch) is not int or not 1 <= epoch <= 2147483647:
+                        return 503
+                    self.epoch = epoch
         return 200
 
     def transfer(self):
@@ -89,11 +92,12 @@ class Transfer(http.server.BaseHTTPRequestHandler):
         if not match or any(int(k)>2147483647 for k in match.groups()):
             return self.reply(404)
         team, number = match.groups()
-        target = self.server.directory / (team+"-"+number+".blob")
         try:
             status = self.authorize(team)
             if status != 200:
                 return self.reply(status)
+            epoch = self.epoch
+            target = self.server.directory / f"{team}-{epoch}-{number}.blob"
             if self.command == "PUT":
                 size = self.headers.get("Content-Length","")
                 if not re.fullmatch("[0-9]{1,10}",size) or not int(size):
@@ -116,6 +120,8 @@ class Transfer(http.server.BaseHTTPRequestHandler):
                     status = self.authorize(team)
                     if status != 200:
                         return self.reply(status)
+                    if self.epoch != epoch:
+                        return self.reply(409)
                     os.link(tmp.name,target)
                 return self.reply(201)
             if self.command == "DELETE":

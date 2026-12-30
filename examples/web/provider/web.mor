@@ -1024,3 +1024,7 @@ pub fn zh_e8b4a6e58fb7e4bc9ae8af9de6938de4bd9c(req:borrow Request,table:borrow m
 
 // 账号身份
 pub fn zh_e8b4a6e58fb7e8baabe4bbbd(req:borrow Request)->i32 {return account_identity(borrow req);}
+
+// 账号编号 (zero for legacy credentials)
+pub fn account_number(req:borrow Request)->i32 {return to_i32(to_f64(widen_u32(req.account)));}
+pub fn zh_e8b4a6e58fb7e7bc96e58fb7(req:borrow Request)->i32 {return account_number(borrow req);}

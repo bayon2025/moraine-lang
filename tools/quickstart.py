@@ -116,7 +116,10 @@ def catalog():
 def office(project):
     models=project/"models.json"
     schema=json.loads(models.read_text())
-    schema["version"]="0.15.0"
+    schema["version"]="0.16.0"
+    schema["models"].append(dict(name="GrantRow",zh="授权",table="team_grants",objects=True,fields=[
+        dict(name="team_id",zh="团队编号",type="i32",references="Team"),
+        dict(name="note",zh="说明",type="text")]))
     schema["models"].append(dict(name="Attachment",zh="附件",table="attachments",objects=True,find_json=True,fields=[
         dict(name="team_id",zh="团队编号",type="i32",references="Team"),
         dict(name="filename",zh="文件名",type="text"),
@@ -128,9 +131,20 @@ def office(project):
     (project/"moraine.json").write_text(json.dumps(config,indent=2)+"\n")
     source=project/"main.zh"
     files=(ROOT/"examples/web/office/files.zh").read_text()
-    text='导入 编码 "std:bytes"\n'+source.read_text()
+    text='导入 数字 "std:jsonwrite"\n导入 编码 "std:bytes"\n'+source.read_text()
     for marker in ["# moraine web routes begin","    设 团队探针:","且 探测表(连接, 成员探针)"]:
         if text.count(marker)!=1:raise ValueError("office template marker mismatch: "+marker)
+    # Resolve reader grants and scoped records in the same InnoDB snapshot.
+    text=text.replace("    常量 处理 = 业务(请求, 连接)", """    若 !请求.管理员() 且 数据库.开始事务(连接) != 0
+        常量 退回 = 数据库.归还连接(池, 连接)
+        返回 请求.错误(503)
+    常量 处理 = 业务(请求, 连接)
+    若 !请求.管理员()
+        常量 结束 = 数据库.回滚(连接)""")
+    # Only administrators may list arbitrary teams, members or parent records.
+    text=text.replace('使用 权限验证("团队查看")','使用 管理员验证')
+    text=text.replace('查询团队成员\n    使用 登录验证\n    使用 管理员验证',
+                      '查询团队成员\n    使用 登录验证\n    若 !可查看(请求, 连接, 编号)\n        返回 成功(请求.错误(403))')
     text=text.replace("# moraine web routes begin",files+"\n# moraine web routes begin")
     text=text.replace("    设 团队探针:",'    设 附件探针: 文本 = 文本()\n    若 !追加文本(附件探针, "SELECT id FROM attachments LIMIT 1")\n        返回 假\n    设 团队探针:')
     text=text.replace("且 探测表(连接, 成员探针)","且 探测表(连接, 成员探针) 且 探测表(连接, 附件探针)")
@@ -223,6 +237,17 @@ def run(argv=None):
                 (project / "main.mor").write_bytes(cli("zh", "lower", "--project", project, project / "main.zh"))
             if args.template in ("zh-shop", "zh-admin", "zh-office"):
                 shutil.copyfile(work / "models/schema.sql", project / "schema.sql")
+            if args.template=="zh-office":
+                with (project/"schema.sql").open("a") as sql:
+                    sql.write("""
+CREATE TABLE team_epochs (
+ id INT AUTO_INCREMENT PRIMARY KEY,
+ team_id INT UNIQUE NOT NULL,
+ FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+CREATE TRIGGER new_team AFTER INSERT ON teams FOR EACH ROW
+ INSERT INTO team_epochs(team_id) VALUES (NEW.id);
+""")
             cli("project", "lock", "--project", project)
             cli("project", "check", "--locked", "--project", project)
             publish(project, target)

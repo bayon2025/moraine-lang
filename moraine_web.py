@@ -368,19 +368,20 @@ def office_demo(port):
     from moraine_deploy import serve
     if not 1024<=port<=65535:raise ValueError("port must be 1024–65535")
     with shop("zh-office",compile_project=False) as (binary,config,_,db):
-        credentials=[secrets.token_hex(32) for _ in range(2)]
+        credentials=[secrets.token_hex(32) for _ in range(3)]
         private=json.loads(config.read_text())
         del private["token"]
         private["accounts"]=[dict(id=i,role=role,token_sha256=hashlib.sha256(key.encode()).hexdigest())
-            for i,(role,key) in enumerate(zip(("admin","reader"),credentials),1)]
+            for i,(role,key) in enumerate(zip(("admin","reader","reader"),credentials),1)]
         config.write_text(json.dumps(private))
-        db.query("INSERT INTO moraine_fixture.teams VALUES(1,'产品组',3),(2,'研发组',5)")
+        db.query("INSERT INTO moraine_fixture.teams VALUES(1,'产品组',3),(2,'研发组',5); INSERT INTO moraine_fixture.team_grants VALUES(2,1,'产品'),(3,2,'研发')")
         args=argparse.Namespace(project=binary.parent.parent,config=config,console=True,
                                 hostname="127.0.0.1",port=port)
         def ready():
             print("临时演示，仅限本机。Ctrl+C 退出并清理本次数据。")
             print("管理员",credentials[0])
-            print("只读账号",credentials[1],flush=True)
+            print("产品组只读账号 2",credentials[1])
+            print("研发组只读账号 3",credentials[2],flush=True)
         return serve(args,ROOT,preview_ready=ready)
 
 

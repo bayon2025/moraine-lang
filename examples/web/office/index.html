@@ -23,7 +23,7 @@ th{color:#56736d;font-weight:500;background:#f3f8f5}#msg{position:sticky;top:0;b
 <section id="login"><h2>登录工作台</h2><p>使用管理员或只读账号的登录令牌。会话仅保存在当前页面。</p>
 <form id="auth"><label>登录令牌<input type="password" name="secret" autocomplete="off" required></label><button>登录</button></form></section>
 <div id="office" hidden>
-<h1>团队管理</h1><small>团队与成员 · 每页 10 条</small>
+<h1>团队管理</h1><small>管理员查看全部团队，只读账号查看获授权的团队</small>
 <section><h2>团队</h2>
 <form id="teams" class="write"><label>编号<input name="id" type="number" min="1" required></label><label>团队名称<input name="name" required></label><label>名额<input name="seats" type="number" min="1" max="500" required></label><button>创建团队</button></form>
 <table><thead><tr><th>编号</th><th>名称</th><th>剩余名额</th></tr></thead><tbody id="teamRows"></tbody></table>
@@ -32,18 +32,18 @@ th{color:#56736d;font-weight:500;background:#f3f8f5}#msg{position:sticky;top:0;b
 <form id="members" class="write"><label>编号<input name="id" type="number" min="1" required></label><label>姓名<input name="name" required></label><label>团队编号<input name="team_id" type="number" min="1" required></label><button>添加成员</button></form>
 <table><thead><tr><th>编号</th><th>姓名</th><th>团队编号</th></tr></thead><tbody id="memberRows"></tbody></table>
 <div class="row"><button class="minor" data-step="-1" data-list="members">上一页</button><span id="membersPage"></span><button class="minor" data-step="1" data-list="members">下一页</button></div></section>
-<section id="objects" hidden><h2>团队文件</h2><p>支持 1 字节至 16 MiB。文件由团队编号和文件编号共同定位，所有已登录账号均可下载。</p>
+<section id="objects" hidden><h2>团队文件</h2><p>支持 1 字节至 16 MiB。文件由团队编号和文件编号共同定位，只读账号限本人团队。</p>
 <form id="binary"><label>团队编号<input name="team" type="number" min="1" max="2147483647" required></label>
 <label>文件编号<input name="number" type="number" min="1" max="2147483647" required></label>
 <label class="write">本地文件<input name="file" type="file"></label>
 <button value="get">下载</button><button class="write" value="put">上传</button><button class="write danger" value="delete">删除</button></form></section>
-<section><h2>小附件（MySQL）</h2><p>每份 1–768 字节。所有登录账号可凭编号下载。</p>
+<section><h2>小附件（MySQL）</h2><p>每份 1–768 字节。只读账号限本人团队。</p>
 <form id="files" class="write"><label>附件编号<input name="id" type="number" min="1" required></label><label>团队编号<input name="team_id" type="number" min="1" required></label><label>文件<input type="file" name="file" required></label><button>上传</button></form>
 <form id="fetchFile"><label>已有附件编号<input name="id" type="number" min="1" required></label><button>下载</button><button class="write danger" value="delete">删除</button></form></section>
 </div></main>
 <script>
 const el=id=>document.getElementById(id), pages={teams:1,members:1};
-let token="";
+let token="", scoped=false;
 function clearSession(){
  token=""; el("role").textContent=""; el("login").hidden=false;
  el("office").hidden=el("logout").hidden=true;
@@ -60,15 +60,20 @@ async function api(url,method="GET",body,key=token){
  return r.json();
 }
 async function load(list,page){
- const data=await api("/"+list+"?page="+page+"&limit=10");
+ let data;
+ if(scoped){
+  const team=await api("/scope");
+  const items=list==="teams"?[team]:await api("/teams/members/"+team.id+"?offset="+((page-1)*20));
+  data={items};
+ }else data=await api("/"+list+"?page="+page+"&limit=10");
  const rows=el(list==="teams"?"teamRows":"memberRows");
  rows.replaceChildren();
  for(const item of data.items){
   const row=rows.insertRow();
   for(const value of [item.id,item.name,item.seats??item.team_id])row.insertCell().textContent=value;
  }
- pages[list]=page;el(list+"Page").textContent="第 "+page+" 页 · 共 "+data.total+" 条";
- for(const b of document.querySelectorAll("[data-list="+list+"]"))b.disabled=b.dataset.step==="1"?page*10>=data.total:page===1;
+ pages[list]=page;el(list+"Page").textContent="第 "+page+" 页"+(scoped?"":" · 共 "+data.total+" 条");
+ for(const b of document.querySelectorAll("[data-list="+list+"]"))b.disabled=b.dataset.step==="1"?(scoped?data.items.length<20:page*10>=data.total):page===1;
 }
 async function run(fn){
  if(document.body.inert)return;
@@ -84,6 +89,7 @@ for(const form of document.forms)form.onsubmit=e=>{
   if(form.getAttribute("id")==="auth"){
    form.reset();token=(await api("/auth/login","POST",{},data.secret)).token;
    const me=await api("/auth/me");
+   scoped=me.role!=="admin";
    el("role").textContent=me.role==="admin"?"管理员":"只读账号";
    for(const node of document.querySelectorAll(".write"))node.hidden=me.role!=="admin";
    el("office").hidden=el("logout").hidden=false;el("login").hidden=true;
