@@ -36,7 +36,9 @@ th{color:#56736d;font-weight:500;background:#f3f8f5}#msg{position:sticky;top:0;b
 <p>一个账号限一个团队，改派前请先撤销。</p>
 <form id="grants"><label>账号编号<input name="id" type="number" min="1" max="255" required></label>
 <label>团队编号<input name="team_id" type="number" min="1"></label>
-<button>分配团队</button><button class="danger" value="delete">撤销授权</button></form></section>
+<button>分配团队</button><button class="danger" value="delete">撤销授权</button></form>
+<table><thead><tr><th>账号编号</th><th>团队编号</th></tr></thead><tbody id="grantRows"></tbody></table>
+<div class="row"><button class="minor" data-list="grants" data-step="-1">上一页</button><span id="grantsPage"></span><button class="minor" data-list="grants" data-step="1">下一页</button></div></section>
 <section id="objects" hidden><h2>团队文件</h2><p>支持 1 字节至 16 MiB。文件由团队编号和文件编号共同定位，只读账号限本人团队。</p>
 <form id="binary"><label>团队编号<input name="team" type="number" min="1" max="2147483647" required></label>
 <label>文件编号<input name="number" type="number" min="1" max="2147483647" required></label>
@@ -47,38 +49,41 @@ th{color:#56736d;font-weight:500;background:#f3f8f5}#msg{position:sticky;top:0;b
 <form id="fetchFile"><label>已有附件编号<input name="id" type="number" min="1" required></label><button>下载</button><button class="write danger" value="delete">删除</button></form></section>
 </div></main>
 <script>
-const el=id=>document.getElementById(id), pages={teams:1,members:1};
+const el=id=>document.getElementById(id), pages={teams:1,members:1,grants:1};
 let token="", scoped=false;
 function clearSession(){
  token=""; el("role").textContent=""; el("login").hidden=false;
  el("office").hidden=el("logout").hidden=true;
  for(const form of document.forms)form.reset();
- for(const id of ["teamRows","memberRows"])el(id).replaceChildren();
- pages.teams=pages.members=1;
+ for(const id of ["teamRows","memberRows","grantRows"])el(id).replaceChildren();
+ pages.teams=pages.members=pages.grants=1;
 }
 async function api(url,method="GET",body,key=token){
  const headers={Authorization:"Bearer "+key};
  if(body)headers["Content-Type"]="application/json";
  const r=await fetch(url,{method,headers,body:JSON.stringify(body),cache:"no-store",redirect:"error"});
- if(r.status===401)clearSession();
+ if(r.status===401 || (r.status===403 && url==="/scope"))clearSession();
  if(!r.ok)throw Error(({400:"检查字段和长度",401:"令牌无效或已过期，请重新登录",403:"没有权限",404:"记录不存在",409:"编号冲突、团队不存在或名额不足",503:"服务暂不可用，请先核对写入结果"})[r.status]||"请求失败 "+r.status);
  return r.json();
 }
 async function load(list,page){
  let data;
- if(scoped){
+ const grants=list==="grants";
+ if(grants){
+  data={items:await api("/grants?offset="+((page-1)*20))};
+ }else if(scoped){
   const team=await api("/scope");
   const items=list==="teams"?[team]:await api("/teams/members/"+team.id+"?offset="+((page-1)*20));
   data={items};
  }else data=await api("/"+list+"?page="+page+"&limit=10");
- const rows=el(list==="teams"?"teamRows":"memberRows");
+ const rows=el(grants?"grantRows":list==="teams"?"teamRows":"memberRows");
  rows.replaceChildren();
  for(const item of data.items){
   const row=rows.insertRow();
-  for(const value of [item.id,item.name,item.seats??item.team_id])row.insertCell().textContent=value;
+  for(const value of grants?[item.id,item.team_id]:[item.id,item.name,item.seats??item.team_id])row.insertCell().textContent=value;
  }
- pages[list]=page;el(list+"Page").textContent="第 "+page+" 页"+(scoped?"":" · 共 "+data.total+" 条");
- for(const b of document.querySelectorAll("[data-list="+list+"]"))b.disabled=b.dataset.step==="1"?(scoped?data.items.length<20:page*10>=data.total):page===1;
+ pages[list]=page;el(list+"Page").textContent="第 "+page+" 页"+(scoped||grants?"":" · 共 "+data.total+" 条");
+ for(const b of document.querySelectorAll("[data-list="+list+"]"))b.disabled=b.dataset.step==="1"?(scoped||grants?data.items.length<20:page*10>=data.total):page===1;
 }
 async function run(fn){
  if(document.body.inert)return;
@@ -98,16 +103,16 @@ for(const form of document.forms)form.onsubmit=e=>{
    el("role").textContent=me.role==="admin"?"管理员":"只读账号";
    for(const node of document.querySelectorAll(".write"))node.hidden=me.role!=="admin";
    el("office").hidden=el("logout").hidden=false;el("login").hidden=true;
-   await load("teams",1);await load("members",1);return;
+   await load("teams",1);await load("members",1);if(!scoped)await load("grants",1);return;
   }
   for(const k of ["id","team_id","seats"])if(k in data)data[k]=Number(data[k]);
   if(form.getAttribute("id")==="grants"){
    if(remove){
     if(!confirm("撤销账号 "+data.id+" 的团队权限？"))return;
-    await api("/grants/"+data.id,"DELETE");return "已撤销授权";
+    await api("/grants/"+data.id,"DELETE");await load("grants",1);return "已撤销授权";
    }
    if(!data.team_id)throw Error("请填写团队编号");
-   await api("/grants","POST",data);return "已分配团队";
+   await api("/grants","POST",data);await load("grants",1);return "已分配团队";
   }
   if(form.getAttribute("id")==="binary"){
    const method=(e.submitter?.value||"get").toUpperCase();

@@ -436,7 +436,7 @@ PYTHONPATH=tests python3 -m unittest -v test_sdk_online.SignedSDKTests.test_firs
 
 完成入门后，从[工单与预算后端实验](examples/backend-labs/README.md)创建两个有不同业务模型的独立工程，练习原子状态流转和避免超支的事务。
 
-## 10. 中文团队工作台（0.141.0 本地开发版）
+## 10. 中文团队工作台（0.149.0 本地开发版）
 
 先体验完整后台。在源码根目录执行下面的命令。需要 Python 3.11 或 3.12、Clang、OpenSSL 3、Nginx、Oracle MySQL 8.x 的 mysqld、mysql 和 mysql_config。以普通用户运行。演示只监听本机，使用临时私有数据库，退出后数据清空。
 
@@ -445,11 +445,11 @@ PYTHONPATH=tests python3 -m unittest -v test_sdk_online.SignedSDKTests.test_firs
 ./moraine web office-demo
 ```
 
-诊断命令检查平台、编译环境和外部工具路径，可加 `--json`。工具存在不代表版本匹配或数据库可用。等终端显示 HTTP ready 后打开 http://127.0.0.1:8765/ 。端口占用可加 `--port 8877`。终端显示两枚临时登录令牌，请避免录屏或共享终端。演示使用本机 HTTP，下面的独立项目可启用 TLS。
+诊断命令检查平台、编译环境和外部工具路径，可加 `--json`。工具存在不代表版本匹配或数据库可用。等终端显示 HTTP ready 后打开 http://127.0.0.1:8765/ 。端口占用可加 `--port 8877`。终端显示三枚临时登录令牌，请避免录屏或共享终端。演示使用本机 HTTP，下面的独立项目可启用 TLS。
 
 1. 用管理员令牌登录，查看预置的产品组和研发组。创建编号 3、名额 4 的团队，再添加一名团队编号为 3 的成员。团队剩余名额应变为 3。
 2. 选择一个小文件，填入附件编号 7 和团队编号 3。上传后按编号下载。下载文件以 attachment-7.bin 保存，内容与原文件一致。附件编号全库唯一。
-3. 退出后用只读令牌登录。页面隐藏写入操作。只读账号仍能下载任意团队的附件，直接调用上传或删除接口会收到 403。权限按角色划分，未实现团队间的数据隔离。
+3. 在只读账号授权区撤销账号 2 的原授权，再将它分配给团队 3。退出后用账号 2 的令牌登录，应只看到团队 3 和该团队的成员。账号 3 仍属于研发组，下载团队 3 的文件会收到 403。只读账号没有写入权限。
 4. 点击页面右上角的接口文档链接查看 OpenAPI JSON。用 Ctrl+C 停止服务并清理演示环境。
 
 ### 创建自己的工程
@@ -471,7 +471,7 @@ moraine project build --locked
 | 方法和路径 | 身份 | 行为 |
 |---|---|---|
 | POST /files | 管理员 | 提交 id、team_id、filename、payload，成功返回 201 |
-| GET /files/{id} | 已登录 | 返回附件 JSON，payload 为 Base64 |
+| GET /files/{id} | 管理员或所属团队只读账号 | 返回附件 JSON，payload 为 Base64 |
 | DELETE /files/{id} | 管理员 | 成功返回 200，记录不存在返回 404 |
 
 下面是一份内容为 hello 的请求体，要求编号 3 的团队已存在。
@@ -508,6 +508,51 @@ cmp ./sample.bin ./copy.bin
 curl --cacert "$CA" -f -H "Authorization: Bearer $SESSION" -X DELETE "$url"
 ```
 
-管理员 PUT 时需提供 Content-Length，文件限 1 字节至 16 MiB，同一团队下编号重复返回 409。管理员 DELETE 成功返回 204。所有已登录账号均可 GET 任意团队的文件。SDK 代理按 64 KiB 分块传输，同时最多处理四个请求。未支持 multipart、断点续传和磁盘总配额。
+管理员 PUT 时需提供 Content-Length，文件限 1 字节至 16 MiB，同一团队下编号重复返回 409。管理员 DELETE 成功返回 204。管理员可下载所有团队的文件，只读账号只能下载所属团队的文件。SDK 代理按 64 KiB 分块传输，同时最多处理四个请求。未支持 multipart、断点续传和磁盘总配额。
 
-文件独立于 MySQL，备份时需同时保存附件目录。删除团队前先清理文件，避免复用团队编号后旧文件重新可见。当前没有跨库事务或租户隔离，仅用于本机联调。
+文件独立于 MySQL，备份时需同时保存附件目录。团队创建时由 MySQL 触发器分配新的代号，同编号重建后旧文件不再可见。删除前应清理二进制文件，旧文件不会自动从磁盘删除。每个数据库须使用独立目录，重建库或恢复旧备份时不能混用其他时期的目录。0.141 的文件需在旧环境下载后重新上传。没有跨库事务，仅用于本机联调。
+
+### 管理账号和授权
+
+0.149 的工作台使用 Web 0.11.0 和新增的授权、审计、团队代号表。旧工程请先在新目录生成模板、使用独立空库验收。初始化 schema.sql 的数据库用户需要创建触发器的权限。运行服务用第 5 章的命名账号配置。演示中账号 1 是管理员，账号 2 和 3 是只读账号。账号由配置文件预先定义，修改令牌或角色后重启服务。不要把已有编号重新分配给其他人。
+
+| 请求 | 调用人 | 用法 |
+|---|---|---|
+| GET /grants?offset=0 | 管理员 | 按账号编号列出最多 20 条授权 |
+| POST /grants | 命名管理员 | 发送 `{"id":2,"team_id":1}`，一个账号限一个团队，重复分配返回 409 |
+| DELETE /grants/2 | 命名管理员 | 撤销账号 2 的授权，后续请求重新检查权限 |
+| GET /scope | 已获授权的命名账号 | 查看本人团队，未分配时返回 403 |
+| GET /teams/members/1?offset=0 | 管理员或所属团队只读账号 | 查看团队 1 的成员，每页最多 20 条 |
+
+全局列表 /teams、/members 和按成员反查团队仅向管理员开放。管理员角色独立于团队授权。授权接口只接受启动配置中的命名只读账号。移除账号前先撤销其授权。已下载的文件无法通过撤权收回。
+
+在本工程的数据库中查询授权记录。team_id 为 0 表示撤销。API 的授权变更与日志在同一事务中提交，演示预置数据和手工 SQL 不经过此接口。
+
+```sql
+SELECT id, actor, account_id, team_id, created_at
+FROM grant_audit ORDER BY id DESC LIMIT 20;
+```
+
+### 导出原生 API
+
+在已准备好的 office 工程中执行。输出目录必须尚不存在，私有配置由运行时单独提供。
+
+```sh
+moraine web export --project . -o ../office-api
+cd ../office-api
+./api "$HOME/.config/moraine-course/admin.json"
+```
+
+程序将本机监听端口写到标准输出。另开终端访问该端口的 /ready 检查数据库。目录包含可执行文件、schema.sql、openapi.json 和记录平台与文件摘要的 manifest.json。已有数据库不要重复导入。原生 API 含中文业务逻辑、账号会话及 MySQL 小附件，不含管理网页、TLS 代理和 /objects 二进制服务。需兼容的操作系统、CPU、MySQL 客户端动态库及其依赖。构建机仍需 SDK、Python 和 Clang。
+
+### ORM 组合查询
+
+在 office 工程执行以下命令，得到新的模型草稿。传参顺序为全部 --where、全部 --any、分页条数、偏移量，连接在最前面。
+
+```sh
+moraine orm query models.json --model 成员 --name selected --zh 查询指定成员 \
+  --version 0.17.0 --where 团队编号 --any 编号 --any 姓名 > selected.json
+moraine orm generate selected.json -o selected-models
+```
+
+条件相当于 `team_id = ? AND (id = ? OR name = ?)`。--any 需要两个以上本表条件，全部过滤项合计不超过七个。外键关联条件可放在 --where。项目使用新接口前按第 4 章替换模型包并重新锁定。

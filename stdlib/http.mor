@@ -440,11 +440,21 @@ pub fn rest_query_u32(bytes: borrow [u8], size: u32, key: [u8]) -> outcome<u32,u
 // No query, additional slash, suffix, percent encoding or leading sign.
 // Error 1: prefix mismatch; 2: malformed path; 3: overflow.
 pub fn rest_path_u32(bytes:borrow [u8],size:u32,prefix:[u8])->outcome<u32,u8> {
+    return path_number(borrow bytes,size,prefix,false);
+}
+
+// For request_rest_query headers only. Query validation stays with the parser.
+pub fn rest_query_path_u32(bytes:borrow [u8],size:u32,prefix:[u8])->outcome<u32,u8> {
+    return path_number(borrow bytes,size,prefix,true);
+}
+
+fn path_number(bytes:borrow [u8],size:u32,prefix:[u8],query:bool)->outcome<u32,u8> {
     let start:u32=target_start(borrow bytes,size,true);
     if start>=size || len(prefix)==0u32 {return err::<u32,u8>(2u8);}
     if prefix[0u32]!=47u8 || prefix[len(prefix)-1u32]!=47u8 {return err::<u32,u8>(2u8);}
-    let stop:u32=text.find_byte(borrow bytes,start,size,32u8);
+    var stop:u32=text.find_byte(borrow bytes,start,size,32u8);
     if stop>=size {return err::<u32,u8>(2u8);}
+    if query {stop=text.find_byte(borrow bytes,start,stop,63u8);}
     if len(prefix)>stop-start {return err::<u32,u8>(1u8);}
     let first:u32=start+len(prefix);
     if !equals(borrow bytes,start,first,prefix,false) {return err::<u32,u8>(1u8);}

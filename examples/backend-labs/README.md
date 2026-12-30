@@ -32,7 +32,7 @@ moraine web routes --list
 moraine project build --locked
 ```
 
-生成器通过真实 CLI 导出 Web 0.10.0、生成项目自己的 ORM（tickets 0.20.0 / budget 0.21.0），验包安装、依赖锁、中文路由和源码检查。两份项目各有 main.zh、models.json、schema.sql、routes.json、moraine.json 和 moraine.lock；SDK 不会被修改。ORM 版本号是本项目的数据模型包版本，不是公共包市场的发行号，两个不同内容不要合用一个包名+精确版本的公共归档。
+生成器通过真实 CLI 导出当前 SDK 的 Web 包（0.139 附带 Web 0.10.0，0.149 附带 Web 0.11.0）、生成项目自己的 ORM（tickets 0.20.0 / budget 0.21.0），验包安装、依赖锁、中文路由和源码检查。两份项目各有 main.zh、models.json、schema.sql、routes.json、moraine.json 和 moraine.lock；SDK 不会被修改。ORM 版本号是本项目的数据模型包版本，不是公共包市场的发行号，两个不同内容不要合用一个包名+精确版本的公共归档。
 
 在每个项目目录按[私有练习 MySQL 与配置](../../BACKEND-TUTORIAL.md#5-专用数据库与私有配置)启动**各自独立**的练习数据库并导入自己的 schema.sql。使用不同私有 socket、账号/密码与私有配置文件。不要将两个实验接到业务数据库。用 `moraine web account-token` 分别创建 admin/reader 的高熵登录凭据，配置仅保存 account 摘要，登录凭据不入 Git。运行示例：
 
@@ -170,7 +170,7 @@ nice -n 5 python3 -E -s -S -B -X pycache_prefix=/dev/null \
   --lab both --workers both --duration 60 --rate 48 --rows 3000 --batch 1
 ```
 
-需要真实 Oracle MySQL 8 服务端和开发库、可用 Nginx TLS、OpenSSL 与 SDK 原生编译工具链。每次完整实验约4分钟再加安装/生成/编译准备，不启动系统默认 Nginx 或 MySQL，无公网、不使用生产证书。可以仅指定 `--lab tickets` 或 `--lab budget`、`--workers 4` 或 `--workers 8`；单阶段 60–180 秒、1–48次/s、2000–5000条初始记录、最多8客户端线程。可选 `--batch 8` 每组8个同时按同平均速率到达（microburst）；默认 `--batch 1` 是平滑定速。两种不能混为相同负载形态。服务原有 64/s 限速不变。
+需要真实 Oracle MySQL 8 服务端和开发库、可用 Nginx TLS、OpenSSL 与 SDK 原生编译工具链。每次完整实验约4分钟再加安装/生成/编译准备，不启动系统默认 Nginx 或 MySQL，无公网、不使用生产证书。可以仅指定 `--lab tickets` 或 `--lab budget`、`--workers 4` 或 `--workers 8`；单阶段 60–600 秒、1–48次/s、2000–5000条初始记录、最多8客户端线程。可选 `--batch 8` 每组8个同时按同平均速率到达（microburst）；默认 `--batch 1` 是平滑定速。两种不能混为相同负载形态。服务原有 64/s 限速不变。
 
 实际工作负载是确定性的：80% 读（详情、分页、组合筛选/聚合和关联），20% 写（工单真实原子状态流转，或预算真实事务支出）。工单每个写操作使用不同的已存在开放工单；预算初期的账目与预算余额一致，每笔新支出不同ID。所有响应状态都记录，429/503 不重试、不计入成功率，异常状态则标记验收失败。结束时实际查询数据库确认状态流转数或支出行数、金额总和与成功响应完全对账，并确认预算余额+全部支出守恒。
 
@@ -210,3 +210,28 @@ MORAINE_WORKER_QUEUE=1 MORAINE_WORKER_REUSE=1 python3 examples/backend-labs/sust
 ```
 
 每轮先输出 JSON。开启 `--strict` 后，请求未全部成功或停机后还有残留进程时返回非零退出码。`--max-p95-ms` 单独约束成功请求的 P95，缺少样本也会失败。100 毫秒是示例预算。报告中的 build_ms 只统计本轮新项目的锁定编译时间，不含项目生成、数据库初始化和压测。比较不同配置时应保持机器、数据量、传输协议和负载一致。
+
+## 连接复用和内存预算（本地 0.144 起）
+
+```sh
+MORAINE_WORKER_QUEUE=1 MORAINE_WORKER_REUSE=1 python3 examples/backend-labs/sustained.py --lab tickets --workers 8 --duration 200 --batch 8 --strict --max-rss-mib 128 --max-p95-ms 150
+```
+
+--strict 检查采样到的业务连接数是否超过工作进程上限，开启复用时还需观察到复用事件。RSS 统计整个服务进程树，每秒采样，可能重复计入共享页或漏掉短峰。单轮 60 至 600 秒，工单初始行数须覆盖全部计划写入。600 秒可用 --rate 40 --rows 5000。
+
+## 三语言订单查询对照（本地 0.148 起）
+
+使用 Oracle MySQL 8 和本机 Unix socket。需要 Node.js、Go、Moraine 和对应开发环境，额外驱动由操作者事先安装。仓库根目录下运行以下命令，npm 安装目录仅用于本次测试。
+
+```sh
+(
+  set -e
+  deps=$(mktemp -d)
+  trap 'rm -rf "$deps"' EXIT
+  npm install --prefix "$deps" --ignore-scripts --no-audit --no-fund mysql2@3.27.0
+  go mod download github.com/go-sql-driver/mysql@v1.6.0
+  NODE_PATH="$deps/node_modules" python3 -B examples/backend-labs/compare.py
+)
+```
+
+脚本在临时目录构建三个客户端，使用独立的临时数据库。各客户端串行查询 1,000 个订单编号共五轮，每次准备、绑定、查询并关闭语句，每个进程校验金额总和 2,502,500。先预热一轮，再轮换顺序测三轮。wall_ms 包含进程启动、驱动初始化、连接和关闭，不含编译。驱动实现与版本影响结果，本实验不涉及 HTTP、并发、写入或吞吐极限。

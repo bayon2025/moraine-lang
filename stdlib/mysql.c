@@ -64,7 +64,12 @@ static size_t nh,nca;
 static char socket_name[sizeof(((struct sockaddr_un*)0)->sun_path)],user[65],password[129],database[65];
 static unsigned char stage[CAP+1];
 static size_t ns,nu,np,nd,staged;
-static void wipe(void*p,size_t n){volatile unsigned char*b=p;while(n--)*b++=0;}
+// Keep the clearing call observable while allowing libc to zero entire bind
+// buffers in bulk. Preserve the same full-buffer wipe on every exit path.
+static void wipe(void *p, size_t n){
+    static void *(*volatile clear_bytes)(void *, int, size_t) = memset;
+    clear_bytes(p, 0, n);
+}
 int32_t moraine_mysql_reset(void){
     wipe(socket_name,sizeof socket_name);wipe(user,sizeof user);wipe(password,sizeof password);wipe(database,sizeof database);wipe(stage,sizeof stage);
     wipe(host,sizeof host);wipe(ca_path,sizeof ca_path);

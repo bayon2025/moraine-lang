@@ -1,6 +1,6 @@
 # 中文 Web 与 MySQL 商城
 
-安装包含 Web 0.10.0 和 ORM 0.13.0 的受信 SDK 后，在 SDK 目录外运行。原生编译需要 Python、Clang 和 SDK 对应工具链。商城演示还需要已安装的 Oracle MySQL 8.x 服务端、客户端、开发库和 mysql_config。
+安装包含 Web 0.11.0 和 ORM 0.13.0 的受信 SDK 后，在 SDK 目录外运行。原生编译需要 Python、Clang 和 SDK 对应工具链。商城演示还需要已安装的 Oracle MySQL 8.x 服务端、客户端、开发库和 mysql_config。
 
 ~~~sh
 moraine web demo
@@ -26,7 +26,7 @@ moraine project build --locked
 
 ### 生成摘要型登录凭据
 
-Web 0.10.0 的命名账号推荐使用 256 位随机登录令牌和 SHA-256 摘要，而不是在服务配置中长期保存原始登录令牌。仅在可信终端**显式执行**下列命令：
+Web 0.11.0 的命名账号推荐使用 256 位随机登录令牌和 SHA-256 摘要，而不是在服务配置中长期保存原始登录令牌。仅在可信终端**显式执行**下列命令：
 
 ```sh
 moraine web account-token --id 1 --role admin
@@ -238,7 +238,7 @@ curl -i http://127.0.0.1:8765/users/preview -H 'Content-Type: application/json' 
     返回 请求.错误(404)
 ~~~
 
-已有工程可先用 `moraine add web --dry-run` 查看权限，再运行 `moraine add web`。在根清单声明 heap、net.loopback，输出日志另需 stdout、stderr，修改清单后重新运行 `moraine project lock`。中文插件可用 `导入 网页 "pkg:web"`，原生源码可用 `import web "pkg:web";`。[web 0.10.0 源码](provider/web.mor)包含两套入口。请求方法 1 至 5 分别表示 GET、POST、PUT、PATCH、DELETE。匹配路径忽略查询串，路径编号只接受无查询串的正整数详情路径。
+已有工程可先用 `moraine add web --dry-run` 查看权限，再运行 `moraine add web`。在根清单声明 heap、net.loopback，输出日志另需 stdout、stderr，修改清单后重新运行 `moraine project lock`。中文插件可用 `导入 网页 "pkg:web"`，原生源码可用 `import web "pkg:web";`。[web 0.11.0 源码](provider/web.mor)包含两套入口。请求方法 1 至 5 分别表示 GET、POST、PUT、PATCH、DELETE。匹配路径忽略查询串，路径编号只接受无查询串的正整数详情路径。
 
 ## 在本机保留商城数据
 
@@ -397,7 +397,7 @@ moraine zh prepare --project . --locked main.zh
 moraine project build --locked --project .
 ~~~
 
-默认只预览。--write 先检查完整中文草稿和锁定依赖，成功后仅替换 main.zh 中两条 moraine web routes 标记之间的分发代码。业务函数写在标记外。--check 对比生成区并检查草稿，不修改文件，可用于持续集成。修改接口声明或 routes.json 后需再次生成、准备并编译，运行时不读取路由表。旧工程可新建 zh-shop 对照迁移，升级 web 至当前 0.10.0 并同步锁定依赖。
+默认只预览。--write 先检查完整中文草稿和锁定依赖，成功后仅替换 main.zh 中两条 moraine web routes 标记之间的分发代码。业务函数写在标记外。--check 对比生成区并检查草稿，不修改文件，可用于持续集成。修改接口声明或 routes.json 后需再次生成、准备并编译，运行时不读取路由表。旧工程可新建 zh-shop 对照迁移，升级 web 至当前 0.11.0 并同步锁定依赖。
 
 - 最多 64 条，支持 GET、POST、PUT、PATCH、DELETE。静态路径优先，动态参数限末尾 /:id，值为正 i32，详情路径不带查询串。路径不匹配返回 404，非法编号返回 400，方法不匹配返回 405 和 Allow。
 - 静态处理函数签名为 `函数 用户列表(请求: 借用 网页.Request, 连接: 整数) 返回 结果<整数, 字节>`。动态处理函数多一个末尾参数 `编号: 整数`。成功返回已发送的状态，校验失败由外层统一返回 400。
@@ -429,7 +429,7 @@ moraine project build --locked --project .
 
 ## 统一分页与业务 API
 
-商城模板现使用 Web 0.10.0 与 ORM 0.13.0（与 0.12.0 表结构相同）。旧的裸数组接口保持不变，新接口明确使用 `page`、`limit`，返回：
+商城模板现使用 Web 0.11.0 与 ORM 0.13.0（与 0.12.0 表结构相同）。旧的裸数组接口保持不变，新接口明确使用 `page`、`limit`，返回：
 
 ~~~json
 {"total":4,"page":2,"limit":2,"offset":2,"items":[{"id":3,"name":"用户三"},{"id":4,"name":"用户四"}]}

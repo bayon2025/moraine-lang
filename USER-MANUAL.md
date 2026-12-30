@@ -169,7 +169,7 @@ moraine project build --locked
 
 ### 4.2 商城后端 MySQL 示例
 
-当前商城模板使用 **Web 0.10.0、ORM 0.13.0**。真实验证需已安装的 Oracle MySQL 8.x 客户端开发库与本地服务。自测优先使用 SDK 内置隔离 fixture：
+当前商城模板使用 **Web 0.11.0、ORM 0.13.0**。真实验证需已安装的 Oracle MySQL 8.x 客户端开发库与本地服务。自测优先使用 SDK 内置隔离 fixture：
 
 ~~~sh
 moraine web demo

@@ -152,6 +152,7 @@ jobs:
           for name in (
               "test_online_site",
               "test_deploy.DeploymentTests.test_office_console_and_files",
+              "test_deploy.DeploymentTests.test_export_without_sdk",
               "test_sdk_online.SignedSDKTests.test_install_update_rollback_and_same_sequence",
               "test_release.ReleaseTests.test_install_and_run_without_source_checkout",
           ):

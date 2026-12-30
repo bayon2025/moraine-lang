@@ -6,7 +6,7 @@ import json "std:json";
 import hash "std:hash";
 
 pub owned struct Request {
-    socket:i32, method:i32, size:u32, count:u32, header:alloc_u8, body:alloc_u8, role:i32, scope:string_utf8, api:bool, account:u8, base:u32, current:u32
+    socket:i32, method:i32, size:u32, count:u32, header:alloc_u8, body:alloc_u8, role:i32, scope:string_utf8, api:bool, account:u8, base:u32, current:u32, reader_ids:alloc_u8
 }
 
 pub fn listen(port:i32)->i32 {
@@ -227,7 +227,19 @@ fn receive(socket:i32,access:borrow Access,permission:borrow [u8],api:bool,admin
             return err::<Request,u8>(3u8);
         }
     }
-    using request=Request(socket,method,size,to_u32(to_f64(n)),move header,move body,role,move scope,api,account,base,current);
+    // Carry only reader IDs, never the credential table, into the handler.
+    using readers=alloc_u8(16u32);
+    if !buffer_ok(readers) {return err::<Request,u8>(3u8);}
+    var entry:u32=0u32;
+    while entry<16u32 {
+        readers[entry]=0u8;
+        let at:u32=entry*131u32;
+        if role==2 && at+1u32<len(access.users) && access.users[at+1u32]==1u8 {
+            readers[entry]=access.users[at];
+        }
+        entry=entry+1u32;
+    }
+    using request=Request(socket,method,size,to_u32(to_f64(n)),move header,move body,role,move scope,api,account,base,current,move readers);
     return ok::<Request,u8>(move request);
 }
 
@@ -238,8 +250,14 @@ pub fn path(req:borrow Request,pattern:[u8])->bool {
     return http.rest_route_is(borrow req.header,req.size,pattern);
 }
 pub fn method(req:borrow Request)->i32 {return req.method;}
+fn path_segment(req:borrow Request,prefix:[u8])->outcome<u32,u8> {
+    if req.method==1 {
+        return http.rest_query_path_u32(borrow req.header,req.size,prefix);
+    }
+    return http.rest_path_u32(borrow req.header,req.size,prefix);
+}
 pub fn path_id(req:borrow Request,prefix:[u8])->outcome<i32,u8> {
-    let n:u32=try http.rest_path_u32(borrow req.header,req.size,prefix);
+    let n:u32=try path_segment(borrow req,prefix);
     if n==0u32 || n>2147483647u32 {return err::<i32,u8>(2u8);}
     return ok::<i32,u8>(to_i32(to_f64(n)));
 }
@@ -1028,3 +1046,14 @@ pub fn zh_e8b4a6e58fb7e8baabe4bbbd(req:borrow Request)->i32 {return account_iden
 // 账号编号 (zero for legacy credentials)
 pub fn account_number(req:borrow Request)->i32 {return to_i32(to_f64(widen_u32(req.account)));}
 pub fn zh_e8b4a6e58fb7e7bc96e58fb7(req:borrow Request)->i32 {return account_number(borrow req);}
+
+// 已配置只读账号
+pub fn zh_e5b7b2e9858de7bdaee58faae8afbbe8b4a6e58fb7(req:borrow Request,id:i32)->bool {
+    if req.role!=2 || id<1 || id>255 {return false;}
+    var pos:u32=0u32;
+    while pos<len(req.reader_ids) {
+        if to_i32(to_f64(widen_u32(req.reader_ids[pos])))==id {return true;}
+        pos=pos+1u32;
+    }
+    return false;
+}
