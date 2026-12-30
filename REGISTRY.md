@@ -140,7 +140,7 @@ moraine project run --locked --project ./app
 - registry sign 仍是低层工具（不会追踪发布者历史）；正常发布使用 publish，不应绕开 publisher floor。此工具不处理 CDN/远端原子部署、远端并发作者、身份审核、权限授予、生产证书管理；须另行审批部署，绝不能把私钥上传静态服务。
 - 静态输出恰好符合 0.49 HTTPS fetch 契约。消费者依旧从独立的 trust 文件验签和显式 fetch/resolve/lock。原生端到端测试通过合成 TLS 服务演示旧锁继续42、明确 update 后43。
 
-## 社区包升级预审（本地 0.147 起）
+## 社区包升级预审（0.147 起）
 
 ```sh
 moraine registry review new.morpkg --previous old.morpkg --deny-new-capabilities

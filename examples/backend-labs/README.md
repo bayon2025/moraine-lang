@@ -1,6 +1,6 @@
 # 中文后端业务实验：工单流转与项目预算
 
-## 有界队列和连接复用（0.139.0）
+## 有界队列和连接复用（0.151.0）
 
 重新生成工单、预算或 zh-admin 服务后，可在启动进程时设置 `MORAINE_WORKER_QUEUE=1`。默认仍在工作进程满载时立即拒绝。以下命令从源码根目录运行。
 
@@ -14,7 +14,7 @@ MORAINE_WORKER_REUSE=1 MORAINE_WORKER_QUEUE=1 python3 examples/backend-labs/sust
 
 ## 新建项目
 
-已核验并安装 Moraine 0.139.0（安装及可信源见[后端入门](../../BACKEND-TUTORIAL.md)）。准备 Python 3.11/3.12、原生编译工具链、Oracle MySQL 8.x 开发库和服务端、OpenSSL；HTTPS 另需受维护的 Nginx。无需 clone SDK 或编辑 SDK 文件。
+已核验并安装 Moraine 0.151.0（安装及可信源见[后端入门](../../BACKEND-TUTORIAL.md)）。准备 Python 3.11/3.12、原生编译工具链、Oracle MySQL 8.x 开发库和服务端、OpenSSL；HTTPS 另需受维护的 Nginx。无需 clone SDK 或编辑 SDK 文件。
 
 在独立工作目录中执行，确保 PATH 上 `moraine` 是刚核验的安装版本：
 
@@ -32,7 +32,7 @@ moraine web routes --list
 moraine project build --locked
 ```
 
-生成器通过真实 CLI 导出当前 SDK 的 Web 包（0.139 附带 Web 0.10.0，0.149 附带 Web 0.11.0）、生成项目自己的 ORM（tickets 0.20.0 / budget 0.21.0），验包安装、依赖锁、中文路由和源码检查。两份项目各有 main.zh、models.json、schema.sql、routes.json、moraine.json 和 moraine.lock；SDK 不会被修改。ORM 版本号是本项目的数据模型包版本，不是公共包市场的发行号，两个不同内容不要合用一个包名+精确版本的公共归档。
+生成器通过真实 CLI 导出当前 SDK 的 Web 包（0.151 附带 Web 0.11.0）、生成项目自己的 ORM（tickets 0.20.0 / budget 0.21.0），验包安装、依赖锁、中文路由和源码检查。两份项目各有 main.zh、models.json、schema.sql、routes.json、moraine.json 和 moraine.lock；SDK 不会被修改。ORM 版本号是本项目的数据模型包版本，不是公共包市场的发行号，两个不同内容不要合用一个包名+精确版本的公共归档。
 
 在每个项目目录按[私有练习 MySQL 与配置](../../BACKEND-TUTORIAL.md#5-专用数据库与私有配置)启动**各自独立**的练习数据库并导入自己的 schema.sql。使用不同私有 socket、账号/密码与私有配置文件。不要将两个实验接到业务数据库。用 `moraine web account-token` 分别创建 admin/reader 的高熵登录凭据，配置仅保存 account 摘要，登录凭据不入 Git。运行示例：
 
@@ -203,7 +203,7 @@ nice -n 5 python3 -E -s -S -B -X pycache_prefix=/dev/null \
 
 同样的实际新装 0.129.0 工单微突发（4 worker、每批8、48次/秒、60秒、3,000初始行）中，2,880请求收到1,440成功/1,440个503；观察到1,435个worker容量拒绝和5个收包容量拒绝，恰好匹配本次503，282次写入实库核对。含两次就绪探针，1,442个已完成worker累计14.519秒，其中DB打开累计10.614秒（约73%，不是客户端延迟或CPU占比）。0.129未改变任何调度策略；[精确验证口径](../../VALIDATION.md#measured-attribution)。
 
-## 本地性能回归检查（0.141.0）
+## 本地性能回归检查（0.141.0 起）
 
 ```sh
 MORAINE_WORKER_QUEUE=1 MORAINE_WORKER_REUSE=1 python3 examples/backend-labs/sustained.py --lab tickets --workers 4 --batch 8 --strict --max-p95-ms 100
@@ -211,7 +211,7 @@ MORAINE_WORKER_QUEUE=1 MORAINE_WORKER_REUSE=1 python3 examples/backend-labs/sust
 
 每轮先输出 JSON。开启 `--strict` 后，请求未全部成功或停机后还有残留进程时返回非零退出码。`--max-p95-ms` 单独约束成功请求的 P95，缺少样本也会失败。100 毫秒是示例预算。报告中的 build_ms 只统计本轮新项目的锁定编译时间，不含项目生成、数据库初始化和压测。比较不同配置时应保持机器、数据量、传输协议和负载一致。
 
-## 连接复用和内存预算（本地 0.144 起）
+## 连接复用和内存预算（0.144 起）
 
 ```sh
 MORAINE_WORKER_QUEUE=1 MORAINE_WORKER_REUSE=1 python3 examples/backend-labs/sustained.py --lab tickets --workers 8 --duration 200 --batch 8 --strict --max-rss-mib 128 --max-p95-ms 150
@@ -219,7 +219,7 @@ MORAINE_WORKER_QUEUE=1 MORAINE_WORKER_REUSE=1 python3 examples/backend-labs/sust
 
 --strict 检查采样到的业务连接数是否超过工作进程上限，开启复用时还需观察到复用事件。RSS 统计整个服务进程树，每秒采样，可能重复计入共享页或漏掉短峰。单轮 60 至 600 秒，工单初始行数须覆盖全部计划写入。600 秒可用 --rate 40 --rows 5000。
 
-## 三语言订单查询对照（本地 0.148 起）
+## 三语言订单查询对照（0.148 起）
 
 使用 Oracle MySQL 8 和本机 Unix socket。需要 Node.js、Go、Moraine 和对应开发环境，额外驱动由操作者事先安装。仓库根目录下运行以下命令，npm 安装目录仅用于本次测试。
 

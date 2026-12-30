@@ -9,9 +9,12 @@
 | 限制写入权限 | 第 6 章，登录和角色 | 未登录返回 401，只读用户创建返回 403 |
 | 防止重复扣减 | 第 6 章，团队名额事务 | 重复创建返回 409，剩余名额不变 |
 | 本机 TLS 联调 | 第 7 章，HTTPS | 验证证书并检查 /ready |
+| 体验中文团队工作台 | 第 10 章，真实 MySQL 和浏览器 | 切换团队、管理授权和下载文件 |
 | 从仓库添加依赖 | 第 8 章，签名包 | 锁定检查通过 |
 
 ## 1. 安装和确认环境
+
+从 0.139.0 升级时，请重新运行安装页的一行命令，再执行 `moraine versions --verify`。旧版项目请先备份，工作台数据库升级步骤见第 10 章。
 
 打开[安装页](https://bayon2025.github.io/moraine-lang/)，复制适合当前版本的安装命令。在 macOS 或 Linux 上准备 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。
 
@@ -339,7 +342,7 @@ unset SESSION
 
 ### 复用连接与检查故障
 
-先停止前面的服务。在新建的 0.139.0 团队后台中，以下命令打开进程复用和有界排队。服务重启后需要重新登录。先读 /ready，再在同一会话连续读取 /tasks，确认结果一致。
+先停止前面的服务。在新建的 0.151.0 团队后台中，以下命令打开进程复用和有界排队。服务重启后需要重新登录。先读 /ready，再在同一会话连续读取 /tasks，确认结果一致。
 
 ```sh
 MORAINE_WORKER_REUSE=1 MORAINE_WORKER_QUEUE=1 ./.moraine/admin "$HOME/.config/moraine-course/admin.json"
@@ -436,13 +439,13 @@ PYTHONPATH=tests python3 -m unittest -v test_sdk_online.SignedSDKTests.test_firs
 
 完成入门后，从[工单与预算后端实验](examples/backend-labs/README.md)创建两个有不同业务模型的独立工程，练习原子状态流转和避免超支的事务。
 
-## 10. 中文团队工作台（0.151.0 本地开发版）
+## 10. 中文团队工作台（0.151.0）
 
-先体验完整后台。在源码根目录执行下面的命令。需要 Python 3.11 或 3.12、Clang、OpenSSL 3、Nginx、Oracle MySQL 8.x 的 mysqld、mysql 和 mysql_config。以普通用户运行。演示只监听本机，使用临时私有数据库，退出后数据清空。
+完成第 1 章的网络安装后，在终端执行下面的命令。需要 Python 3.11 或 3.12、Clang、OpenSSL 3、Nginx、Oracle MySQL 8.x 的 mysqld、mysql 和 mysql_config。以普通用户运行。演示只监听本机，使用临时私有数据库，退出后数据清空。
 
 ```sh
-./moraine doctor --web
-./moraine web office-demo
+moraine doctor --web
+moraine web office-demo
 ```
 
 诊断命令检查平台、编译环境和外部工具路径，可加 `--json`。工具存在不代表版本匹配或数据库可用。等终端显示 HTTP ready 后打开 http://127.0.0.1:8765/ 。端口占用可加 `--port 8877`。终端显示三枚临时登录令牌，请避免录屏或共享终端。演示使用本机 HTTP，下面的独立项目可启用 TLS。
@@ -454,10 +457,9 @@ PYTHONPATH=tests python3 -m unittest -v test_sdk_online.SignedSDKTests.test_firs
 
 ### 创建自己的工程
 
-在源码根目录运行。将创建新目录，如果目录已存在请换名字。下列命令将源码启动器加入当前终端 PATH。
+以下命令会创建一个新项目。如果 office 目录已经存在，请换一个项目目录名。
 
 ```sh
-export PATH="$PWD:$PATH"
 mkdir -p "$HOME/moraine-work"
 cd "$HOME/moraine-work"
 moraine new office --template zh-office

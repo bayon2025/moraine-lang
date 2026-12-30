@@ -1,8 +1,8 @@
 # Moraine 1.0 核心验收路线（计划，不是当前能力）
 
-## Web 本地开发进度
+## Web 开发进度
 
-本地开发版 0.151.0，公开安装版本仍为 0.139.0。体验步骤见[手册第 10 章](BACKEND-TUTORIAL.md)，测试范围见[验证记录](VALIDATION.md)。
+当前[开发者预览版](https://bayon2025.github.io/moraine-lang/)为 0.151.0。体验步骤见[手册第 10 章](BACKEND-TUTORIAL.md)，测试范围见[验证记录](VALIDATION.md)。
 
 | 版本 | 交付 | 还需补齐 |
 |---|---|---|

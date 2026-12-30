@@ -1,5 +1,7 @@
 # 中文 Web 与 MySQL 商城
 
+**中文团队工作台** · [网络安装](https://bayon2025.github.io/moraine-lang/)后运行 `moraine doctor --web` 和 `moraine web office-demo`。使用 Oracle MySQL 8 与 Nginx，体验多团队权限、审计、文件传输、账号令牌轮换和原生 API 导出。详见[在线手册第 10 章](https://bayon2025.github.io/moraine-lang/web.html#ch10)。
+
 安装包含 Web 0.11.0 和 ORM 0.13.0 的受信 SDK 后，在 SDK 目录外运行。原生编译需要 Python、Clang 和 SDK 对应工具链。商城演示还需要已安装的 Oracle MySQL 8.x 服务端、客户端、开发库和 mysql_config。
 
 ~~~sh
@@ -110,7 +112,7 @@ moraine web account-token --id 2 --role reader
 
 ### 复用工作进程和 MySQL 连接
 
-0.139.0 的新建 zh-admin 项目和后端实验可在启动前设置 `MORAINE_WORKER_REUSE=1`。父进程通过私有 Unix socket 把完整请求与连接交给空闲子进程，每次只交一件。工作进程重新解析请求，独占一个池，借出时 ping，归还时清理事务和会话。单个子进程最多服务 256 次，父进程观测空闲约 600 毫秒后回收。登录、注销等会话变更使旧工作进程退出复用。自写服务修改会话表后同样要调用 `网络.轮换工作进程()`。不要把请求数据保存在全局变量中。
+0.151.0 的新建 zh-admin 项目和后端实验可在启动前设置 `MORAINE_WORKER_REUSE=1`。父进程通过私有 Unix socket 把完整请求与连接交给空闲子进程，每次只交一件。工作进程重新解析请求，独占一个池，借出时 ping，归还时清理事务和会话。单个子进程最多服务 256 次，父进程观测空闲约 600 毫秒后回收。登录、注销等会话变更使旧工作进程退出复用。自写服务修改会话表后同样要调用 `网络.轮换工作进程()`。不要把请求数据保存在全局变量中。
 
 另设 `MORAINE_WORKER_QUEUE=1` 可为满载请求提供 4 个等待位置，最多等待 100 毫秒，出队后重新检查身份。连接失效时当前请求可能收到 503，出错进程结束，新请求重新建池。提交结果不明时先查业务记录，不自动重放写入。用 `MORAINE_WORKER_METRICS=1` 并持续读取标准输出管道，观察 worker_reuse、db_connect、db_acquire 和 db_release。升级旧 SDK 不会自动改写已有项目模板。
 

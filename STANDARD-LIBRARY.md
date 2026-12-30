@@ -297,7 +297,7 @@ std:json.member_utf8(borrow input, at, end, borrow key) 是显式的UTF-8成员�
 
 0.127.0 的 `std:net.worker_start_bounded(listener,token,limit)` 为已授权、已接纳本机请求选择 1..8 个总在途工作进程上限；旧 `worker_start` 沿用 2。始终统计并回收全部活跃子进程，降低上限仅阻止新增工作、不强制杀掉已接纳业务。父进程单线程且不可预先初始化 MySQL、不得保留其它文件/目录/原子写句柄，子进程不得再派生；能力仍为 `task.worker`。满载返回负值 NET_LIMIT，应用映射503。无无限等待；停止时 drain 全部已跟踪子进程，不能推断已提交 SQL 回滚。
 
-## HTTP 状态与路径（本地 0.149）
+## HTTP 状态与路径（0.149）
 
 `std:http.status_class(code)` 返回 HTTP 状态类别 1 到 5，超出 100–599 返回 0。`is_success(code)` 仅对 200–299 返回真。中文前端可写 `协议.状态类别(503)` 和 `协议.响应成功(201)`。
 
