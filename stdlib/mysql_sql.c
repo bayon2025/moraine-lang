@@ -118,6 +118,11 @@ int moraine_mysql_sql_params(const char *sql,size_t len){
     }else if(KW(&s,"DELETE")){
         if(!KW(&s,"FROM")||!take(&s,IDENT)||!where(&s))return -1;
         params=1;
+        // Optional second bound equality for composite keys.
+        if(KW(&s,"AND")){
+            if(!take(&s,IDENT)||!take(&s,'=')||!take(&s,'?'))return -1;
+            params++;
+        }
     }else return -1;
     return s.kind==END?params:-1;
 }

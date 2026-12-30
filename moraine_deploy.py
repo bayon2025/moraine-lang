@@ -363,8 +363,8 @@ def serve(args, sdk, *, preview_ready=None):
             raise ValueError("--storage requires --console")
         if args.console:
             spec=subprocess.run([*command,"web","openapi","--project",project],capture_output=True,timeout=60,check=True).stdout
-            if "/files" not in json.loads(spec)["paths"]:
-                raise ValueError("--console requires the zh-office template")
+            if not {"/files","/scopes","/scope/{id}","/grants/revoke"}.issubset(json.loads(spec)["paths"]):
+                raise ValueError("--console requires the multi-team zh-office template (0.150 or newer)")
             public=root/"public"
             public.mkdir(mode=0o700)
             page=safe_read(sdk,"examples/web/office/index.html",65536)

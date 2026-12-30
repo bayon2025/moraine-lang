@@ -9,7 +9,7 @@ header{background:#103537;color:#effff9}nav,main{width:min(1050px,92%);margin:au
 nav,form,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}nav{padding:20px 0}
 strong{font-size:21px;letter-spacing:-.8px}a{color:#abecda;margin-left:auto}h1{font-size:32px;margin:40px 0 8px;letter-spacing:-1px}
 p,label,small{color:#51706a}small{font-size:13px}section{padding:24px;background:white;border:1px solid #d7e3de;border-radius:15px;margin:18px 0}
-h2{margin:0 0 15px;font-size:19px}input,button{padding:10px 13px;border-radius:7px;border:1px solid #c6d6d1;font:inherit;color:inherit;background:white;max-width:100%}
+h2{margin:0 0 15px;font-size:19px}input,button,select{padding:10px 13px;border-radius:7px;border:1px solid #c6d6d1;font:inherit;color:inherit;background:white;max-width:100%}
 input{display:block;width:100%;margin-top:4px}label{flex:1 1 120px;font-size:14px}form{align-items:flex-end}
 button{cursor:pointer;background:#07695c;color:white;border-color:transparent}button:hover{background:#054b43}button:disabled{opacity:.5}
 [hidden]{display:none!important}#login{max-width:520px;margin:42px auto;padding:32px}#login label{flex-basis:100%}
@@ -25,6 +25,11 @@ th{color:#56736d;font-weight:500;background:#f3f8f5}#msg{position:sticky;top:0;b
 <div id="office" hidden>
 <h1>团队管理</h1><small>管理员查看全部团队，只读账号查看获授权的团队</small>
 <section><h2>团队</h2>
+<div id="switcher" class="row" hidden>
+<button id="prevScopes" class="minor">上一组</button>
+<label>当前团队 <select id="activeTeam"></select></label>
+<button id="nextScopes" class="minor">下一组</button><button id="refreshScopes">刷新授权</button>
+</div>
 <form id="teams" class="write"><label>编号<input name="id" type="number" min="1" required></label><label>团队名称<input name="name" required></label><label>名额<input name="seats" type="number" min="1" max="500" required></label><button>创建团队</button></form>
 <table><thead><tr><th>编号</th><th>名称</th><th>剩余名额</th></tr></thead><tbody id="teamRows"></tbody></table>
 <div class="row"><button class="minor" data-step="-1" data-list="teams">上一页</button><span id="teamsPage"></span><button class="minor" data-step="1" data-list="teams">下一页</button></div></section>
@@ -33,10 +38,10 @@ th{color:#56736d;font-weight:500;background:#f3f8f5}#msg{position:sticky;top:0;b
 <table><thead><tr><th>编号</th><th>姓名</th><th>团队编号</th></tr></thead><tbody id="memberRows"></tbody></table>
 <div class="row"><button class="minor" data-step="-1" data-list="members">上一页</button><span id="membersPage"></span><button class="minor" data-step="1" data-list="members">下一页</button></div></section>
 <section class="write"><h2>只读账号授权</h2>
-<p>一个账号限一个团队，改派前请先撤销。</p>
+<p>同一账号可以加入多个团队。填写账号和团队编号可单独撤销一项授权。</p>
 <form id="grants"><label>账号编号<input name="id" type="number" min="1" max="255" required></label>
 <label>团队编号<input name="team_id" type="number" min="1"></label>
-<button>分配团队</button><button class="danger" value="delete">撤销授权</button></form>
+<button>分配团队</button><button class="danger" value="revoke">撤销此团队</button><button class="danger" value="delete">撤销全部授权</button></form>
 <table><thead><tr><th>账号编号</th><th>团队编号</th></tr></thead><tbody id="grantRows"></tbody></table>
 <div class="row"><button class="minor" data-list="grants" data-step="-1">上一页</button><span id="grantsPage"></span><button class="minor" data-list="grants" data-step="1">下一页</button></div></section>
 <section id="objects" hidden><h2>团队文件</h2><p>支持 1 字节至 16 MiB。文件由团队编号和文件编号共同定位，只读账号限本人团队。</p>
@@ -50,8 +55,9 @@ th{color:#56736d;font-weight:500;background:#f3f8f5}#msg{position:sticky;top:0;b
 </div></main>
 <script>
 const el=id=>document.getElementById(id), pages={teams:1,members:1,grants:1};
-let token="", scoped=false;
+let token="", scoped=false, scopePage=0;
 function clearSession(){
+ el("activeTeam").replaceChildren();scopePage=0;
  token=""; el("role").textContent=""; el("login").hidden=false;
  el("office").hidden=el("logout").hidden=true;
  for(const form of document.forms)form.reset();
@@ -62,18 +68,46 @@ async function api(url,method="GET",body,key=token){
  const headers={Authorization:"Bearer "+key};
  if(body)headers["Content-Type"]="application/json";
  const r=await fetch(url,{method,headers,body:JSON.stringify(body),cache:"no-store",redirect:"error"});
- if(r.status===401 || (r.status===403 && url==="/scope"))clearSession();
+ if(r.status===401)clearSession();
  if(!r.ok)throw Error(({400:"检查字段和长度",401:"令牌无效或已过期，请重新登录",403:"没有权限",404:"记录不存在",409:"编号冲突、团队不存在或名额不足",503:"服务暂不可用，请先核对写入结果"})[r.status]||"请求失败 "+r.status);
  return r.json();
 }
+function clearTeam(){
+ for(const list of ["teams","members"]){
+  el(list==="teams"?"teamRows":"memberRows").replaceChildren();
+  el(list+"Page").textContent="";
+  for(const b of document.querySelectorAll("[data-list="+list+"]"))b.disabled=true;
+ }
+ el("binary").elements.team.value="";
+}
+async function selectTeam(){
+ clearTeam();
+ if(!el("activeTeam").value)return "尚未分配团队，请联系管理员";
+ try{
+  await load("teams",1);await load("members",1);
+  el("binary").elements.team.value=el("activeTeam").value;
+ }catch(e){clearTeam();throw e}
+}
+async function scopes(page){
+ const rows=await api("/scopes?offset="+(20*page));
+ if(!rows.length && page>0)return "没有更多团队";
+ scopePage=page;
+ el("prevScopes").disabled=page===0;el("nextScopes").disabled=rows.length<20;
+ el("activeTeam").replaceChildren(...rows.map(x=>new Option("团队 "+x.team_id,x.team_id)));
+ return selectTeam();
+}
+el("activeTeam").onchange=()=>run(selectTeam);
+el("prevScopes").onclick=()=>run(()=>scopes(scopePage-1));
+el("nextScopes").onclick=()=>run(()=>scopes(scopePage+1));
+el("refreshScopes").onclick=()=>run(()=>scopes(0));
 async function load(list,page){
  let data;
  const grants=list==="grants";
  if(grants){
   data={items:await api("/grants?offset="+((page-1)*20))};
  }else if(scoped){
-  const team=await api("/scope");
-  const items=list==="teams"?[team]:await api("/teams/members/"+team.id+"?offset="+((page-1)*20));
+  const id=el("activeTeam").value;
+  const items=list==="teams"?[await api("/scope/"+id)]:await api("/teams/members/"+id+"?offset="+((page-1)*20));
   data={items};
  }else data=await api("/"+list+"?page="+page+"&limit=10");
  const rows=el(grants?"grantRows":list==="teams"?"teamRows":"memberRows");
@@ -103,15 +137,21 @@ for(const form of document.forms)form.onsubmit=e=>{
    el("role").textContent=me.role==="admin"?"管理员":"只读账号";
    for(const node of document.querySelectorAll(".write"))node.hidden=me.role!=="admin";
    el("office").hidden=el("logout").hidden=false;el("login").hidden=true;
-   await load("teams",1);await load("members",1);if(!scoped)await load("grants",1);return;
+   el("switcher").hidden=!scoped;
+   if(scoped)return scopes(0);
+   await load("teams",1);await load("members",1);await load("grants",1);return;
   }
   for(const k of ["id","team_id","seats"])if(k in data)data[k]=Number(data[k]);
   if(form.getAttribute("id")==="grants"){
    if(remove){
-    if(!confirm("撤销账号 "+data.id+" 的团队权限？"))return;
+    if(!confirm("撤销账号 "+data.id+" 的全部团队权限？"))return;
     await api("/grants/"+data.id,"DELETE");await load("grants",1);return "已撤销授权";
    }
    if(!data.team_id)throw Error("请填写团队编号");
+   if(e.submitter?.value==="revoke"){
+    if(!confirm("撤销账号 "+data.id+" 对团队 "+data.team_id+" 的访问权？"))return;
+    await api("/grants/revoke","POST",data);await load("grants",1);return "已撤销此团队";
+   }
    await api("/grants","POST",data);await load("grants",1);return "已分配团队";
   }
   if(form.getAttribute("id")==="binary"){

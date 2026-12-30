@@ -140,6 +140,8 @@ class DeploymentTests(unittest.TestCase):
     def test_office_console_and_files(self):
         import base64
         with tempfile.TemporaryDirectory() as tmp,shop("zh-office") as (binary,config,secret,db):
+            self.assertEqual(db.query("SELECT HEX(CONVERT('研发组' USING utf8mb4))").strip(),
+                             "研发组".encode().hex().upper().encode())
             ca,cert,key=certs(Path(tmp))
             port=free_port()
             trust=ssl.create_default_context(cafile=str(ca))
@@ -203,6 +205,21 @@ class DeploymentTests(unittest.TestCase):
                 self.assertEqual(binary_request("PUT",admin,large)[0],201)
                 self.assertEqual(binary_request("PUT",admin,b"other")[0],409)
                 self.assertEqual(binary_request("GET",outsider)[0],403)
+                self.assertEqual(req("GET","/scope/1",outsider)[0],403)
+                # Binary transfers also issue internal authorization requests.
+                time.sleep(1.05)  # start a fresh 64-request admission window
+                extra=dict(id=3,team_id=1)
+                self.assertEqual(req("POST","/grants",admin,extra)[0],201)
+                self.assertEqual([g["team_id"] for g in req("GET","/scopes?offset=0",outsider)[1]],[1,2])
+                self.assertEqual(req("GET","/scope/1",outsider)[1]["name"],"设计")
+                self.assertEqual(req("GET","/scope/2",outsider)[1]["name"],"开发")
+                self.assertEqual(req("GET","/teams/members/1",outsider),(200,[member]))
+                self.assertEqual(binary_request("GET",outsider)[0],200)
+                self.assertEqual(req("POST","/grants/revoke",outsider,extra)[0],403)
+                self.assertEqual(req("POST","/grants/revoke",admin,extra)[0],200)
+                self.assertEqual(req("POST","/grants/revoke",admin,extra)[0],409)
+                self.assertEqual(req("GET","/scope/2",outsider)[0],200)
+                self.assertEqual(binary_request("GET",outsider)[0],403)
                 code,received=binary_request("GET",read)
                 self.assertEqual(code,200)
                 self.assertEqual(hashlib.sha256(received).digest(),hashlib.sha256(large).digest())
@@ -212,6 +229,7 @@ class DeploymentTests(unittest.TestCase):
                 self.assertEqual(binary_request("DELETE",admin)[0],204)
                 self.assertEqual(binary_request("GET",read)[0],404)
                 self.assertEqual(list(storage.iterdir()), [storage/".moraine-objects-v1"])
+                time.sleep(1.05)
                 payload=base64.b64encode(bytes(range(256))*3).decode()
                 row=dict(id=4,team_id=1,filename="测试.bin",payload=payload)
                 self.assertEqual(req("POST","/files",read,row)[0],403)
@@ -229,7 +247,7 @@ class DeploymentTests(unittest.TestCase):
                 self.assertEqual(req("DELETE","/grants/3",admin)[0],200)
                 self.assertEqual(req("GET","/scope",outsider)[0],403)
                 self.assertEqual(db.query("SELECT actor,account_id,team_id FROM moraine_fixture.grant_audit ORDER BY id"),
-                                 b"1\t2\t1\n1\t3\t2\n1\t3\t0\n")
+                                 b"1\t2\t1\n1\t3\t2\n1\t3\t1\n1\t3\t-1\n1\t3\t0\n")
                 self.assertEqual(binary_request("GET",outsider,None,"/objects/2/1")[0],403)
                 self.assertEqual(req("DELETE","/teams/2",admin)[0],200)
                 self.assertEqual(req("POST","/teams",admin,dict(id=2,name="新团队",seats=1))[0],201)
@@ -242,6 +260,9 @@ class DeploymentTests(unittest.TestCase):
                 db.query("RENAME TABLE moraine_fixture.offline_audit TO moraine_fixture.grant_audit")
                 self.assertEqual(req("POST","/grants",admin,dict(id=3,team_id=1))[0],201)
                 self.assertEqual(req("GET","/scope",outsider)[1]["id"],1)
+                self.assertEqual(req("POST","/grants",admin,dict(id=3,team_id=2))[0],201)
+                self.assertEqual(req("DELETE","/grants/3",admin)[0],200)
+                self.assertEqual(req("GET","/scopes",outsider),(200,[]))
                 self.assertEqual(req("POST","/auth/logout",admin,{})[0],200)
                 self.assertEqual(req("POST","/files",admin,row)[0],401)
                 self.assertEqual(binary_request("PUT",admin,b"expired")[0],401)

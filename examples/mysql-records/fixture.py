@@ -31,7 +31,7 @@ class Fixture:
         # Oracle 8.0.41 lacks --no-login-paths; isolated HOME and MYSQL_TEST_LOGIN_FILE exclude login defaults.
         st=self.sock.lstat()
         if not stat.S_ISSOCK(st.st_mode) or st.st_uid!=os.geteuid():raise RuntimeError('unexpected fixture socket')
-        r=subprocess.run([self.mysql,'--no-defaults','--protocol=SOCKET',f'--socket={self.sock}','--user=root','--skip-password','--batch','--raw','--skip-column-names','--connect-timeout=2','--execute',sql],
+        r=subprocess.run([self.mysql,'--no-defaults','--default-character-set=utf8mb4','--protocol=SOCKET',f'--socket={self.sock}','--user=root','--skip-password','--batch','--raw','--skip-column-names','--connect-timeout=2','--execute',sql],
                          cwd=self.root,env=self.env,capture_output=True,timeout=8)
         if r.returncode!=code:raise RuntimeError('fixture SQL failed: '+r.stderr.decode(errors='replace'))
         return r.stdout

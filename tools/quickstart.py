@@ -116,8 +116,10 @@ def catalog():
 def office(project):
     models=project/"models.json"
     schema=json.loads(models.read_text())
-    schema["version"]="0.16.0"
-    schema["models"].append(dict(name="GrantRow",zh="授权",table="team_grants",objects=True,fields=[
+    schema["version"]="0.17.0"
+    schema["models"].append(dict(name="GrantRow",zh="授权",table="team_grants",objects=True,
+        queries=[dict(name="scopes",zh="账号授权列表",where=["id"],sort="team_id",order="asc"),
+                 dict(name="all_grants",zh="全部授权列表",where=[],sort="team_id",order="asc")],fields=[
         dict(name="team_id",zh="团队编号",type="i32",references="Team"),
         dict(name="note",zh="说明",type="text")]))
     schema["models"].append(dict(name="Attachment",zh="附件",table="attachments",objects=True,find_json=True,fields=[
@@ -240,6 +242,7 @@ def run(argv=None):
             if args.template=="zh-office":
                 with (project/"schema.sql").open("a") as sql:
                     sql.write("""
+ALTER TABLE team_grants DROP PRIMARY KEY, ADD PRIMARY KEY (id,team_id);
 CREATE TABLE grant_audit (
  id BIGINT AUTO_INCREMENT PRIMARY KEY,
  actor INT NOT NULL, account_id INT NOT NULL, team_id INT NOT NULL,
