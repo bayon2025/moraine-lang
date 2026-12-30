@@ -10,7 +10,7 @@
 | 防止重复扣减 | 第 6 章，团队名额事务 | 重复创建返回 409，剩余名额不变 |
 | 本机 TLS 联调 | 第 7 章，HTTPS | 验证证书并检查 /ready |
 | 体验中文团队工作台 | 第 10 章，真实 MySQL 和浏览器 | 切换团队、管理授权和下载文件 |
-| 升级 SDK 和 Web 包 | 第 11 章，升级与回退 | 验证 0.159.0 并完成锁定构建 |
+| 升级 SDK 和 Web 包 | 第 11 章，升级与回退 | 验证 0.161.0 并完成锁定构建 |
 | 从仓库添加依赖 | 第 8 章，签名包 | 锁定检查通过 |
 
 ## 1. 安装和确认环境
@@ -473,7 +473,7 @@ moraine web office-demo
 
 已有 0.159.0 工作台可以沿用原库。用新模板在另一个目录生成工程，合并 main.zh 的授权历史函数和接口，再运行 `moraine web routes --write` 和 `moraine project build --locked`。用新版 SDK 重启控制台。未添加这两个接口的旧工程会隐藏历史区域。
 
-### 成员完整生命周期与附件目录（0.161.0 源码版）
+### 成员完整生命周期与附件目录（0.161.0）
 
 成员行可改名、调动和移除。先创建两个团队，再添加成员。调动时填写目标团队编号，成功后原团队名额加一、目标团队名额减一；移除归还一个名额。目标满员、原团队已变化或重复提交返回 409，任何一步失败均回滚。成员编号不可通过改名改变。
 
@@ -656,7 +656,7 @@ moraine registry sync
 moraine search web
 ```
 
-确认当前版本为 0.159.0，搜索结果包含 Web 0.12.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
+确认当前版本为 0.161.0，搜索结果包含 Web 0.12.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
 
 ```sh
 moraine update web --online --dry-run
@@ -664,7 +664,7 @@ moraine update web --online
 moraine project build --locked
 ```
 
-需要回退时，先用 `moraine versions --verify` 确认安装记录。若仍保留 0.151.0，可运行 `moraine rollback --version 0.151.0`。切回新版请直接运行 `"$HOME/.local/share/moraine/sdk/versions/0.159.0/moraine" use 0.159.0`。切换 SDK 不会恢复项目文件、锁文件或数据库。
+需要回退时，先用 `moraine versions --verify` 确认安装记录。若仍保留 0.151.0，可运行 `moraine rollback --version 0.151.0`。切回新版请直接运行 `"$HOME/.local/share/moraine/sdk/versions/0.161.0/moraine" use 0.161.0`。切换 SDK 不会恢复项目文件、锁文件或数据库。
 
 ### 处理过载和数据库断线
 

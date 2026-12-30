@@ -161,15 +161,16 @@
     <section aria-label="在线安装">
       <div class="terminal">
         <div class="bar">
-          <span><span aria-hidden="true" class="prompt">&gt;_</span>在线安装 SDK · Bash / Zsh</span>
+          <span><span aria-hidden="true" class="prompt">&gt;_</span>在线安装源码 SDK · Bash / Zsh</span>
           <button id="copy" type="button" hidden aria-live="polite">复制命令</button>
         </div>
         <pre><code id="command">{{COMMAND}}</code></pre>
       </div>
       <div class="links">
-        <p>环境要求 · Python 3.11 或 3.12、Clang、OpenSSL 3、curl</p>
+        <p>源码 SDK 环境要求 · Python 3.11 或 3.12、Clang、OpenSSL 3、curl</p>
         <a href="{{URL}}/install.pyz" download>下载安装器 ↓</a>
       </div>
+      <p><strong>免系统工具依赖的独立工具链：</strong>Intel Mac 本地便携版已验证，包含 Python、编译器与 OpenSSL；多平台独立安装包仍待发行审核，目前尚未公开。<a href="https://github.com/bayon2025/moraine-lang/blob/main/INSTALL.md#独立工具链试用">查看独立工具链进度 ↗</a></p>
       <p>从 0.151.0 或更早的网络版升级，请重新运行上方命令，再执行 <code>moraine versions --verify</code>。<a href="web.html#ch11">升级、回退与新版功能</a>。快速安装会执行<a href="install.sh">本站脚本</a>，并为当前终端设置 PATH。<a href="web.html#ch1">新终端配置</a></p>
       <details>
         <summary>手动校验安装器</summary>
@@ -200,7 +201,7 @@ curl --noproxy '*' -H 'Content-Type: application/json' \
     </div>
     <section id="office">
       <h2>体验中文团队工作台</h2>
-      <p>准备 Oracle MySQL 8 和 Nginx。启动后打开终端显示的本机地址，用管理员和只读账号体验团队切换、成员管理和文件传输。退出时清空演示数据。</p>
+      <p>准备 Oracle MySQL 8 和 Nginx。启动后打开终端显示的本机地址，用管理员和只读账号体验团队切换、成员调动、移除与名额归还、审计和附件目录。退出时清空演示数据。</p>
       <pre><code>moraine doctor --web
 moraine web office-demo</code></pre>
       <p><a href="web.html#ch10">工作台、账号管理与原生 API 导出 →</a> · <a href="https://github.com/bayon2025/moraine-lang/blob/main/USER-MANUAL.md">完整使用手册 ↗</a></p>
