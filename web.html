@@ -154,11 +154,11 @@
 </table></div>
 <h2 id="ch1">1. 安装和确认环境</h2>
 <p>从 0.151.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 <code>moraine versions --verify</code>。旧版项目请先备份，工作台数据库升级步骤见第 10 章。</p>
-<p>打开<a href="index.html">安装页</a>，复制适合当前版本的安装命令。在 macOS 或 Linux 上准备 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。</p>
+<p>打开<a href="index.html">安装页</a>，复制适合当前版本的安装命令。Intel Mac（macOS 13+）推荐<a href="portable.html">独立安装</a>，无需自行安装 Python、编译器及 OpenSSL；其他支持平台的源码 SDK 需要自行准备 Python 3.11/3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。</p>
 <pre><code>moraine --version
 moraine doctor
 moraine frontend list</code></pre>
-<p>中文扩展列表应包含 <code>zh .zh installed</code>。新终端找不到命令时执行下行，也可以自行把它加入 zsh 的 ~/.zshrc 或 Bash 的 ~/.bashrc。安装器不会改写启动文件。</p>
+<p>中文扩展列表应包含 <code>zh .zh installed</code>。Intel Mac 新版独立安装器自动配置稳定 zsh 命令路径，重新打开终端即可使用。已有 SDK 可重复运行新版安装入口修复 PATH，不再次下载。源码 SDK 使用下行；不同安装渠道不要混用 PATH。</p>
 <pre><code>export PATH=&quot;$HOME/.local/share/moraine/sdk/current:$PATH&quot;</code></pre>
 <p>数据库章节需要 Oracle MySQL 8.x 服务端、客户端和开发库（mysql_config），HTTPS 章节还要 Nginx。其他安装方式见<a href="https://github.com/bayon2025/moraine-lang/blob/main/INSTALL.md">安装指南</a>。</p>
 <h2 id="ch2">2. 第一个中文接口（无数据库）</h2>
@@ -251,6 +251,7 @@ moraine zh prepare --project . --locked main.zh
 moraine project build --locked</code></pre>
 <p><code>统一分页</code> 返回 items、total、page 等分页数据。这里继续使用模板中已有的只读权限名，所有已登录人员可读、管理员可写；这不是按记录所有人授权。ID、标题、优先级经过严格解析及范围检查。</p>
 <h2 id="ch5">5. 专用数据库与私有配置</h2>
+<p>代码工坊中文后台工程点击运行，选择“启动专用开发库”，首次导入该工程 schema.sql 到独立私有库，停止后数据保留，后续运行复用。若 schema.sql 改变，需审核增量迁移；不会覆盖已存在的表。也可选择已有私有配置或打开手册。无需数据库的 zh-web 可直接运行。 工程工具 → 数据库管理显示 Socket、库名及独立管理账号；点击复制本机密码。Navicat 新建 MySQL 连接，主机 localhost，高级设置使用 Socket 文件。管理账号只管理本项目库，应用账号仍最小权限。停止工程会关闭专用实例，但保留数据。</p>
 <p>SDK 的本机数据库能力要求 <strong>canonical 私有 Unix socket</strong>：socket 与其直接父目录均由当前普通用户拥有，父目录权限 0700。系统 MySQL 的共享 /tmp/mysql.sock、mysql 用户拥有的 socket 或 TCP 连接不符合本模板的约束，不要通过 chmod、chown 或切换 root 来放宽它。</p>
 <h3>启动一个独立练习数据库</h3>
 <p>准备 Oracle MySQL 8.x 的 mysqld、mysql、mysql_config 和 OpenSSL；<code>command -v mysqld</code> 必须找到实际安装的 8.x。以下脚本只创建自己的全新临时数据目录、私有 socket 和专用练习库，不连接、不启动、不停止已有 MySQL 实例，不监听 TCP。脚本不需要 sudo，保持当前普通登录用户执行。练习结束后停止并清除自己的临时数据库；需要持久化数据的正式开发请另行设计受支持的私有实例，勿直接套用这个销毁式脚本。</p>

@@ -163,10 +163,10 @@
       <p>macOS 13+（x86_64） · 约 74 MB · 开发者预览。自带 Python 3.12.16、Zig 编译器与 OpenSSL 3.5.10 LTS，无需自行安装这三项。无需 Git Clone 或登录。</p>
       <div class="terminal" style="margin-top:14px">
         <div class="bar"><span><span aria-hidden="true" class="prompt">&gt;_</span>一条命令安装 · Bash / Zsh</span><button id="copy-portable" type="button" hidden aria-live="polite">复制命令</button></div>
-        <pre><code id="portable-command">(set -o pipefail &amp;&amp; curl -qfsS https://bayon2025.github.io/moraine-lang/install-portable-intel.sh | sh) &amp;&amp; export PATH=&quot;$HOME/.local/share/moraine/portable/0.161.0/sdk/bin:$PATH&quot;</code></pre>
+        <pre><code id="portable-command">(set -o pipefail &amp;&amp; curl -qfsS https://bayon2025.github.io/moraine-lang/install-intel.sh | sh) &amp;&amp; export PATH=&quot;$HOME/.local/share/moraine/portable/current/bin:$PATH&quot;</code></pre>
       </div>
       <div class="links"><a href="portable.html">从零创建第一个中文接口 →</a><a href="moraine-0.161.0-darwin-x86_64-portable.tar.gz">下载完整便携归档 ↓</a><a href="moraine-0.161.0-darwin-x86_64-portable.tar.gz.sha256">SHA-256</a><a href="moraine-0.161.0-darwin-x86_64-portable.tar.gz.sig">发行签名</a><a href="portable-intel-provenance.json">来源及依赖清单</a></div>
-      <p>安装器核验整个归档、发行签名及 SDK/扩展签名。只在用户目录安装，不更改系统工具或 shell 配置。Apple Silicon 与 Linux 的独立包尚未发布；可使用下方源码 SDK。此 CLI 预览未进行 Apple Developer ID 公证。</p>
+      <p>安装器核验整个归档、发行签名及 SDK/扩展签名。只在用户目录安装，不更改系统工具；新版入口自动配置 zsh 的稳定命令路径，已有 SDK 会复用。重新打开系统终端或代码工坊终端即可使用。Apple Silicon 与 Linux 的独立包尚未发布；可使用下方源码 SDK。此 CLI 预览未进行 Apple Developer ID 公证。</p>
     </section>
     <section aria-label="在线安装源码 SDK">
       <h2 style="margin:22px 0 10px">源码 SDK · 其他支持平台 / 进阶用户</h2>

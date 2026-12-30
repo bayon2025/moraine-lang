@@ -3,9 +3,9 @@
 <body><header><strong>Moraine · 0.161.0</strong><nav><a href="index.html">安装首页</a> · <a href="web.html">Web 完整手册</a> · <a href="https://github.com/bayon2025/moraine-lang">源码</a></nav></header><main>
 <div class="chip">独立工具链预览 · Intel Mac · macOS 13+</div><h1>从安装到第一个中文 Web API</h1>
 <p>无需自行安装 Python、Clang 或 OpenSSL，无需克隆源码、登录 GitHub。当前独立包只面向 Intel Mac（x86_64）。Apple Silicon 与 Linux 请先使用<a href="index.html">源码 SDK</a>。</p>
-<h2>1. 安装</h2><p>打开终端，粘贴以下一行。安装器在用户目录下载约 74 MB，核验 SHA-256、发行签名、文件清单及签名 SDK/扩展；不会修改系统工具或 shell 配置。</p>
-<pre><code>(set -o pipefail &amp;&amp; curl -qfsS https://bayon2025.github.io/moraine-lang/install-portable-intel.sh | sh) &amp;&amp; export PATH=&quot;$HOME/.local/share/moraine/portable/0.161.0/sdk/bin:$PATH&quot;</code></pre>
-<p class="note">提示：第一次下载可能几分钟。出现“独立安装完成”后，直接继续下面的命令。当前终端已设置 PATH；另开终端可重新执行 <code>export PATH="$HOME/.local/share/moraine/portable/0.161.0/sdk/bin:$PATH"</code>。安装器不覆盖已有目录。</p>
+<h2>1. 安装</h2><p>打开终端，粘贴以下一行。安装器在用户目录下载约 74 MB，核验 SHA-256、发行签名、文件清单及签名 SDK/扩展；不修改系统工具；新版入口自动追加 zsh PATH 配置（~/.zprofile、~/.zshrc）。</p>
+<pre><code>(set -o pipefail &amp;&amp; curl -qfsS https://bayon2025.github.io/moraine-lang/install-intel.sh | sh) &amp;&amp; export PATH=&quot;$HOME/.local/share/moraine/portable/current/bin:$PATH&quot;</code></pre>
+<p class="note">提示：第一次下载可能几分钟。出现终端配置完成后，直接运行 <code>moraine --version</code>。重新打开 zsh 即可使用。已有 SDK 只核验并配置 PATH，不会再下载；代码工坊和系统终端共用 SDK。Bash 用户可将 <code>export PATH="$HOME/.local/share/moraine/portable/current/bin:$PATH"</code> 写入自己的 Bash 启动文件。原签名安装器仍保留，不会编辑 shell 配置。</p>
 <h2>2. 创建中文项目</h2><pre><code>moraine --version
 moraine versions --verify
 moraine frontend list
@@ -25,17 +25,17 @@ moraine project build --locked
 curl --noproxy '*' -H 'Content-Type: application/json'   -d '{"姓名":"小林","年龄":25}' http://127.0.0.1:8765/users/preview</code></pre>
 <p>两个请求都返回 200。停止时按 Ctrl+C。下一步按<a href="web.html">Web 完整手册</a>在 <code>main.zh</code> 增加路由、模型和业务 API。</p>
 <h2>5. 中文后台工作台（可选）</h2><p>如果本机另外具备 Oracle MySQL 8（含客户端开发库）和 Nginx，即可体验多团队、成员调动、权限审计和附件操作。这两项是数据库和 HTTPS 服务依赖，而不是语言核心安装依赖。</p><pre><code>moraine doctor --web
-moraine web office-demo</code></pre><p>打开终端提示的本机地址。演示使用独立测试数据库，退出自动清理。参阅<a href="web.html#ch10">第 10 章</a>。</p>
+moraine web office-demo</code></pre><p>打开终端提示的本机地址。演示使用独立测试数据库，退出自动清理。参阅<a href="web.html#ch10">第 10 章</a>。如果要运行自己新建的 zh-admin 工程，请按<a href="https://github.com/bayon2025/moraine-lang/blob/main/BACKEND-TUTORIAL.md#5-专用数据库与私有配置">专用数据库与私有配置</a>准备空库和私有 JSON；工坊点击运行可直接启动该工程的专用开发库（保留数据），也可选已有配置或查看手册。 “数据库管理”提供 Navicat 所需的 Socket、库名和独立管理账号。zh-web 无需数据库。</p>
 <h2>6. 在线升级与回退</h2><pre><code>moraine upgrade --online --dry-run
 moraine upgrade --online
-moraine versions --verify</code></pre><p>已有两个或更多版本时可执行 <code>moraine rollback</code>，或 <code>moraine use 0.161.0</code> 选择已核验版本。项目锁不会因 SDK 版本切换被修改。</p>
-<h2>校验、下载与发行边界</h2><p><a href="moraine-0.161.0-darwin-x86_64-portable.tar.gz">便携归档</a> · <a href="moraine-0.161.0-darwin-x86_64-portable.tar.gz.sha256">归档 SHA-256 文件</a> · <a href="moraine-0.161.0-darwin-x86_64-portable.tar.gz.sig">归档 Ed25519 签名</a> · <a href="install-portable-intel.sh">安装脚本</a> · <a href="install-portable-intel.sh.sig">脚本签名</a> · <a href="install-portable-intel.sh.sha256">脚本摘要</a> · <a href="sdk.pem">发行公钥</a> · <a href="portable-intel-provenance.json">依赖与出处</a></p>
-<dl><dt>便携归档 SHA-256</dt><dd>4a24f6966f98f86bda7d67f92fc32b33be97b8d7622ed9a84c8d97b2ac08b061</dd><dt>独立安装器 SHA-256</dt><dd>ac2d73fdf617f135791a3fca130af7a9d1ec512681a44127d5f0187d8f3ab501</dd><dt>发行者公钥指纹</dt><dd>6bc91c2a0a6e3f4fad95b88240bb59997509e26e2b07f4315b21cea31cd83de5</dd></dl>
+moraine versions --verify</code></pre><p>稳定 PATH 不含 SDK 版本号；SDK 升级及回退通过独立工具链内部的 managed/current 生效，无须重新设置 PATH。工坊使用自己已验证的版本，跨版本升级需同步适配。已有两个或更多版本时可执行 <code>moraine rollback</code>，或 <code>moraine use 0.161.0</code> 选择已核验版本。项目锁不会因 SDK 版本切换被修改。</p>
+<h2>校验、下载与发行边界</h2><p><a href="moraine-0.161.0-darwin-x86_64-portable.tar.gz">便携归档</a> · <a href="moraine-0.161.0-darwin-x86_64-portable.tar.gz.sha256">归档 SHA-256 文件</a> · <a href="moraine-0.161.0-darwin-x86_64-portable.tar.gz.sig">归档 Ed25519 签名</a> · <a href="install-intel.sh">新安装入口（含 zsh PATH）</a> · <a href="install-intel.sh.sha256">新入口 SHA-256</a> · <a href="install-portable-intel.sh">原签名安装脚本</a> · <a href="install-portable-intel.sh.sig">脚本签名</a> · <a href="install-portable-intel.sh.sha256">脚本摘要</a> · <a href="sdk.pem">发行公钥</a> · <a href="portable-intel-provenance.json">依赖与出处</a></p>
+<dl><dt>便携归档 SHA-256</dt><dd>4a24f6966f98f86bda7d67f92fc32b33be97b8d7622ed9a84c8d97b2ac08b061</dd><dt>新安装入口 SHA-256</dt><dd>d6baf2e78c6d3bd597df22d2a6bcfcb30efa3915e1713a57e2ab97acdef768eb</dd><dt>原独立安装器 SHA-256</dt><dd>ac2d73fdf617f135791a3fca130af7a9d1ec512681a44127d5f0187d8f3ab501</dd><dt>发行者公钥指纹</dt><dd>6bc91c2a0a6e3f4fad95b88240bb59997509e26e2b07f4315b21cea31cd83de5</dd></dl>
 <p>需要独立核验安装器时，通过可信渠道比对上述 SHA-256，再运行下载的脚本：</p>
-<pre><code>curl -qfsS https://bayon2025.github.io/moraine-lang/install-portable-intel.sh -o install-portable-intel.sh
-shasum -a 256 install-portable-intel.sh
+<pre><code>curl -qfsS https://bayon2025.github.io/moraine-lang/install-intel.sh -o install-intel.sh
+shasum -a 256 install-intel.sh
 # 只有确认摘要与可信渠道一致后再执行
-sh install-portable-intel.sh
-export PATH="$HOME/.local/share/moraine/portable/0.161.0/sdk/bin:$PATH"</code></pre>
+sh install-intel.sh
+export PATH="$HOME/.local/share/moraine/portable/current/bin:$PATH"</code></pre>
 <p class="note">独立工具链含 Python 3.12.16、Zig 0.13.0、OpenSSL 3.5.10 LTS。从上游官方版本取材并验证摘要；包内保留许可证、来源清单及上游编译元数据。发行者 Ed25519 签名不是 Apple Developer ID 公证，当前为 Intel CLI 开发者预览。终端安装无需关闭或绕过系统安全保护。这不是生产级 1.0 承诺。</p>
 </main><footer>Moraine · 0.161.0 · <a href="index.html">安装首页</a></footer></body></html>
