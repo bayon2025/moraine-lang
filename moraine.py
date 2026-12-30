@@ -511,6 +511,7 @@ class Modules:
         self.total=0
         self.generic_instances=0;self.generic_work=0
         self.hosted=False
+        self.http_formatter=None
         self.profile=profile
 
     def import_path(self,owner,t):
@@ -580,6 +581,14 @@ class Modules:
         self.sources[path]=text
         parser=Parser(text,path)
         funcs,structs,imports,enums,owned_records=parser.file()
+        # Bind only an explicit, statically typed entry function. Dependencies
+        # cannot install a formatter or opt another project into their policy.
+        if edge is None:
+            for name,params,result,body,mode in funcs:
+                if name.text=="moraine_http_response":
+                    if mode or body is None or [t for _,t in params]!=["i32","borrow[u8]"] or result!="outcome<string_utf8,u8>":
+                        raise Error(name,"moraine_http_response requires fn (i32,borrow [u8])->outcome<string_utf8,u8>")
+                    self.http_formatter=name.text
         self.generic_instances+=parser.generic_instances;self.generic_work+=parser.generic_work
         if self.generic_instances>512:raise Error(edge or Token('',0,path),'generic specialization limit exceeded (512 instances)')
         if self.generic_work>1000000:raise Error(edge or Token('',0,path),'generic expansion work limit exceeded (1000000 specialized tokens per graph)')
@@ -632,6 +641,8 @@ class Modules:
                 public[n.text]=names[n.text]
         if path == STD_MODULES['std:io']:
             public.update({name:'$io.'+name for name in HOST_TEXT})
+        if path == STD_MODULES['std:http'] and self.http_formatter:
+            public["format_response"]=self.http_formatter
         if path == STD_MODULES['std:net']:
             public['write_text']='$net.write_text'
         def rename(n,v):return Token(v,n.pos,n.origin)
@@ -2823,6 +2834,9 @@ def main(argv=None,package_graph=None,source_map=None):
     if argv and argv[0]=='release':
         from moraine_release import main as release
         return release(argv[1:])
+    if argv and argv[0]=='skill':
+        from moraine_skill import main as skill
+        return skill(argv[1:])
     if argv and argv[0]=='doctor':
         from moraine_doctor import main as doctor
         return doctor(argv[1:])
@@ -2861,7 +2875,7 @@ Packages and SDK:
   moraine search/add/list/update/remove/publish
   moraine package, moraine registry, moraine release
   moraine upgrade/versions/use/rollback/uninstall
-Other tools: moraine frontend list, moraine fmt, moraine lsp, moraine sdk, moraine bare
+Other tools: moraine frontend list, moraine fmt, moraine lsp, moraine sdk, moraine bare, moraine skill
 Run 'moraine COMMAND --help' for command options.""")
     ap.add_argument('--version',action='version',version='Moraine '+VERSION)
     ap.add_argument('command',choices=['check','ir','build','obj','shared','header'])

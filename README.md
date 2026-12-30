@@ -1,5 +1,7 @@
 # Moraine
 
+**0.163.0 本地开发版** 支持独立 CLI 创建带公共中文响应函数的项目，附带与 SDK 同版本的专家技能。参见[Web 手册第 13 章](BACKEND-TUTORIAL.md#13-用中文函数定义自己的-json-响应01630)。公网版本仍为 0.162.0。
+
 **[0.162.0 独立 MySQL 部署](https://bayon2025.github.io/moraine-lang/web.html#ch12)** 支持中文后台在本机 Socket 和线上 MySQL TCP/TLS 之间切换，提供部署前配置检查和数据库就绪探测。
 
 0.162.0 提供签名源码 SDK 和 Web 0.12.0。由 0.151.0 或更早版本升级，请重新运行[网络安装命令](INSTALL.md#网络安装)。[在线手册第 11 章](https://bayon2025.github.io/moraine-lang/web.html#ch11)介绍升级、回退和新功能。

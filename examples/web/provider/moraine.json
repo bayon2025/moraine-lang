@@ -1,1 +1,1 @@
-{"version":1,"name":"web","package_version":"0.12.0","entry":"web.mor","capabilities":["heap","net.loopback"]}
+{"version":1,"name":"web","package_version":"0.14.0","entry":"web.mor","capabilities":["heap","net.loopback"]}

@@ -1,5 +1,11 @@
 # Validation ledger / 验证记录
 
+## 0.163.0 本地候选 · 公共响应及官方技能
+
+Intel macOS 源码版及隔离 SDK 安装。运行 `PYTHONPATH=tests python3 -B -m unittest test_sdk_responses test_skill`。真实 HTTP 覆盖自定义字段、转义、嵌套数据、无效原值、401 和 405 响应头、项目公共文件锁定及拒绝越界。隔离 Oracle MySQL 实测登录、身份、校验、创建及分页。离线安装校验技能清单与文件摘要，工坊专家在隔离 SDK 上检查引入的公共源码及未引入草稿。原有 Web、中文、快速创建、旧响应扩展、发行及在线安装相关回归通过。
+
+本次未发布。上述安装验证使用本地归档或测试签名，不能代替正式签名、远端 CI、Apple Silicon 和 Linux 平台验收。
+
 ## 0.162.0 开发者预览：独立 MySQL 和部署
 
 Intel macOS、隔离 Oracle MySQL 8.0.41。在同一中文后台工程中验证 Unix socket 与显式 TCP/TLS，真实写入、角色隔离、并发读、数据库停止后 /ready 返回 503、重启后数据和连接恢复。错误 CA、错误主机名、混合配置被拒绝；初始化过 MySQL 客户端的父进程不会再启动数据库工作进程。移除临时源码工程并清空 PATH 后，导出的原生二进制仍能使用 TLS MySQL（工作进程复用开启）。生成的 Nginx 模板在隔离回环端口使用测试证书经过真实 HTTPS 和业务请求验收。

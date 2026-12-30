@@ -4,6 +4,7 @@
 
 | 想完成的功能 | 从哪里开始 | 如何确认 |
 |---|---|---|
+| 自定义成功、失败和框架响应 | 第 13 章，公共响应函数 | /denied 返回 HTTP 401 和业务码 10001 |
 | 返回第一条 JSON | 第 2 章，中文路由 | GET /hello 返回 200 |
 | 保存并查询事项 | 第 3 至 6 章，模型、路由、MySQL | POST /tasks 返回 201，分页读到新记录 |
 | 限制写入权限 | 第 6 章，登录和角色 | 未登录返回 401，只读用户创建返回 403 |
@@ -660,7 +661,7 @@ moraine registry sync
 moraine search web
 ```
 
-确认当前版本为 0.162.0，搜索结果包含 Web 0.12.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
+使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.163.0 本地版随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
 
 ```sh
 moraine update web --online --dry-run
@@ -771,3 +772,110 @@ moraine web export --project . -o ./release --deploy-guide
 导出目录包含 api、schema.sql、openapi.json 和 manifest.json（目标平台/CPU、权限、支持的数据库连接方式和文件摘要）。可选 --deploy-guide 要求启用 MySQL TLS 的模板及固定端口，同时生成 database.tls.example.json、moraine-api.service.example、nginx-moraine-api.conf.example 和 DEPLOY.md，所有文件均无真实凭据并列入摘要清单。示例需要更换域名、证书路径及账号，不能直接启用。默认不加此选项时保留原来的四个文件。先核对清单，将 api 安装到受控服务目录，另行配置运行用户拥有的私有 JSON 和 CA 文件。固定监听端口的服务可由 Linux systemd 等进程管理器运行。外部 Nginx / 负载均衡器负责公网 HTTPS、安全的 Host 转发、限流、防火墙、监控和证书续期，API 本体只监听回环。没有自动部署或修改任何线上系统的步骤。
 
 生产验收仍包括目标 Linux 实机、真实云数据库的网络与 CA、备份恢复、监控告警、负载测试、身份安全和增量迁移。不要把本机回环验收等同于完整生产验收。
+
+## 13. 用中文函数定义自己的 JSON 响应（0.163.0）
+
+本章使用 SDK 0.163.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 `moraine --version` 和 `moraine new --help` 确认本机有 `--responses`。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。
+
+### 13.1 运行第一个示例
+
+```sh
+moraine new reply-api --template zh-web --responses --port 8765
+cd reply-api
+moraine list
+moraine zh diagnose --project . --locked --checked-sources main.zh
+moraine project build --locked
+./.moraine/server
+```
+
+另开终端请求以下地址，观察 HTTP 状态行和 JSON 正文。
+
+```sh
+curl -i http://127.0.0.1:8765/demo
+curl -i http://127.0.0.1:8765/denied
+curl -i http://127.0.0.1:8765/no-such-route
+```
+
+`/demo` 返回 HTTP 200，data 是嵌套对象。
+
+```json
+{"code":0,"message":"成功","data":{"id":1,"name":"张三"}}
+```
+
+`/denied` 返回 HTTP 401，保留 WWW-Authenticate 头，业务码与 HTTP 状态码可以不同。
+
+```json
+{"code":10001,"message":"请先登录","data":null}
+```
+
+### 13.2 把公共逻辑放在一个文件
+
+main.zh 的开头声明依赖、公共文件和统一处理函数。公共文件可以直接使用入口中的包别名。入口与公共文件在同一个命名空间，函数名须唯一。
+
+```text
+导入 网页 "pkg:web"
+引入 "公共/响应.zh"
+注册响应 统一响应
+```
+
+在路由中直接调用工程自己的函数。下面两个分支展示相应的写法。
+
+```text
+若 请求.匹配路径("/denied")
+    返回 失败响应(请求, 401, 10001, "请先登录")
+若 请求.匹配路径("/demo")
+    设 用户资料 = JSON.构建({"id": 1, "name": "张三"})
+    返回 成功响应(请求, 用户资料)
+```
+
+打开 `公共/响应.zh`。生成的成功正文和失败正文供手写路由与框架共用。如果希望返回 status、msg、result，只改这两个函数里的键名即可。例子中的数据是已序列化的 JSON 文本，`JSON.原值` 验证后将其作为对象、数组或标量嵌入。普通文本变量会自动转义并加双引号。
+
+```text
+函数 成功正文(数据: 借用 文本) 返回 结果<文本, 字节>
+    返回 JSON.构建({
+        "status": 0,
+        "msg": "成功",
+        "result": JSON.原值(数据)
+    })
+
+函数 失败正文(错误码: 整数, 提示: 借用 文本) 返回 结果<文本, 字节>
+    返回 JSON.构建({"status": 错误码, "msg": 提示, "result": 空})
+```
+
+只想让一个接口使用独立协议时，在返回整数的路由里直接发送完整 JSON。`请求.JSON响应` 会跳过全局处理，正文不会再包一层。
+
+```text
+若 请求.匹配路径("/external")
+    返回 请求.JSON响应(403, {"reason": "禁止访问", "data": 空})
+```
+
+停止旧服务，保存文件，再执行以下命令。`zh diagnose` 只做草稿检查。`zh prepare` 重新生成 main.mor 和锁文件，拒绝未经锁定的依赖变化。`project build` 编译已准备的入口，不会自动合并修改过的中文源码。
+
+```sh
+moraine zh diagnose --project . --locked --checked-sources main.zh
+moraine zh prepare --project . --locked main.zh
+moraine project build --locked
+./.moraine/server
+```
+
+### 13.3 让内置登录、错误和分页复用同一规范
+
+`注册响应 统一响应` 将项目函数绑定到 Web 的响应处理。函数签名为 `函数 统一响应(状态: 整数, 数据: 借用 文本) 返回 结果<文本, 字节>`。成功返回完整 JSON 文本，返回 `失败(0u8)` 可保留该次默认响应。普通 `请求.响应`、`请求.成功响应`、`请求.错误`、认证、身份及分页都可以经过此函数。不要在处理函数里递归发送响应。请求还没进入业务处理时的连接失败、解析拒绝和过载保护可能没有业务 JSON。
+
+```sh
+moraine new team-api --template zh-admin --responses --mysql-tls --port 8765
+```
+
+数据库准备与第 12 章相同。使用示例默认字段时，登录令牌从 `data.token` 读取，列表从 `data.items` 读取。改名时同步更新客户端。未开启 `--responses` 的工程沿用原有协议。已锁旧版 Web 的项目先审查升级差异，建议用新目录对照迁移。zh-office 自带前端依赖原协议，暂不开放这个开关。
+
+完整正文上限 8192 个 UTF-8 字节，动态文本经过 JSON 编码前最多 1024 字节。可用状态码包括 200、201、400、401、403、404、409、413、415、417、422、429、500 和 503。405 请用 `请求.拒绝方法(掩码)` 生成正确的 Allow。超限或非法 JSON 不能原样发送。
+
+### 13.4 查询当前 SDK 的专家资料
+
+```sh
+moraine skill list
+moraine skill show --json
+moraine skill read response-example --lines 80
+```
+
+技能随 SDK 一起安装。上面的命令只读取本地资料，既不会调用模型，也不会启动应用或连接数据库。IDE 可根据本机 SDK 版本及工程锁选择参考资料。具体工具是否允许执行由调用方决定。

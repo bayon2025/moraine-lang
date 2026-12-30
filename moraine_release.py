@@ -46,6 +46,8 @@ moraine_web.py
 moraine_deploy.py
 moraine_storage.py
 examples/web/provider/web.mor
+examples/web/responses.zh
+tests/test_sdk_responses.py
 examples/web/provider/moraine.json
 examples/web/zh-app/main.zh
 examples/web/zh-app/moraine.json
@@ -92,6 +94,10 @@ moraine_resolve.py
 moraine_registry.py
 moraine_fetch.py
 moraine_release.py
+moraine_skill.py
+skills/moraine/SKILL.md
+skills/moraine/manifest.json
+tests/test_skill.py
 moraine_sdk.py
 moraine_version.py
 moraine_frontends.py

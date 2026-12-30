@@ -27,7 +27,7 @@ class WebTests(unittest.TestCase):
             cli("new", "app", "--zh")
             self.assertIn(b"net.loopback", cli("add", "web", "--dry-run", "--project", "app"))
             cli("add", "web", "--project", "app")
-            self.assertIn(b"web@0.12.0", cli("list", "--project", "app"))
+            self.assertIn(b"web@0.14.0", cli("list", "--project", "app"))
             cli("quickstart", "export", "web", "exports")
             self.assertIn(b"u8[]", cli("package", "interface", "exports/web.morpkg"))
             cli("new", "custom", "--template", "zh-web", "--port", "8766")

@@ -1,5 +1,9 @@
 # Moraine 标准库与应用生态（0.44 预览）
 
+## 0.163.0 · HTTP JSON 状态与项目响应处理
+
+`http.respond_json_status` 先验证长度和 JSON，再写固定状态行和响应头。可用 200、201、400、401、403、404、409、413、415、417、422、429、500、503。401 保留 WWW-Authenticate，429 和 503 保留 Retry-After。返回 0 表示成功，-2 表示发送前拒绝，-1 表示传输失败且可能已发送部分内容。405 由 Web 的 reject_method 写 Allow 后完成正文。Web 0.14.0 的 json_response 发送原始 JSON，respond 经项目处理函数包装。
+
 分层原则：
 
 | 层 | 职责 |

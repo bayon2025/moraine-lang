@@ -64,7 +64,7 @@ def result_owner(parts):
 WORDS=set(TYPES)|set(VECTORS)|{"扩为无符号长整数","文本","导入","借用","函数","模块","公开","可变","字节串","切片","设","常量","令","若","否则","当","返回","输出","真","假","参数数量","参数匹配","参数文本有效","结果","匹配","成功","失败","字节数","追加文本","追加参数文本","移动","元素数","追加元素","取末元素","向量","转入文本","取出文本","情形","尝试","且","或","跳出","继续"}
 PUNCT=str.maketrans("（）［］，：＝＋－＊／％＜＞！；","()[],:=+-*/%<>!;")
 NUMBER=re.compile(r'[0-9]+\.[0-9]+(?:[eE][+-]?[0-9]+)?(?:f32|f64)?|[0-9]+(?:[iu](?:8|16|32|64))?')
-OPS=("[","]","&&","||","==","!=","<=",">=","+=","-=","*=","/=","%=","(",")",",",":",".","=","+","-","*","/","%","<",">","!")
+OPS=("{","}","[","]","&&","||","==","!=","<=",">=","+=","-=","*=","/=","%=","(",")",",",":",".","=","+","-","*","/","%","<",">","!")
 PREC={"或":1,"||":1,"且":2,"&&":2,"==":3,"!=":3,"<":4,">":4,"<=":4,">=":4,"+":5,"-":5,"*":6,"/":6,"%":6}
 @dataclass(frozen=True)
 class Tok:
@@ -200,7 +200,7 @@ class Line:
     def __init__(self,tokens,aliases=(),is_text=None,in_main=False):
         self.tokens=tokens;self.i=0;self.aliases=aliases;self.binding_kind=is_text or (lambda name:False);self.is_text=lambda name:self.binding_kind(name) if self.binding_kind(name) in ("owner","borrow") else False;self.in_main=in_main
         self.records={}
-        self.byte_argument=None;self.auto_borrow=None
+        self.byte_argument=None;self.auto_borrow=None;self.object_arg=None;self.literal_arg=None
         last=tokens[-1]
         self.eof=Tok("",last.row,last.end,last.end)
     def peek(self):return self.tokens[self.i] if self.i<len(self.tokens) else self.eof
@@ -449,7 +449,12 @@ class Line:
                     if self.peek().text!=")":out.append((",",t))
                 if self.peek().text!=")":
                     while True:
-                        if package and self.byte_argument and self.peek().text.startswith('"'):
+                        if self.object_arg and self.peek().text=="{":
+                            token=self.peek()
+                            out.append(("borrow "+self.object_arg(),token))
+                        elif not package and self.literal_arg and self.peek().text.startswith('"'):
+                            out.extend(self.literal_arg(self.literal(False),callee,index))
+                        elif package and self.byte_argument and self.peek().text.startswith('"'):
                             out.extend(self.byte_argument(self.literal()))
                         else:
                             arg=self.peek()
@@ -748,6 +753,7 @@ class Frontend:
         self.dependencies=dependencies;self.aliases={};self.imported_packages=set()
         self.list_types={};self.list_functions={};self.list_return=None;self.tx_callbacks={};self.tx_wrappers={}
         self.records={};self.receivers={}
+        self.line_count=source.count("\n")+1
         self.rows=scan(source);self.i=0;self.out=Emitter();self.main=False;self.in_main=False;self.output=False;self.functions=set();self.signatures={}
         first=next((tokens for depth,tokens,_ in self.rows if tokens),[])
         self.module_mode=bool(first and first[0].text=="模块")
@@ -1862,6 +1868,134 @@ class Frontend:
             emit("}",1)
             emit("}")
 
+    def project_rows(self):
+        # Includes are project-root relative and share the entry's imports.
+        # Keep entry line numbers stable and give each included file a distinct range.
+        result=[];extra=[];offset=self.line_count;self.hook=None
+        self.out.includes={};self.out.origins=[]
+        for depth,tokens,comment in self.rows:
+            if not tokens or depth!=0 or tokens[0].text not in ("引入","注册响应"):
+                result.append((depth,tokens,comment));continue
+            head=tokens[0]
+            if self.root is None or self.dependencies is None or self.module_mode:
+                raise ZhError(head,"引入与注册响应仅支持中文应用工程")
+            line=Line(tokens);line.take()
+            if head.text=="注册响应":
+                if self.hook:raise ZhError(head,"只能注册一个响应处理函数")
+                self.hook=line.name();line.done();continue
+            path=line.literal(False);line.done()
+            name=json.loads(path.text)
+            if not re.fullmatch(r"(?:[\w-]+/)*[\w-]+\.zh",name) or name.startswith("vendor/"):
+                raise ZhError(path,"仅允许项目内相对 .zh 文件，不能引入 vendor")
+            if name in self.out.includes:raise ZhError(path,"重复引入 "+name)
+            if len(self.out.includes)>=16:raise ZhError(path,"最多引入16个文件")
+            from moraine_packages import safe_read
+            try:
+                raw=safe_read(self.root,name,65536)
+                text=raw.decode("utf-8")
+            except (OSError,ValueError) as exc:raise ZhError(path,f"无法引入 {name}：{exc}") from None
+            count=text.count("\n")+1
+            if "\0" in text or offset+count>4096 or sum(map(len,self.out.includes.values()))+len(raw)>131072:
+                raise ZhError(path,"引入文件含 NUL 或超出总行数、字节限制")
+            self.out.includes[name]=raw
+            self.out.origins.append((offset,offset+count,name,text))
+            try:rows=scan(text)
+            except ZhError as exc:raise ZhError(path,f"{name}:{exc.token.row}:{exc.token.col}: {exc.message}") from None
+            def shift(t):return Tok(t.text,t.row+offset,t.col,t.end)
+            for level,items,note in rows:
+                if level==0 and (items[0].text!="函数" or len(items)<2 or items[1].text=="主"):
+                    raise ZhError(path,f"{name}:{items[0].row}: 公共文件只允许定义普通函数，导入统一放在入口")
+                extra.append((level,[shift(t) for t in items],shift(note) if note else None))
+            offset+=count
+        rows=[];pending=None
+        for level,items,note in result+extra:
+            if pending is None:
+                if not any(t.text=="{" for t in items):
+                    rows.append((level,items,note));continue
+                pending=(level,[],note);balance=0
+            if level is None:continue
+            if pending[1] and level==0:raise ZhError(items[0],"上一条 JSON 对象未闭合")
+            pending[1].extend(items)
+            for t in items:
+                balance+=(t.text=="{")-(t.text=="}")
+                if balance<0:raise ZhError(t,"多余的 JSON 结束括号")
+            if balance==0:rows.append(pending);pending=None
+        if pending:raise ZhError(pending[1][0],"JSON 对象未闭合")
+        self.rows=rows
+
+    def response_failure(self,where):
+        result="".join(v for v,_ in self.return_type)
+        if result.startswith("outcome<") and result.endswith(",u8>"):
+            return "return err::"+result[7:]+"(77u8);"
+        if result=="i32":
+            for arg,kind in self.frames[0].items():
+                for alias,spec in self.aliases.items():
+                    if spec=="pkg:web" and kind=="borrow-record:"+encoded(alias)+".Request":
+                        return f"return {encoded(alias)}.error(borrow {encoded(arg)},503);"
+            if self.in_main:return "return 75;"
+        raise ZhError(where,"JSON 构建需要返回字节错误的结果函数、主函数或带借用 Request 的整数函数")
+
+    def literal_argument(self,depth,literal,callee,index):
+        params=self.parameters.get((None,callee),())
+        if index>=len(params) or params[index]!="borrow [u8]":
+            raise ZhError(literal,"字符串参数需要借用文本形参")
+        self.temp_id+=1;dst=f"__zh_literal_{self.temp_id}"
+        fail=self.response_failure(literal)
+        self.has_text=True
+        self.out.emit(depth,[(f"using {dst}=string_utf8(); if !str_append({dst},{literal.text}) {{{fail}}}",literal)])
+        return [("borrow "+dst,literal)]
+
+    def json_value(self,depth,line):
+        anchor=line.peek();fail=self.response_failure(anchor)
+        self.has_text=True;self.temp_id+=1
+        dst=f"__zh_value_{self.temp_id}"
+        writer=self.json_modules["std:jsonwrite"];reader=self.json_modules["std:json"]
+        def emit(code,t=anchor):self.out.emit(depth,[(code,t)])
+        emit(f"using {dst}=string_utf8();")
+        def append(text,t):
+            literal=json.dumps(text,ensure_ascii=False)
+            emit(f"if !str_append({dst},{literal}) {{{fail}}}",t)
+        def value(level):
+            t=line.peek()
+            if level>12:raise ZhError(t,"JSON 嵌套不得超过12层")
+            if t.text in ("{","["):
+                start=line.take();end="}" if start.text=="{" else "]"
+                append(start.text,start);keys=set()
+                if line.peek().text!=end:
+                    while True:
+                        if end=="}":
+                            key=line.literal();name=json.loads(key.text)
+                            if name in keys:raise ZhError(key,"重复的 JSON 字段 "+name)
+                            keys.add(name);line.need(":");append(key.text+":",key)
+                        value(level+1)
+                        if not line.accept(","):break
+                        append(",",t)
+                line.need(end);append(end,t);return
+            if t.text.startswith('"'):append(line.take().text,t);return
+            if t.text in ("真","假","空"):
+                append({"真":"true","假":"false","空":"null"}[line.take().text],t);return
+            if t.text=="JSON" and line.i+1<len(line.tokens) and line.tokens[line.i+1].text==".":
+                line.take();line.need(".");line.need("原值");line.need("(")
+                name=line.name();line.need(")")
+                if not self.is_text(name.text):raise ZhError(name,"JSON.原值 需要文本")
+                ref=encoded(name.text)
+                emit(f"if !{reader}.validate(borrow {ref},len({ref})) || !str_append({dst},borrow {ref},len({ref})) {{{fail}}}",name)
+                return
+            if t.text=="-" or digit(t.text[:1]):
+                negative=bool(line.accept("-"));n=line.take()
+                if not re.fullmatch(r"(0|[1-9][0-9]*)(?:\.[0-9]+(?:[eE][+-]?[0-9]+)?)?",n.text):
+                    raise ZhError(n,"需要合法 JSON 数字")
+                append(("-" if negative else "")+n.text,n);return
+            name=line.name();ref=encoded(name.text)
+            method="quote" if self.is_text(name.text) else "integer"
+            arg="borrow "+ref if method=="quote" else ref
+            self.temp_id+=1;tmp=f"__zh_piece_{self.temp_id}"
+            emit(f"using {tmp}={writer}.{method}({arg});",name)
+            emit(f"match move {tmp} {{ok(piece) {{if !str_append({dst},borrow piece,len(piece)) {{{fail}}}}} err(e) {{{fail}}}}}",name)
+        value(0)
+        emit(f"if len({dst})>8192u32 || !{reader}.validate(borrow {dst},len({dst})) {{{fail}}}")
+        return dst
+
     def body(self,depth,header,bindings=None):
         if depth>16:raise ZhError(header,"语句嵌套超过16层")
         self.comments(depth)
@@ -1877,6 +2011,8 @@ class Frontend:
             line.records=self.records
             line.auto_borrow=self.auto_borrow
             line.byte_argument=lambda literal:self.byte_argument(depth,literal)
+            line.object_arg=lambda:self.json_value(depth,line)
+            line.literal_arg=lambda literal,callee,index:self.literal_argument(depth,literal,callee,index)
             # Frames grow in declaration order. Save their visible prefixes
             # before this statement without copying every visible identifier.
             self.out.scopes[t.row]=[(frame,len(frame)) for frame in self.frames]
@@ -1885,6 +2021,22 @@ class Frontend:
                 if self.is_text(dest.text)!="owner":raise ZhError(dest,"清空文本需要拥有的文本变量")
                 self.out.emit(depth,[("str_clear(",t),(encoded(dest.text),dest),(");",t)]+([(comment.text,comment)] if comment else []))
                 continue
+            if t.text in ("设","返回") and "JSON" not in self.aliases:
+                start=3 if t.text=="设" else 1
+                if [x.text for x in tokens[start:start+4]]==["JSON",".","构建","("]:
+                    if t.text=="设":
+                        name=line.name();line.need("=")
+                        if name.text in self.frames[-1]:raise ZhError(name,"变量名重复")
+                    line.need("JSON");line.need(".");line.need("构建");line.need("(")
+                    dst=self.json_value(depth,line);line.need(")");line.done()
+                    if t.text=="设":
+                        self.frames[-1][name.text]="owner"
+                        code=f"using {encoded(name.text)}=move {dst};"
+                    else:
+                        if "".join(v for v,_ in self.return_type)!="outcome<string_utf8,u8>":
+                            raise ZhError(t,"返回 JSON.构建 需要返回 结果<文本, 字节>")
+                        code=f"return ok::<string_utf8,u8>(move {dst});"
+                    self.out.emit(depth,[(code,t)]);continue
             if self.transaction_binding(depth,line,comment):continue
             if self.model_binding(depth,line,comment):continue
             if self.json_binding(depth,line,comment):continue
@@ -2044,7 +2196,15 @@ class Frontend:
                     parts+=[("(",ctor)]+value+[(")",ctor),(";",t)]
                     self.out.emit(depth,parts+([(comment.text,comment)] if comment else []))
                     continue
-                parts=[("return",t)]+line.expr()+[(";",t)];line.done()
+                forward=(result_owner(self.return_type) and line.peek().text in self.signatures
+                         and len(tokens)>2 and tokens[2].text=="(")
+                value=line.expr();line.done()
+                if forward:
+                    self.temp_id+=1
+                    tmp=f"__zh_return_{self.temp_id}"
+                    self.out.emit(depth,[(f"using {tmp}=",t)]+value+[(";",t)])
+                    value=[("move "+tmp,t)]
+                parts=[("return",t)]+value+[(";",t)]
             elif t.text=="输出":
                 if not self.in_main:raise ZhError(t,"输出仅允许在返回整数的主函数中")
                 self.output=True
@@ -2189,6 +2349,13 @@ class Frontend:
         headers={}
         self.bind_models()
         self.json_modules={spec:encoded(alias) for alias,spec in self.aliases.items()}
+        where=next((t for _,row,_ in self.rows for t in row if t.text in ("{","构建")),None)
+        if where:
+            for spec in ("std:json","std:jsonwrite"):
+                if spec not in self.json_modules:
+                    alias="__zh_"+spec[4:]
+                    self.out.emit(0,[(f'import {alias} "{spec}";',where)])
+                    self.json_modules[spec]=alias
         for _,row,_ in self.rows:
             if len(row)<6 or row[0].text!="设" or [v.text for v in row[2:5]]!=["=","JSON","."] or "JSON" in self.aliases:continue
             spec={"序列化":"std:jsonwrite","反序列化":"std:json","严格反序列化":"std:json"}.get(row[5].text)
@@ -2260,6 +2427,7 @@ class Frontend:
         return headers
 
     def compile(self):
+        self.project_rows()
         self.read_records()
         self.rows = expand_endpoints(self.rows, self.records)
         if self.module_mode and self.implicit_io:
@@ -2327,6 +2495,13 @@ class Frontend:
         if self.module_mode:
             if not self.public_count:raise ZhError(Tok("",1,1,1),"模块至少需要一个公开函数")
         elif not self.main:raise ZhError(Tok("",1,1,1),"需要函数 主() 返回 整数")
+        if self.hook:
+            target=encoded(self.hook.text)
+            if (self.parameters.get((None,target))!=["","borrow [u8]"] or
+                self.tx_callbacks.get(self.hook.text,([],))[0]!=["i32","borrow [u8]"] or
+                "".join(v for v,_ in self.tx_callbacks[self.hook.text][1])!="outcome<string_utf8,u8>"):
+                raise ZhError(self.hook,"响应处理函数需要 (状态: 整数, 数据: 借用 文本) 返回 结果<文本, 字节>")
+            self.out.emit(0,[(f"fn moraine_http_response(status:i32,data:borrow [u8])->outcome<string_utf8,u8> {{using result={target}(status,borrow data);return move result;}}",self.hook)])
         self.out.functions=self.functions
         self.emit_transactions()
         self.out.capabilities=(["stdout","stderr"] if self.has_output else [])+(["heap"] if self.has_text or self.has_arg_text else [])+(["args"] if self.has_args else [])
@@ -2352,6 +2527,9 @@ def near_name(a,b):
 
 def mapped_error(source,mapped,message,out):
     row,col,end=mapped
+    for offset,last,name,text in getattr(out,"origins",()):
+        if offset<row<=last:
+            return ZhError(Tok("",row,col,end),message)
     word=source.split("\n")[row-1][col-1:end-1]
     token=Tok(word,row,col,end)
     if not ident(word) or word in WORDS:return ZhError(token,message)
@@ -2372,7 +2550,12 @@ def display_width(text):
     return sum(0 if unicodedata.combining(ch) else
                2 if unicodedata.east_asian_width(ch) in ("W","F") else 1 for ch in text)
 
-def diagnostic(path,source,err):
+def diagnostic(path,source,err,out=None):
+    for offset,last,name,text in getattr(out,"origins",()):
+        if offset<err.token.row<=last:
+            t=err.token
+            err=ZhError(Tok(t.text,t.row-offset,t.col,t.end),err.message)
+            path=name;source=text;break
     row,col,end=err.token.row,err.token.col,err.token.end
     rows=source.split("\n")
     line=rows[row-1] if 0<row<=len(rows) else ""
@@ -2432,7 +2615,7 @@ def translate_diagnostic(result,path,source,generated,out):
             row,col=map(int,match.group(1,2))
             mapped=map_generated(out.spans,row,col)
             if mapped:
-                diagnostic(path,source,mapped_error(source,mapped,match[3],out));return
+                diagnostic(path,source,mapped_error(source,mapped,match[3],out),out);return
     sys.stderr.write(result.stderr.replace(str(generated.resolve()),str(path)))
 
 class StopRun(Exception):pass
@@ -2576,7 +2759,8 @@ def prepare_locked(root,config,relative,data,out,compiler,source_path,source):
         # Reject any concurrent source, manifest, lock or dependency edit. File
         # writes below use pinned directory descriptors and same-filesystem rename.
         resolve_project(root/"moraine.json",config,locked=True)
-        if (safe_read(root,relative,65536)!=data or safe_read(root,entry,MAX_SOURCE)!=old_source
+        if (any(safe_read(root,name,65536)!=raw for name,raw in out.includes.items())
+            or safe_read(root,relative,65536)!=data or safe_read(root,entry,MAX_SOURCE)!=old_source
             or safe_read(root,"moraine.lock",MAX_LOCK)!=old_lock
             or safe_read(root,"moraine.json",MAX_MANIFEST)!=old_manifest):
             raise ValueError("prepare 期间项目已变更，请重新执行")
@@ -2601,7 +2785,8 @@ def prepare_locked(root,config,relative,data,out,compiler,source_path,source):
                 saved("new.lock",new_lock,lock_mode)
                 # Ensure no intervening editor or package change while staging durable files.
                 resolve_project(root/"moraine.json",config,locked=True)
-                if (safe_read(root,relative,65536)!=data or safe_read(root,entry,MAX_SOURCE)!=old_source
+                if (any(safe_read(root,name,65536)!=raw for name,raw in out.includes.items())
+            or safe_read(root,relative,65536)!=data or safe_read(root,entry,MAX_SOURCE)!=old_source
                     or safe_read(root,"moraine.lock",MAX_LOCK)!=old_lock
                     or safe_read(root,"moraine.json",MAX_MANIFEST)!=old_manifest):
                     raise ValueError("prepare 期间项目已变更，请重新执行")
@@ -3110,6 +3295,7 @@ def main(argv=None):
     parser=argparse.ArgumentParser(epilog="查看中文函数名：moraine zh 词典",prog="moraine zh",description="实验性确定性中文前端；无AI调用。")
     parser.add_argument("command",choices=("check","transpile","map","run","lower","diagnose","prepare"));parser.add_argument("source",type=Path)
     parser.add_argument("--project",type=Path);parser.add_argument("--locked",action="store_true")
+    parser.add_argument("--checked-sources",action="store_true",help="diagnose 成功后列出实际检查的项目中文源码（JSON）")
     parser.add_argument("--serve",action="store_true",help="明确许可一次有时间上限的本机回环服务运行")
     parser.add_argument("--mysql-tls",action="store_true",help="允许锁定项目通过校验证书的 MySQL TLS 连接指定主机")
     parser.add_argument("--connect",action="store_true",help="明确许可一次有时间上限的本机HTTP(S)客户端运行")
@@ -3120,6 +3306,8 @@ def main(argv=None):
     source=""
     try:
         root=None;config=None
+        if args.checked_sources and args.command!="diagnose":
+            raise ValueError("--checked-sources 仅用于 zh diagnose")
         if args.arg and (args.command!="run" or args.serve):
             raise ValueError("--arg 仅用于非服务中文 run")
         if len(args.arg)>16 or any(len(value.encode("utf-8"))>256 or "\x00" in value for value in args.arg):
@@ -3169,7 +3357,8 @@ def main(argv=None):
         source=data.decode("utf-8")
         if len(source.split("\n"))>2048:raise ValueError("中文实验源码最多2048行")
         if "\x00" in source:raise ValueError("源码不可包含NUL")
-        out=Frontend(source,config.get("dependencies",{}) if config else None,root).compile()
+        frontend=Frontend(source,config.get("dependencies",{}) if config else None,root)
+        out=frontend.compile()
         if out.module_mode and (args.project or args.command=="run"):
             raise ValueError("中文模块只支持独立 check/transpile/map；包由普通 project lock/package pack 管理，不能直接运行模块")
         if args.arg and "args" not in (config["capabilities"] if config is not None else out.capabilities):
@@ -3212,6 +3401,8 @@ def main(argv=None):
                         shown=path if origin==path else (origin.relative_to(temporary) if origin and temporary in origin.parents else origin)
                         result=SimpleNamespace(stderr=f"{shown}:{row}:{col}: error: {err.message}\n")
                         translate_diagnostic(result,args.source,source,path,out);return 1
+                    if args.checked_sources:
+                        print(json.dumps({"sources":[relative.as_posix(),*out.includes]},ensure_ascii=False))
                     return 0
                 check=subprocess.run([sys.executable,"-E","-s","-S","-B","-X","pycache_prefix=/dev/null",str(compiler),"project","check","--locked","--project",str(temporary)],capture_output=True,text=True,timeout=30)
                 if check.returncode:
@@ -3248,7 +3439,7 @@ def main(argv=None):
                 translate_diagnostic(build,args.source,source,path,out);return 1
             return run_bounded(binary,path.parent,arguments=args.arg)
     except ZhError as err:
-        diagnostic(args.source,source,err);return 1
+        diagnostic(args.source,source,err,getattr(locals().get("frontend"),"out",None));return 1
     except KeyboardInterrupt:
         return 130
     except subprocess.TimeoutExpired:

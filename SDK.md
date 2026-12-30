@@ -59,3 +59,15 @@ pub fn count_lf(count: u32, value: u32) -> u32 {
 ```
 
 宿主拿到的是 `u64`；只有检查值是字节以后才调用 `narrow_u32`，避免静默截断。受控语法与语义压力集通过固定种子重复生成；它不是覆盖率证明，也不是任意输入的编译器正确性保证。
+
+## 官方 AI 专家技能
+
+从 0.163.0 开始，SDK 发行归档包含 `skills/moraine/SKILL.md`、`skills/moraine/manifest.json` 和读取工具。技能、主题、工具参数契约与对应版本的官方手册一起进入 SDK 的完整性清单，不需要 IDE 自行维护语言知识或下载独立插件。
+
+```sh
+moraine skill list
+moraine skill show --json
+moraine skill read backend --start 1 --lines 80
+```
+
+IDE、Agent 或协作平台使用工程固定的 SDK 版本，读取其技能及主题，必要时核对本机安装收据。工具参数为数据，并非执行授权；客户端按支持的安全命令类型和用户权限运行检查，不能直接执行任意字符串。旧版本不包含内置技能，客户端可以明确标注兼容模式；升级之后自动使用新 SDK 所携带的资料，回退则使用原版本。

@@ -311,11 +311,58 @@ pub fn field_long(req:borrow Request,key:[u8])->outcome<i64,u8> {
 }
 
 // Return the sent status for application logs; negative means a transport failure.
+// Only a completed response returns a positive status. Never retry after
+// partial transport output. The raw path deliberately bypasses the hook.
+fn raw_json(socket:i32,status:i32,data:borrow [u8])->i32 {
+    let result:i32=http.respond_json_status(socket,status,borrow data,len(data),net.deadline(2000));
+    if result==-2 {return fallback_error(socket,503);}
+    if result!=0 {return -1;}
+    return status;
+}
+
+pub fn json_response(req:borrow Request,status:i32,data:borrow [u8])->i32 {
+    return raw_json(req.socket,status,borrow data);
+}
+// JSON响应
+pub fn zh_4a534f4ee5938de5ba94(req:borrow Request,status:i32,data:borrow [u8])->i32 {
+    return json_response(borrow req,status,borrow data);
+}
+
+fn formatted(socket:i32,status:i32,data:borrow [u8],method:bool)->i32 {
+    using result=http.format_response(status,borrow data);
+    match move result {
+        ok(body) {
+            if method {
+                let sent:i32=http.finish_method_json(socket,borrow body,net.deadline(2000));
+                if sent==-2 {return 0;}
+                if sent!=0 {return -1;}
+                return 405;
+            }
+            return raw_json(socket,status,borrow body);
+        }
+        err(reason) {
+            if reason==0u8 || method {return 0;}
+            return fallback_error(socket,503);
+        }
+    }
+}
+
+fn formatted_empty(socket:i32,status:i32,method:bool)->i32 {
+    using empty=string_utf8(); if !str_append(empty,"null") {return -1;}
+    return formatted(socket,status,borrow empty,method);
+}
+
 pub fn error(req:borrow Request,status:i32)->i32 {
+    if status==405 {return -2;}
     if req.api {return api_error(req.socket,status);}
     return send_error(req.socket,status);
 }
 fn send_error(socket:i32,status:i32)->i32 {
+    let sent:i32=formatted_empty(socket,status,false);
+    if sent!=0 {return sent;}
+    return fallback_error(socket,status);
+}
+fn fallback_error(socket:i32,status:i32)->i32 {
     let deadline:u64=net.deadline(2000);
     if status==401 {
         if net.write_text(socket,"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",deadline)!=0 {return -1;}
@@ -329,29 +376,21 @@ pub fn respond(req:borrow Request,status:i32,data:borrow [u8])->i32 {
     return send_respond(req.socket,status,borrow data);
 }
 fn send_respond(socket:i32,status:i32,data:borrow [u8])->i32 {
-    let sent:i32=http.respond_json_status(socket,status,borrow data,len(data),net.deadline(2000));
-    if sent==-2 {return send_error(socket,503);}
-    if sent!=0 {return -1;}
-    return status;
+    let sent:i32=formatted(socket,status,borrow data,false);
+    if sent!=0 {return sent;}
+    return raw_json(socket,status,borrow data);
 }
 pub fn success(req:borrow Request,status:i32)->i32 {
+    let sent:i32=formatted_empty(req.socket,status,false);
+    if sent!=0 {return sent;}
     using data=string_utf8();
     if !str_append(data,"{\"ok\":true}") {return error(borrow req,503);}
-    return respond(borrow req,status,borrow data);
+    return raw_json(req.socket,status,borrow data);
 }
 
-pub fn get_only(req:borrow Request)->i32 {
-    if http.respond_error(req.socket,405,net.deadline(1000))!=0 {return -1;}
-    return 405;
-}
-pub fn collection_only(req:borrow Request)->i32 {
-    if http.respond_json_error(req.socket,405,net.deadline(1000))!=0 {return -1;}
-    return 405;
-}
-pub fn item_only(req:borrow Request)->i32 {
-    if net.write_text(req.socket,"HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, PUT, DELETE\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",net.deadline(1000))!=0 {return -1;}
-    return 405;
-}
+pub fn get_only(req:borrow Request)->i32 {return reject_method(borrow req,1);}
+pub fn collection_only(req:borrow Request)->i32 {return reject_method(borrow req,3);}
+pub fn item_only(req:borrow Request)->i32 {return reject_method(borrow req,21);}
 
 // 监听
 pub fn zh_e79b91e590ac(port:i32)->i32 {return listen(port);}
@@ -532,6 +571,8 @@ pub fn reject_method(req:borrow Request,mask:i32)->i32 {
         bits=bits/2;
     }
     if req.api {return api_error(req.socket,405);}
+    let custom:i32=formatted_empty(req.socket,405,true);
+    if custom!=0 {return custom;}
     if net.write_text(req.socket,"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",deadline)!=0 {return -1;}
     return 405;
 }
@@ -724,6 +765,8 @@ pub fn zh_e69c89e69d83e99990(req:borrow Request,permission:[u8])->bool {return p
 
 // Called for application errors after parsing. For 405 the Allow header is in progress.
 fn api_error(socket:i32,status:i32)->i32 {
+    let sent:i32=formatted_empty(socket,status,status==405);
+    if sent!=0 {return sent;}
     let before:u64=net.deadline(2000);
     if status==400 {
         if net.write_text(socket,"HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: 24\r\n\r\n{\"ok\":false,\"error\":400}",before)!=0 {return -1;}

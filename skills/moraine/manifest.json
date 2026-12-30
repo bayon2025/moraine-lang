@@ -1,0 +1,387 @@
+{
+  "format": 1,
+  "id": "moraine",
+  "name": "Moraine 专家",
+  "skill": "skills/moraine/SKILL.md",
+  "topics": [
+    {
+      "id": "intro",
+      "path": "GETTING-STARTED.md",
+      "terms": [
+        "安装",
+        "入门",
+        "新建",
+        "编译",
+        "运行",
+        "命令",
+        "hello",
+        "init",
+        "new",
+        "build",
+        "install"
+      ],
+      "default": true
+    },
+    {
+      "id": "chinese",
+      "path": "CHINESE.md",
+      "terms": [
+        "中文",
+        "语法",
+        "结构",
+        "函数",
+        "接口",
+        "声明",
+        "类型",
+        "变量",
+        "集合",
+        "文本",
+        "错误",
+        "zh",
+        "syntax"
+      ],
+      "default": true
+    },
+    {
+      "id": "backend",
+      "path": "BACKEND-TUTORIAL.md",
+      "terms": [
+        "后台",
+        "接口",
+        "路由",
+        "权限",
+        "认证",
+        "登录",
+        "数据库",
+        "模型",
+        "部署",
+        "响应",
+        "分页",
+        "crud",
+        "web",
+        "api",
+        "mysql",
+        "orm",
+        "tls"
+      ],
+      "default": false
+    },
+    {
+      "id": "stdlib",
+      "path": "STANDARD-LIBRARY.md",
+      "terms": [
+        "标准库",
+        "网络",
+        "文件",
+        "文本",
+        "集合",
+        "并发",
+        "时间",
+        "json",
+        "mysql",
+        "http",
+        "tls",
+        "std:"
+      ],
+      "default": false
+    },
+    {
+      "id": "commands",
+      "path": "USER-MANUAL.md",
+      "terms": [
+        "调试",
+        "测试",
+        "构建",
+        "命令",
+        "锁",
+        "编译",
+        "错误",
+        "运行",
+        "check",
+        "build",
+        "test",
+        "debug"
+      ],
+      "default": false
+    },
+    {
+      "id": "packages",
+      "path": "PACKAGES.md",
+      "terms": [
+        "扩展",
+        "依赖",
+        "包",
+        "发布",
+        "锁",
+        "版本",
+        "orm",
+        "web",
+        "package",
+        "registry"
+      ],
+      "default": false
+    },
+    {
+      "id": "web",
+      "path": "examples/web/README.md",
+      "terms": [
+        "接口",
+        "后台",
+        "路由",
+        "部署",
+        "权限",
+        "响应",
+        "web",
+        "api",
+        "mysql"
+      ],
+      "default": false
+    },
+    {
+      "id": "orm",
+      "path": "examples/orm/README.md",
+      "terms": [
+        "模型",
+        "数据",
+        "数据库",
+        "迁移",
+        "关联",
+        "查询",
+        "orm",
+        "mysql",
+        "schema"
+      ],
+      "default": false
+    },
+    {
+      "id": "admin-example",
+      "path": "examples/web/admin/main.zh",
+      "terms": [
+        "后台",
+        "接口",
+        "权限",
+        "登录",
+        "数据库",
+        "分页",
+        "团队",
+        "增删改查",
+        "crud",
+        "api",
+        "mysql",
+        "orm"
+      ],
+      "default": false
+    },
+    {
+      "id": "web-example",
+      "path": "examples/web/zh-app/main.zh",
+      "terms": [
+        "接口",
+        "路由",
+        "json",
+        "web",
+        "api",
+        "http"
+      ],
+      "default": false
+    },
+    {
+      "id": "response-example",
+      "path": "examples/web/responses.zh",
+      "terms": [
+        "响应",
+        "返回结构",
+        "规范",
+        "code",
+        "message",
+        "data",
+        "response",
+        "401",
+        "403",
+        "公共函数",
+        "失败响应",
+        "成功响应",
+        "--responses",
+        "JSON响应"
+      ],
+      "default": false
+    },
+    {
+      "id": "spec",
+      "path": "SPEC.md",
+      "terms": [
+        "原生",
+        "系统级",
+        "内存",
+        "所有权",
+        "借用",
+        "类型",
+        "语义",
+        "unsafe",
+        "borrow",
+        "spec"
+      ],
+      "default": false
+    }
+  ],
+  "checks": {
+    "chinese": "zh-diagnose-locked",
+    "native": "project-check-locked"
+  },
+  "commands": [
+    {
+      "id": "version",
+      "argv": [
+        "--version"
+      ],
+      "description": "确认本机实际 SDK 版本",
+      "effect": "read"
+    },
+    {
+      "id": "skill",
+      "argv": [
+        "skill",
+        "show",
+        "--json"
+      ],
+      "description": "读取本版官方技能与工具契约",
+      "effect": "read"
+    },
+    {
+      "id": "zh-diagnose-locked",
+      "argv": [
+        "zh",
+        "diagnose",
+        "--project",
+        "{project}",
+        "--locked",
+        "{source}"
+      ],
+      "description": "中文入口在锁定依赖之上的内存草稿语义检查，不生成或运行程序",
+      "effect": "read"
+    },
+    {
+      "id": "project-check-locked",
+      "argv": [
+        "project",
+        "check",
+        "--locked",
+        "--project",
+        "{project}"
+      ],
+      "description": "锁定项目静态与能力检查，不执行程序",
+      "effect": "read"
+    },
+    {
+      "id": "project-lock",
+      "argv": [
+        "project",
+        "lock",
+        "--project",
+        "{project}"
+      ],
+      "description": "显式生成项目锁，先审阅依赖和能力",
+      "effect": "write"
+    },
+    {
+      "id": "zh-prepare",
+      "argv": [
+        "zh",
+        "prepare",
+        "--project",
+        "{project}",
+        "--locked",
+        "{source}"
+      ],
+      "description": "显式更新中文生成入口和工程锁",
+      "effect": "write"
+    },
+    {
+      "id": "web-routes",
+      "argv": [
+        "web",
+        "routes",
+        "--write",
+        "--project",
+        "{project}"
+      ],
+      "description": "生成 Web 路由",
+      "effect": "write"
+    },
+    {
+      "id": "orm-generate",
+      "argv": [
+        "orm",
+        "generate",
+        "{models}",
+        "-o",
+        "{output}"
+      ],
+      "description": "生成 ORM 候选包与 SQL；不应用迁移",
+      "effect": "write"
+    },
+    {
+      "id": "project-build",
+      "argv": [
+        "project",
+        "build",
+        "--locked",
+        "--project",
+        "{project}"
+      ],
+      "description": "编译锁定项目，不启动业务程序",
+      "effect": "write"
+    },
+    {
+      "id": "project-test",
+      "argv": [
+        "project",
+        "test",
+        "--locked",
+        "--project",
+        "{project}"
+      ],
+      "description": "实际执行项目测试，须隔离并获授权",
+      "effect": "execute"
+    },
+    {
+      "id": "web-export",
+      "argv": [
+        "web",
+        "export",
+        "--project",
+        "{project}",
+        "-o",
+        "{output}"
+      ],
+      "description": "导出原生 API 与部署材料，无真实凭据",
+      "effect": "write"
+    },
+    {
+      "id": "zh-diagnose-sources",
+      "argv": [
+        "zh",
+        "diagnose",
+        "--project",
+        "{project}",
+        "--locked",
+        "--checked-sources",
+        "{source}"
+      ],
+      "effect": "read",
+      "description": "检查入口和它引入的中文文件，成功后输出实际检查的文件清单"
+    },
+    {
+      "id": "new-responses",
+      "argv": [
+        "new",
+        "{directory}",
+        "--template",
+        "zh-web",
+        "--responses"
+      ],
+      "effect": "write",
+      "description": "新建带公共响应函数与全局响应处理的 Web 项目"
+    }
+  ]
+}

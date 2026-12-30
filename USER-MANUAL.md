@@ -1,5 +1,9 @@
 # Moraine 开发者使用手册
 
+## 0.163.0 本地版 · 公共响应与内置技能
+
+用 `moraine new reply-api --template zh-web --responses` 生成独立项目，在 `公共/响应.zh` 定义统一返回结构。也可使用 zh-admin 或 zh-shop。用 `moraine skill read response-example` 查看实际示例，`moraine skill show --json` 提供内置技能、资料索引与工具参数。具体操作见 [Web 手册第 13 章](BACKEND-TUTORIAL.md#13-用中文函数定义自己的-json-响应01630)。
+
 网络安装提供 0.162.0 源码 SDK，需 Python、Clang、OpenSSL 和 curl。[升级与回退](BACKEND-TUTORIAL.md#11-升级与回退)。Intel Mac 独立工具链预览已公开：[从零安装](https://bayon2025.github.io/moraine-lang/portable.html)；其他平台尚待验证。Intel Mac 新版安装入口自动配置 zsh PATH，工坊与系统终端共用 SDK。重开终端运行 `moraine --version`；SDK 内部在线升级及回退不需要修改 PATH。旧安装可重复执行新版入口修复命令路径。
 
 **中文团队工作台** · [网络安装](https://bayon2025.github.io/moraine-lang/)后运行 `moraine doctor --web` 和 `moraine web office-demo`。使用 Oracle MySQL 8 与 Nginx，体验多团队权限、审计、文件传输、账号令牌轮换和原生 API 导出。详见[在线手册第 10 章](https://bayon2025.github.io/moraine-lang/web.html#ch10)。
@@ -173,7 +177,7 @@ moraine project build --locked
 
 ### 4.2 商城后端 MySQL 示例
 
-当前商城模板使用 **Web 0.12.0、ORM 0.13.0**。真实验证需已安装的 Oracle MySQL 8.x 客户端开发库与本地服务。自测优先使用 SDK 内置隔离 fixture：
+0.163.0 商城模板使用 **Web 0.14.0、ORM 0.13.0**。真实验证需已安装的 Oracle MySQL 8.x 客户端开发库与本地服务。自测优先使用 SDK 内置隔离 fixture：
 
 ~~~sh
 moraine web demo

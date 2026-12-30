@@ -259,8 +259,11 @@ def run(argv=None):
     p.add_argument("template", choices=TEMPLATES)
     p.add_argument("directory", type=Path)
     p.add_argument("--port", type=int, help="listen port (0 or 1024–65535) for web, shop or development service templates")
+    p.add_argument("--responses",action="store_true",help="add shared response helpers (zh-web, zh-admin, zh-shop)")
     p.add_argument("--mysql-tls", action="store_true", help="explicitly enable TLS-capable MySQL configuration (zh-admin/zh-office only)")
     args = parser.parse_args(argv)
+    if args.action=="create" and args.responses and args.template not in ("zh-web","zh-admin","zh-shop"):
+        parser.error("--responses requires zh-web, zh-admin or zh-shop")
     if args.action=="create" and args.mysql_tls and args.template not in ("zh-admin","zh-office"):
         parser.error("--mysql-tls is only for zh-admin and zh-office")
     if args.action == "create" and args.port is not None:
@@ -312,6 +315,24 @@ def run(argv=None):
                 shutil.copytree(source, project)
                 if args.template=="zh-office":office(project)
                 if args.mysql_tls:enable_mysql_tls(project)
+            if args.responses:
+                (project/"公共").mkdir()
+                shutil.copyfile(ROOT/"examples/web/responses.zh",project/"公共/响应.zh")
+                entry=project/"main.zh"
+                text=entry.read_text(encoding="utf-8")
+                boundary=text.index("\n\n")
+                text=text[:boundary]+'\n引入 "公共/响应.zh"\n注册响应 统一响应'+text[boundary:]
+                if args.template=="zh-web":
+                    start=text.index('    若 请求.匹配路径("/health")')
+                    text=text[:start]+'''    若 请求.匹配路径("/demo")
+        若 请求.请求方法() != 1
+            返回 请求.拒绝方法(1)
+        设 用户资料 = JSON.构建({"id": 1, "name": "张三"})
+        返回 成功响应(请求, 用户资料)
+    若 请求.匹配路径("/denied")
+        返回 失败响应(请求, 401, 10001, "请先登录")
+'''+text[start:]
+                entry.write_text(text,encoding="utf-8")
             if args.port is not None:
                 entry = project / "main.zh"
                 source_text = entry.read_text(encoding="utf-8")
