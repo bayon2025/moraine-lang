@@ -385,12 +385,83 @@ def office_demo(port):
         return serve(args,ROOT,preview_ready=ready)
 
 
+def account_revision(args):
+    """Prepare a separate, owner-only revision of a named account configuration."""
+    import os
+    from moraine_deploy import safe_bytes,private_copy
+    from moraine_packages import decode_json
+    try:
+        cfg=decode_json(safe_bytes(args.config,8192,private=True))
+    except ValueError:
+        raise ValueError("expected a private JSON configuration up to 8192 bytes") from None
+    if not isinstance(cfg,dict) or {"token","reader_token","token_sha256","reader_token_sha256"} & cfg.keys():
+        raise ValueError("use named account descriptors only")
+    rows=cfg.get("accounts")
+    retired=cfg.get("retired_ids",[])
+    valid=lambda n:type(n) is int and 1<=n<=255
+    if (not isinstance(rows,list) or not 1<=len(rows)<=16 or not isinstance(retired,list)
+            or not all(map(valid,retired)) or len(set(retired))!=len(retired)):
+        raise ValueError("invalid account inventory")
+    active={}
+    hashes=set()
+    for row in rows:
+        if (not isinstance(row,dict) or set(row)!={"id","role","token_sha256"}
+                or not valid(row["id"]) or row["id"] in active or row["id"] in retired
+                or row["role"] not in ("reader","admin") or not isinstance(row["token_sha256"],str)
+                or not re.fullmatch("[0-9a-f]{64}",row["token_sha256"]) or row["token_sha256"] in hashes):
+            raise ValueError("invalid or duplicate account descriptor")
+        active[row["id"]]=row
+        hashes.add(row["token_sha256"])
+    if args.operation=="list":
+        print(json.dumps(dict(accounts=[dict(id=r["id"],role=r["role"]) for r in rows],retired_ids=retired)))
+        return 0
+    if not valid(args.id):
+        raise ValueError("account id must be 1–255")
+    if args.operation=="add":
+        if args.id in active or args.id in retired or len(rows)>=16:
+            raise ValueError("ID already used or account limit reached")
+        row=dict(id=args.id,role=args.role)
+        rows.append(row)
+    elif args.id not in active:
+        raise ValueError("unknown account")
+    else:
+        row=active[args.id]
+    result=dict(id=args.id,role=row["role"])
+    if args.operation=="remove":
+        rows.remove(row)
+        cfg["retired_ids"]=sorted([*retired,args.id])
+    else:
+        raw=secrets.token_hex(32)
+        row["token_sha256"]=hashlib.sha256(raw.encode("ascii")).hexdigest()
+        result["login_token"]=raw
+    if not any(r["role"]=="admin" for r in rows):
+        raise ValueError("keep at least one administrator")
+    data=(json.dumps(cfg,ensure_ascii=False,separators=(",",":"),allow_nan=False)+"\n").encode()
+    if len(data)>8192:
+        raise ValueError("configuration would exceed the native 8192-byte limit")
+    with tempfile.TemporaryDirectory(dir=args.output.parent) as work:
+        staged=private_copy(Path(work),"next.json",data)
+        os.link(staged,args.output)
+    print(json.dumps(result))
+    return 0
+
+
 def main(argv):
     parser = argparse.ArgumentParser(prog="moraine web", description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     preview=commands.add_parser("office-demo",help="start a disposable local office console with MySQL")
     preview.add_argument("--port",type=int,default=8765)
     commands.add_parser("admin-demo",help="exercise the isolated Chinese admin API")
+    accounts=commands.add_parser("accounts",help="inspect or revise a private named-account configuration")
+    operations=accounts.add_subparsers(dest="operation",required=True)
+    for op in ("list","add","rotate","remove"):
+        command=operations.add_parser(op)
+        command.add_argument("--config",required=True,type=Path)
+        if op!="list":
+            command.add_argument("--id",required=True,type=int)
+            command.add_argument("--output","-o",required=True,type=Path)
+        if op=="add":
+            command.add_argument("--role",choices=("admin","reader"),required=True)
     credential = commands.add_parser("account-token",help="generate one random 256-bit login credential and its SHA-256 account descriptor")
     credential.add_argument("--id", type=int, required=True)
     credential.add_argument("--role", choices=("admin","reader"), required=True)
@@ -419,6 +490,7 @@ def main(argv):
     mode.add_argument("--check", action="store_true")
     args = parser.parse_args(argv)
     try:
+        if args.action == "accounts":return account_revision(args)
         if args.action == "account-token":
             if not 1<=args.id<=255:raise ValueError("account id must be 1–255")
             raw=secrets.token_hex(32)

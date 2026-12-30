@@ -33,6 +33,54 @@ class AdminTests(unittest.TestCase):
         self.assertNotIn("Traceback",result.stderr)
         return result
 
+    def test_account_revisions(self):
+        config=self.root/"input.json"
+        initial={"password":"hidden","accounts":[dict(id=1,role="admin",token_sha256="a"*64)]}
+        config.write_text(json.dumps(initial))
+        config.chmod(0o600)
+        def change(op,src,*args,code=0):
+            return self.cli("web","accounts",op,"--config",src,*args,code=code).stdout
+        self.assertEqual(json.loads(change("list",config)),dict(accounts=[dict(id=1,role="admin")],retired_ids=[]))
+        change("remove",config,"--id","1","-o","no.json",code=1)
+        self.assertFalse((self.root/"no.json").exists())
+        added=json.loads(change("add",config,"--role","reader","--id","2","-o","added.json"))
+        path=self.root/"added.json"
+        self.assertEqual(path.stat().st_mode & 0o777,0o600)
+        self.assertNotIn(added["login_token"],path.read_text())
+        self.assertEqual(json.loads(path.read_text())["accounts"][1]["token_sha256"],
+                         hashlib.sha256(added["login_token"].encode()).hexdigest())
+        change("rotate",path,"--id","2","-o",config,code=1)
+        self.assertEqual(json.loads(config.read_text()),initial)
+        change("add",path,"--id","2","--role","admin","-o","bad.json",code=1)
+        change("remove",path,"--id","2","-o","removed.json")
+        change("add","removed.json","--id","2","--role","reader","-o","bad.json",code=1)
+        path.chmod(0o644)
+        change("list",path,code=1)
+        self.assertFalse((self.root/"bad.json").exists())
+
+    @unittest.skipUnless(fixture.installed(),"requires Oracle MySQL 8")
+    def test_account_rotation_native(self):
+        with shop("zh-office") as (binary,config,_,db):
+            data=json.loads(config.read_text())
+            del data["token"]
+            data["accounts"]=[dict(id=1,role="admin",token_sha256="a"*64)]
+            config.write_text(json.dumps(data))
+            def issue(op,src,dest,*opts):
+                result=self.cli("web","accounts",op,"--config",src,"--id","2","-o",dest,*opts)
+                return json.loads(result.stdout).get("login_token")
+            v2,v3,v4=[self.root/f"v{i}.json" for i in (2,3,4)]
+            first=issue("add",config,v2,"--role","reader")
+            updated=issue("rotate",v2,v3)
+            with server(binary,v3) as port:
+                self.assertEqual(request(port,"POST","/auth/login",first,{})[0],401)
+                code,session=request(port,"POST","/auth/login",updated,{})
+                self.assertEqual(code,200)
+                self.assertEqual(request(port,"GET","/auth/me",session["token"])[1],dict(account_id=2,role="reader"))
+            issue("remove",v3,v4)
+            with server(binary,v4) as port:
+                self.assertEqual(request(port,"POST","/auth/login",updated,{})[0],401)
+                self.assertEqual(request(port,"GET","/auth/me",session["token"])[0],401)
+
     def test_guard_inventory_and_failed_changes(self):
         self.cli("new","api","--template","zh-admin","--port","8766")
         source=self.root/"api/main.zh"

@@ -436,7 +436,7 @@ PYTHONPATH=tests python3 -m unittest -v test_sdk_online.SignedSDKTests.test_firs
 
 完成入门后，从[工单与预算后端实验](examples/backend-labs/README.md)创建两个有不同业务模型的独立工程，练习原子状态流转和避免超支的事务。
 
-## 10. 中文团队工作台（0.150.0 本地开发版）
+## 10. 中文团队工作台（0.151.0 本地开发版）
 
 先体验完整后台。在源码根目录执行下面的命令。需要 Python 3.11 或 3.12、Clang、OpenSSL 3、Nginx、Oracle MySQL 8.x 的 mysqld、mysql 和 mysql_config。以普通用户运行。演示只监听本机，使用临时私有数据库，退出后数据清空。
 
@@ -543,6 +543,33 @@ team_grants.id 表示账号编号，需与 team_id 组合定位唯一授权。�
 SELECT id, actor, account_id, team_id, created_at
 FROM grant_audit ORDER BY id DESC LIMIT 20;
 ```
+
+### 管理命名账号（0.151）
+
+在第 5 章创建的私有配置目录内执行。以下示例假设账号 4 从未使用。每次变更都生成一份新配置，原文件保持不变，输出路径已存在时命令会拒绝写入。
+
+```sh
+cd "$HOME/.config/moraine-course"
+moraine web accounts list --config admin.json
+moraine web accounts add --config admin.json --id 4 --role reader -o added.json
+moraine web accounts list --config added.json
+```
+
+add 的输出含一次性显示的 login_token。请妥善保存，避免将命令输出写入日志。使用 added.json 替换服务启动参数中的配置路径，重启服务，再用管理员账号为 4 分配团队。list 只显示编号、角色和退役编号。
+
+```sh
+moraine web accounts rotate --config added.json --id 4 -o rotated.json
+```
+
+使用 rotated.json 重启后新令牌生效，旧令牌失效。配置文件不会自动切换。服务重启时所有进程内会话失效。
+
+移除账号前，先在管理页撤销该账号的全部授权，再执行以下命令，并改用 removed.json 重启。
+
+```sh
+moraine web accounts remove --config rotated.json --id 4 -o removed.json
+```
+
+remove 只修改账号配置，不连接数据库。退役编号保存在新配置的 retired_ids 中，沿用此配置时不能再次分配。回退配置可能恢复旧凭据，旧副本也要按私有配置保管。命令支持 1–16 个命名账号，编号 1–255，令牌字段为 token_sha256。变更后至少保留一个管理员。当前没有密码登录、自助注册或配置热加载。
 
 ### 导出原生 API
 
