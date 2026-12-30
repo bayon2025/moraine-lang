@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="在线安装 Moraine 开发者预览版，创建中文项目，从签名仓库获取 Web 和 ORM 扩展。">
-  <title>Web 开发手册 · Moraine 0.162.0 · 开发者预览版</title>
+  <title>Web 开发手册 · Moraine 0.163.0 · 开发者预览版</title>
   <style>
     :root {
       --ink: #132f33;
@@ -139,21 +139,22 @@
       <a href="https://github.com/bayon2025/moraine-lang">GitHub ↗</a>
     </nav>
   </header>
-  <main class="book"><aside><b>Web · v0.162.0</b><a href="#ch1">1. 安装和确认环境</a><a href="#ch2">2. 第一个中文接口（无数据库）</a><a href="#ch3">3. 后台工程组织</a><a href="#ch4">4. 新增事项模型、读写接口</a><a href="#ch5">5. 专用数据库与私有配置</a><a href="#ch6">6. 运行、登录与验收</a><a href="#ch7">7. 本机 HTTPS 和故障诊断</a><a href="#ch8">8. 从签名仓库添加 Web 和 ORM</a><a href="#ch9">9. 维护者可复验的首次使用闭环</a><a href="#ch10">10. 中文团队工作台（0.159.0）</a><a href="#ch11">11. 升级与回退</a><a href="#ch12">12. 从专用开发库到独立 MySQL 服务器（0.162.0）</a></aside><article><h1>Moraine Web 开发手册</h1>
+  <main class="book"><aside><b>Web · v0.163.0</b><a href="#ch1">1. 安装和确认环境</a><a href="#ch2">2. 第一个中文接口（无数据库）</a><a href="#ch3">3. 后台工程组织</a><a href="#ch4">4. 新增事项模型、读写接口</a><a href="#ch5">5. 专用数据库与私有配置</a><a href="#ch6">6. 运行、登录与验收</a><a href="#ch7">7. 本机 HTTPS 和故障诊断</a><a href="#ch8">8. 从签名仓库添加 Web 和 ORM</a><a href="#ch9">9. 维护者可复验的首次使用闭环</a><a href="#ch10">10. 中文团队工作台（0.159.0）</a><a href="#ch11">11. 升级与回退</a><a href="#ch12">12. 从专用开发库到独立 MySQL 服务器（0.162.0）</a><a href="#ch13">13. 用中文函数定义自己的 JSON 响应（0.163.0）</a></aside><article><h1>Moraine Web 开发手册</h1>
 <p>从一个返回 JSON 的中文接口开始，再做一个带角色权限的团队事项后台。前两个章节只用 SDK 和本机工具链。第 3 至 7 章使用专用测试数据库，所有练习请在新目录中完成。第 8 章单独演示网络扩展包。</p>
 <div class="scroll"><table>
 <tr><th>想完成的功能</th><th>从哪里开始</th><th>如何确认</th></tr>
+<tr><td>自定义成功、失败和框架响应</td><td>第 13 章，公共响应函数</td><td>/denied 返回 HTTP 401 和业务码 10001</td></tr>
 <tr><td>返回第一条 JSON</td><td>第 2 章，中文路由</td><td>GET /hello 返回 200</td></tr>
 <tr><td>保存并查询事项</td><td>第 3 至 6 章，模型、路由、MySQL</td><td>POST /tasks 返回 201，分页读到新记录</td></tr>
 <tr><td>限制写入权限</td><td>第 6 章，登录和角色</td><td>未登录返回 401，只读用户创建返回 403</td></tr>
 <tr><td>防止重复扣减</td><td>第 6 章，团队名额事务</td><td>重复创建返回 409，剩余名额不变</td></tr>
 <tr><td>本机 TLS 联调</td><td>第 7 章，HTTPS</td><td>验证证书并检查 /ready</td></tr>
 <tr><td>体验中文团队工作台</td><td>第 10 章，真实 MySQL 和浏览器</td><td>切换团队、管理授权和下载文件</td></tr>
-<tr><td>升级 SDK 和 Web 包</td><td>第 11 章，升级与回退</td><td>验证 0.162.0 并完成锁定构建</td></tr>
+<tr><td>升级 SDK 和 Web 包</td><td>第 11 章，升级与回退</td><td>验证 0.163.0 并完成锁定构建</td></tr>
 <tr><td>从仓库添加依赖</td><td>第 8 章，签名包</td><td>锁定检查通过</td></tr>
 </table></div>
 <h2 id="ch1">1. 安装和确认环境</h2>
-<p>从 0.151.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 <code>moraine versions --verify</code>。旧版项目请先备份，工作台数据库升级步骤见第 10 章。</p>
+<p>从 0.162.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 <code>moraine versions --verify</code>。旧版项目请先备份，工作台数据库升级步骤见第 10 章。</p>
 <p>打开<a href="index.html">安装页</a>，复制适合当前版本的安装命令。Intel Mac（macOS 13+）推荐独立安装，工具链自带 Python、Clang 兼容编译器及 OpenSSL；其他支持平台的源码 SDK 需要自行准备 Python 3.11/3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。</p>
 <pre><code>moraine --version
 moraine doctor
@@ -555,18 +556,18 @@ cd ../office-api
 moraine orm generate selected.json -o selected-models</code></pre>
 <p>条件相当于 <code>team_id = ? AND (id = ? OR name = ?)</code>。--any 需要两个以上本表条件，全部过滤项合计不超过七个。外键关联条件可放在 --where。项目使用新接口前按第 4 章替换模型包并重新锁定。</p>
 <h2 id="ch11">11. 升级与回退</h2>
-<p>从 0.151.0 或更早的网络版升级，请在 <a href="index.html">安装页</a> 重新运行一行安装命令。旧管理器无法识别新增的 HTTP 对照实验文件。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供<a href="https://github.com/bayon2025/moraine-lang/blob/main/INSTALL.md">独立工具链预览</a>，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。</p>
+<p>从 0.162.0 或更早的网络版升级，请在 <a href="index.html">安装页</a> 重新运行一行安装命令。旧管理器无法识别新增的公共响应和技能文件。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供<a href="https://github.com/bayon2025/moraine-lang/blob/main/INSTALL.md">独立工具链预览</a>，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。</p>
 <h3>确认版本和扩展</h3>
 <pre><code>export PATH=&quot;$HOME/.local/share/moraine/sdk/current:$PATH&quot;
 moraine versions --verify
 moraine --version
 moraine registry sync
 moraine search web</code></pre>
-<p>确认当前版本为 0.162.0，搜索结果包含 Web 0.12.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。</p>
+<p>使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.163.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。</p>
 <pre><code>moraine update web --online --dry-run
 moraine update web --online
 moraine project build --locked</code></pre>
-<p>需要回退时，先用 <code>moraine versions --verify</code> 确认安装记录。若仍保留 0.151.0，可运行 <code>moraine rollback --version 0.151.0</code>。切回新版请直接运行 <code>&quot;$HOME/.local/share/moraine/sdk/versions/0.162.0/moraine&quot; use 0.162.0</code>。切换 SDK 不会恢复项目文件、锁文件或数据库。</p>
+<p>需要回退时，先用 <code>moraine versions --verify</code> 确认安装记录。若仍保留 0.151.0，可运行 <code>moraine rollback --version 0.151.0</code>。切回新版请直接运行 <code>&quot;$HOME/.local/share/moraine/sdk/versions/0.163.0/moraine&quot; use 0.163.0</code>。切换 SDK 不会恢复项目文件、锁文件或数据库。</p>
 <h3>处理过载和数据库断线</h3>
 <p>启用 <code>MORAINE_WORKER_QUEUE=1</code> 后，可用 <code>MORAINE_QUEUE_MS=50</code> 将等待限制在 50 毫秒。有效范围为 1 至 100，默认 100。Web 0.12.0 在 503 响应中提示等待一秒。遇到写入超时或提交失败先核对业务记录，避免重复提交。</p>
 <p>原生项目可用 <code>std:mysql</code> 的 <code>pool_replace</code> 替换空闲连接池。需提供新凭据并预留新池所需的连接槽，成功后使用返回的新池编号。详情见<a href="https://github.com/bayon2025/moraine-lang/blob/main/USER-MANUAL.md">使用手册</a>。</p>
@@ -578,7 +579,7 @@ moraine project build --locked</code></pre>
 }</code></pre>
 <p>更多示例见 <a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/orm/README.md">ORM 指南</a>、<a href="https://github.com/bayon2025/moraine-lang/blob/main/REGISTRY.md">社区签名仓库与版本撤回</a>和<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/backend-labs/README.md">本机压测与三语言 HTTP 对照</a>。</p>
 <h2 id="ch12">12. 从专用开发库到独立 MySQL 服务器（0.162.0）</h2>
-<p>本节需要 0.162.0 SDK。请先运行 <code>moraine --version</code>。如果代码工坊仍使用 0.161.0，请在独立终端使用新版命令生成新工程。升级 SDK 不会重写已有项目，旧模板仅修改 JSON 无法启用 TLS。请对照新工程迁移业务代码与配置，保留原工程和数据库备份。线上数据库、账号和授权由部署方提前准备。</p>
+<p>本节需要 0.162.0 或更高版本的 SDK。请先运行 <code>moraine --version</code>。如果代码工坊仍使用 0.161.0，请在独立终端使用新版命令生成新工程。升级 SDK 不会重写已有项目，旧模板仅修改 JSON 无法启用 TLS。请对照新工程迁移业务代码与配置，保留原工程和数据库备份。线上数据库、账号和授权由部署方提前准备。</p>
 <h3>12.1 创建可切换连接方式的后台工程</h3>
 <pre><code>moraine new team-api --template zh-admin --mysql-tls --port 8765
 cd team-api
@@ -622,8 +623,64 @@ moraine project build --locked
 <p>导出不含凭据的原生 API（输出目录必须尚不存在）：</p>
 <pre><code>moraine web export --project . -o ./release --deploy-guide</code></pre>
 <p>导出目录包含 api、schema.sql、openapi.json 和 manifest.json（目标平台/CPU、权限、支持的数据库连接方式和文件摘要）。可选 --deploy-guide 要求启用 MySQL TLS 的模板及固定端口，同时生成 database.tls.example.json、moraine-api.service.example、nginx-moraine-api.conf.example 和 DEPLOY.md，所有文件均无真实凭据并列入摘要清单。示例需要更换域名、证书路径及账号，不能直接启用。默认不加此选项时保留原来的四个文件。先核对清单，将 api 安装到受控服务目录，另行配置运行用户拥有的私有 JSON 和 CA 文件。固定监听端口的服务可由 Linux systemd 等进程管理器运行。外部 Nginx / 负载均衡器负责公网 HTTPS、安全的 Host 转发、限流、防火墙、监控和证书续期，API 本体只监听回环。没有自动部署或修改任何线上系统的步骤。</p>
-<p>生产验收仍包括目标 Linux 实机、真实云数据库的网络与 CA、备份恢复、监控告警、负载测试、身份安全和增量迁移。不要把本机回环验收等同于完整生产验收。</p></article></main><footer>
-    <span>Moraine · v0.162.0</span>
+<p>生产验收仍包括目标 Linux 实机、真实云数据库的网络与 CA、备份恢复、监控告警、负载测试、身份安全和增量迁移。不要把本机回环验收等同于完整生产验收。</p>
+<h2 id="ch13">13. 用中文函数定义自己的 JSON 响应（0.163.0）</h2>
+<p>本章使用 SDK 0.163.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 <code>moraine --version</code> 和 <code>moraine new --help</code> 确认本机有 <code>--responses</code>。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。</p>
+<h3>13.1 运行第一个示例</h3>
+<pre><code>moraine new reply-api --template zh-web --responses --port 8765
+cd reply-api
+moraine list
+moraine zh diagnose --project . --locked --checked-sources main.zh
+moraine project build --locked
+./.moraine/server</code></pre>
+<p>另开终端请求以下地址，观察 HTTP 状态行和 JSON 正文。</p>
+<pre><code>curl -i http://127.0.0.1:8765/demo
+curl -i http://127.0.0.1:8765/denied
+curl -i http://127.0.0.1:8765/no-such-route</code></pre>
+<p><code>/demo</code> 返回 HTTP 200，data 是嵌套对象。</p>
+<pre><code>{&quot;code&quot;:0,&quot;message&quot;:&quot;成功&quot;,&quot;data&quot;:{&quot;id&quot;:1,&quot;name&quot;:&quot;张三&quot;}}</code></pre>
+<p><code>/denied</code> 返回 HTTP 401，保留 WWW-Authenticate 头，业务码与 HTTP 状态码可以不同。</p>
+<pre><code>{&quot;code&quot;:10001,&quot;message&quot;:&quot;请先登录&quot;,&quot;data&quot;:null}</code></pre>
+<h3>13.2 把公共逻辑放在一个文件</h3>
+<p>main.zh 的开头声明依赖、公共文件和统一处理函数。公共文件可以直接使用入口中的包别名。入口与公共文件在同一个命名空间，函数名须唯一。</p>
+<pre><code>导入 网页 &quot;pkg:web&quot;
+引入 &quot;公共/响应.zh&quot;
+注册响应 统一响应</code></pre>
+<p>在路由中直接调用工程自己的函数。下面两个分支展示相应的写法。</p>
+<pre><code>若 请求.匹配路径(&quot;/denied&quot;)
+    返回 失败响应(请求, 401, 10001, &quot;请先登录&quot;)
+若 请求.匹配路径(&quot;/demo&quot;)
+    设 用户资料 = JSON.构建({&quot;id&quot;: 1, &quot;name&quot;: &quot;张三&quot;})
+    返回 成功响应(请求, 用户资料)</code></pre>
+<p>打开 <code>公共/响应.zh</code>。生成的成功正文和失败正文供手写路由与框架共用。如果希望返回 status、msg、result，只改这两个函数里的键名即可。例子中的数据是已序列化的 JSON 文本，<code>JSON.原值</code> 验证后将其作为对象、数组或标量嵌入。普通文本变量会自动转义并加双引号。</p>
+<pre><code>函数 成功正文(数据: 借用 文本) 返回 结果&lt;文本, 字节&gt;
+    返回 JSON.构建({
+        &quot;status&quot;: 0,
+        &quot;msg&quot;: &quot;成功&quot;,
+        &quot;result&quot;: JSON.原值(数据)
+    })
+
+函数 失败正文(错误码: 整数, 提示: 借用 文本) 返回 结果&lt;文本, 字节&gt;
+    返回 JSON.构建({&quot;status&quot;: 错误码, &quot;msg&quot;: 提示, &quot;result&quot;: 空})</code></pre>
+<p>只想让一个接口使用独立协议时，在返回整数的路由里直接发送完整 JSON。<code>请求.JSON响应</code> 会跳过全局处理，正文不会再包一层。</p>
+<pre><code>若 请求.匹配路径(&quot;/external&quot;)
+    返回 请求.JSON响应(403, {&quot;reason&quot;: &quot;禁止访问&quot;, &quot;data&quot;: 空})</code></pre>
+<p>停止旧服务，保存文件，再执行以下命令。<code>zh diagnose</code> 只做草稿检查。<code>zh prepare</code> 重新生成 main.mor 和锁文件，拒绝未经锁定的依赖变化。<code>project build</code> 编译已准备的入口，不会自动合并修改过的中文源码。</p>
+<pre><code>moraine zh diagnose --project . --locked --checked-sources main.zh
+moraine zh prepare --project . --locked main.zh
+moraine project build --locked
+./.moraine/server</code></pre>
+<h3>13.3 让内置登录、错误和分页复用同一规范</h3>
+<p><code>注册响应 统一响应</code> 将项目函数绑定到 Web 的响应处理。函数签名为 <code>函数 统一响应(状态: 整数, 数据: 借用 文本) 返回 结果&lt;文本, 字节&gt;</code>。成功返回完整 JSON 文本，返回 <code>失败(0u8)</code> 可保留该次默认响应。普通 <code>请求.响应</code>、<code>请求.成功响应</code>、<code>请求.错误</code>、认证、身份及分页都可以经过此函数。不要在处理函数里递归发送响应。请求还没进入业务处理时的连接失败、解析拒绝和过载保护可能没有业务 JSON。</p>
+<pre><code>moraine new team-api --template zh-admin --responses --mysql-tls --port 8765</code></pre>
+<p>数据库准备与第 12 章相同。使用示例默认字段时，登录令牌从 <code>data.token</code> 读取，列表从 <code>data.items</code> 读取。改名时同步更新客户端。未开启 <code>--responses</code> 的工程沿用原有协议。已锁旧版 Web 的项目先审查升级差异，建议用新目录对照迁移。zh-office 自带前端依赖原协议，暂不开放这个开关。</p>
+<p>完整正文上限 8192 个 UTF-8 字节，动态文本经过 JSON 编码前最多 1024 字节。可用状态码包括 200、201、400、401、403、404、409、413、415、417、422、429、500 和 503。405 请用 <code>请求.拒绝方法(掩码)</code> 生成正确的 Allow。超限或非法 JSON 不能原样发送。</p>
+<h3>13.4 查询当前 SDK 的专家资料</h3>
+<pre><code>moraine skill list
+moraine skill show --json
+moraine skill read response-example --lines 80</code></pre>
+<p>技能随 SDK 一起安装。上面的命令只读取本地资料，既不会调用模型，也不会启动应用或连接数据库。IDE 可根据本机 SDK 版本及工程锁选择参考资料。具体工具是否允许执行由调用方决定。</p></article></main><footer>
+    <span>Moraine · v0.163.0</span>
     <a href="https://github.com/bayon2025/moraine-lang">GitHub 源码与文档 ↗</a>
   </footer>
   <script>
