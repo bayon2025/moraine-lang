@@ -2,7 +2,9 @@
 
 [用户安装指南](INSTALL.md#网络安装) · [包管理](PACKAGES.md)
 
-## 0.130.0 静态发布站点
+## 静态发布站点
+
+当前构建器从同一份 SDK 生成安装首页、`install.sh` 和 [Web 手册](BACKEND-TUTORIAL.md) 的网页版本 `web.html`。整站一起部署，避免脚本和安装器版本错配。Bash / Zsh 快速命令信任 HTTPS 站点提供的脚本，脚本内的摘要用于核对下载的安装器，不能独立证明脚本来源。需要独立核验时，使用首页折叠区的手动流程，通过另一个可信渠道比对安装器摘要。两种方式都保留 SDK 和扩展签名检查，只为当前终端设置 PATH。
 
 在线安装独立下载 SDK 核心、中文前端和签名扩展快照。后续 `moraine registry sync` 显式刷新包缓存，不修改项目锁。默认的 `moraine add web` 从已验证的快照取包并记录签名来源。可用 `moraine search --online` 先同步再搜索，或用 `moraine add web --online --dry-run` 同步并预览添加。预览会刷新缓存，项目保持不变。
 

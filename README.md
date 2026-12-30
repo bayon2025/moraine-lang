@@ -2,7 +2,9 @@
 
 **[网络安装 / Install](https://bayon2025.github.io/moraine-lang/)** · [带摘要校验的安装命令](INSTALL.md#网络安装) · [签名扩展仓库](REGISTRY.md)
 
-无需预装 SDK 或克隆源码。在线安装会下载中文前端和签名包缓存，装好后运行以下命令。
+**[Web 开发手册](BACKEND-TUTORIAL.md)** · 从第一个中文 JSON 接口到 MySQL、权限、事务和 HTTPS。
+
+在线安装会下载中文前端和签名包缓存，装好后运行以下命令。
 
 ~~~sh
 moraine new hello --zh

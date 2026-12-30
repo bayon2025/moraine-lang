@@ -8,9 +8,11 @@
 
 ## 网络安装
 
+请以安装页当前发布的命令为准。下方是 0.130.1 的独立摘要校验方式。
+
 [GitHub Pages 安装页](https://bayon2025.github.io/moraine-lang/) · [签名站点文件](https://github.com/bayon2025/moraine-lang/tree/gh-pages)
 
-无需克隆仓库或预装 Moraine。目标平台为 Intel Mac、Apple Silicon 和 Linux x86_64。请先确认 `python3` 为 3.11 或 3.12，且 PATH 中有 Clang、curl、支持 Ed25519 的 OpenSSL 3。安装前核对本版本可信来源中的安装器摘要。若站点尚未启用、校验失败或索引已过期，请停止并检查最新发行说明。
+目标平台为 Intel Mac、Apple Silicon 和 Linux x86_64。请先确认 `python3` 为 3.11 或 3.12，且 PATH 中有 Clang、curl、支持 Ed25519 的 OpenSSL 3。安装前核对本版本可信来源中的安装器摘要。若站点尚未启用、校验失败或索引已过期，请停止并检查最新发行说明。
 
 ~~~sh
 (

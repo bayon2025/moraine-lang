@@ -4,6 +4,7 @@ import html
 import http.client
 import json
 import os
+import re
 from pathlib import Path
 import shlex
 import subprocess
@@ -148,15 +149,23 @@ def make_installer(site, config, keys, files):
     return checksum
 
 
-def install_command(url, checksum):
+def install_command(url, checksum, loopback=False):
+    flags = ' --allow-loopback --ca-file "${CURL_CA_BUNDLE:?absolute test CA path required}"' if loopback else ''
+
     return f"""(
+  for tool in curl python3 clang openssl; do
+    command -v "$tool" >/dev/null || {{ echo "Moraine: missing $tool" >&2; exit 1; }}
+  done
+  python3 -I -S -c 'import sys; sys.exit(sys.version_info[:2] not in ((3,11),(3,12)))' ||
+    {{ echo "Moraine: Python 3.11 or 3.12 required" >&2; exit 1; }}
   d=$(mktemp -d) || exit 1
   trap 'rm -rf "$d"' EXIT
   cd "$d" || exit 1
   curl -q -fsS --proto '=https' --max-time 90 {shlex.quote(url + '/install.pyz')} -o install.pyz &&
-  python3 -I -S -c 'import hashlib,sys; sys.exit(hashlib.sha256(open("install.pyz","rb").read()).hexdigest() != "{checksum}")' &&
-  python3 -E -s -S -B -X pycache_prefix=/dev/null install.pyz
-) && export PATH="$HOME/.local/share/moraine/sdk/current:$PATH" """.rstrip()
+  python3 -I -S -c 'import hashlib,sys; sys.exit(hashlib.sha256(open("install.pyz","rb").read()).hexdigest() != "{checksum}")' ||
+    {{ echo "Moraine: download or SHA-256 verification failed" >&2; exit 1; }}
+  python3 -E -s -S -B -X pycache_prefix=/dev/null install.pyz{flags}
+)"""
 
 
 def editor_link(site, path, version, key):
@@ -180,10 +189,74 @@ def editor_link(site, path, version, key):
             f'<a href="{name}.sha256">SHA-256</a> · <a href="{name}.sig" download>签名</a></p>')
 
 
+def web_manual(source, version):
+    """Render the tutorial's small Markdown subset without a build dependency."""
+    def inline(line):
+        def link(match):
+            label, path = match.groups()
+            if path == "https://bayon2025.github.io/moraine-lang/":
+                path = "index.html"
+            else:
+                require(re.fullmatch(r"[\w./#-]+", path), "unexpected tutorial link")
+                path = "https://github.com/bayon2025/moraine-lang/blob/main/" + path
+            return f'<a href="{path}">{label}</a>'
+        line = re.sub(r"\[([^]]+)\]\(([^)]+)\)", link, html.escape(line))
+        line = re.sub(r"`([^`]+)`", r"<code>\1</code>", line)
+        return re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", line)
+
+    toc, body = [], []
+    table = False
+    lines = iter(source.splitlines())
+    for line in lines:
+        if table and not line.startswith("|"):
+            body.append("</table></div>")
+            table = False
+        if not line or line.startswith("<!--"):
+            continue
+        if line.startswith("```"):
+            code = []
+            for row in lines:
+                if row == "```":
+                    break
+                code.append(row)
+            else:
+                raise ValueError("unclosed tutorial code block")
+            body.append("<pre><code>" + html.escape("\n".join(code)) + "</code></pre>")
+        elif line.startswith("|"):
+            if line.startswith("|---"):
+                continue
+            cell = "td" if table else "th"
+            if not table:
+                body.append('<div class="scroll"><table>')
+                table = True
+            body.append("<tr>" + "".join(f"<{cell}>{inline(v.strip())}</{cell}>"
+                        for v in line.strip("|").split("|")) + "</tr>")
+        elif line.startswith("## "):
+            anchor = f"ch{len(toc)+1}"
+            title = inline(line[3:])
+            toc.append(f'<a href="#{anchor}">{title}</a>')
+            body.append(f'<h2 id="{anchor}">{title}</h2>')
+        elif line.startswith("### "):
+            body.append("<h3>" + inline(line[4:]) + "</h3>")
+        elif line.startswith("# "):
+            body.append("<h1>" + inline(line[2:]) + "</h1>")
+        else:
+            body.append("<p>" + inline(line) + "</p>")
+    return ('<main class="book"><aside><b>Web · v' + html.escape(version) + '</b>' +
+            "".join(toc) + "</aside><article>" + "\n".join(body) + "</article></main>")
+
+
 def landing(site, config, checksum, index, platforms, files, vsix):
+    # Keep the invocation last so a truncated function body cannot run.
+    body = install_command(config["url"], checksum, config["loopback"])
+    script = "#!/bin/sh\nmoraine_install() " + body + "\nmoraine_install\n"
+    (site / "install.sh").write_text(script, encoding="utf-8")
+    script_url = shlex.quote(config["url"] + "/install.sh")
+    activate = ' && export PATH="$HOME/.local/share/moraine/sdk/current:$PATH"'
     values = dict(VERSION=config["version"], URL=config["url"], SHA256=checksum,
                   SDK_FP=config["sdk"], REGISTRY_FP=config["registry"],
-                  COMMAND=install_command(config["url"], checksum),
+                  COMMAND=f"(set -o pipefail && curl -qfsS {script_url} | sh)" + activate,
+                  VERIFIED=body + activate,
                   PLATFORMS=", ".join(sorted(set(platforms))),
                   EXPIRES=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(index["expires"])))
     page = files["tools/site.html"].decode().replace("{{VSIX}}", vsix)
@@ -192,6 +265,10 @@ def landing(site, config, checksum, index, platforms, files, vsix):
     items = "".join("<li><code>" + html.escape(p["name"]) + "</code><span>" +
                     html.escape(p["version"]) + "</span></li>" for p in index["packages"])
     (site / "index.html").write_text(page.replace("{{PACKAGES}}", items), encoding="utf-8")
+    manual = web_manual(files["BACKEND-TUTORIAL.md"].decode(), config["version"])
+    (site / "web.html").write_text(page.split("<main>")[0].replace("<title>安装 Moraine", "<title>Web 开发手册 · Moraine")
+        .replace('href="#', 'href="index.html#').replace('href="web.html"', 'href="index.html"')
+        .replace('>Web 手册</a>', '>安装 SDK</a>') + manual + page[page.index("<footer>"):], encoding="utf-8")
     (site / ".nojekyll").touch()
 
 

@@ -1,34 +1,33 @@
-# 从零开发后端 API
+# Moraine Web 开发手册
 
-适用于 Moraine 0.130.1 开发者预览。先做不需要数据库的中文接口，再开发有登录、真实 MySQL、分页和事务的内部业务接口。本文使用独立练习项目和合成数据，不操作已有数据库，不依赖 AI、Node.js 或 IDE。公网生产部署不在本教程范围。
+从一个返回 JSON 的中文接口开始，再做一个带角色权限的团队事项后台。前两个章节只用 SDK 和本机工具链。第 3 至 7 章使用专用测试数据库，所有练习请在新目录中完成。第 8 章单独演示网络扩展包。
+
+| 想完成的功能 | 从哪里开始 | 如何确认 |
+|---|---|---|
+| 返回第一条 JSON | 第 2 章，中文路由 | GET /hello 返回 200 |
+| 保存并查询事项 | 第 3 至 6 章，模型、路由、MySQL | POST /tasks 返回 201，分页读到新记录 |
+| 限制写入权限 | 第 6 章，登录和角色 | 未登录返回 401，只读用户创建返回 403 |
+| 防止重复扣减 | 第 6 章，团队名额事务 | 重复创建返回 409，剩余名额不变 |
+| 本机 TLS 联调 | 第 7 章，HTTPS | 验证证书并检查 /ready |
+| 从仓库添加依赖 | 第 8 章，签名包 | 锁定检查通过 |
 
 ## 1. 安装和确认环境
 
-需要 macOS 或 Linux、Python 3.11/3.12、可用的原生 Clang/LLVM 和 C 工具链。Mac 使用 Xcode Command Line Tools；Linux 使用系统工具链。后面数据库章节才需要 Oracle MySQL 8.x 服务端、客户端和开发库（mysql_config），HTTPS 另需启用 TLS 的受维护 Nginx 和 OpenSSL。不要为了第一个接口安装桌面组件或数据库。
-
-先按[网络安装指南](INSTALL.md#网络安装)安装 SDK 和扩展，完成后跳过下面的离线安装步骤。也可选择离线安装。取得经过可信渠道核验的 0.130.1 离线安装器后，无需 Git：
+打开[安装页](https://bayon2025.github.io/moraine-lang/)，复制适合当前版本的安装命令。在 macOS 或 Linux 上准备 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。
 
 ```sh
-shasum -a 256 moraine-0.130.1-install.pyz
-# Linux 可用 sha256sum；必须与独立可信渠道提供的摘要比较一致。
-python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.130.1-install.pyz --managed
-export PATH="$HOME/.local/share/moraine/offline/current:$PATH"
 moraine --version
 moraine doctor
+moraine frontend list
 ```
 
-安装器打印确切 PATH（自定义目录时以输出为准），不会编辑 shell 配置。确认上述命令可用后，可将同一行 export 添加到自己的 shell 启动配置中。若收到独立核验过的 bootstrap、可信正式签名源 URL、发行公钥和指纹，可改用在线签名安装。发布渠道需同时提供这些资料；没有时不要运行猜测 URL 或不可信脚本。
+中文扩展列表应包含 `zh .zh installed`。新终端找不到命令时执行下行，也可以自行把它加入 zsh 的 ~/.zshrc 或 Bash 的 ~/.bashrc。安装器不会改写启动文件。
 
 ```sh
-# BOOTSTRAP、SDK_URL、SDK_PUBKEY、SDK_FINGERPRINT 来自已核验的发布资料
-python3 -E -s -S -B -X pycache_prefix=/dev/null "$BOOTSTRAP" install --url "$SDK_URL" --version 0.130.1 \
-  --public-key "$SDK_PUBKEY" --fingerprint "$SDK_FINGERPRINT"
 export PATH="$HOME/.local/share/moraine/sdk/current:$PATH"
-moraine --version
-moraine doctor
 ```
 
-完整信任规则见[在线签名安装说明](USER-MANUAL.md)。当前公开源码可按[源码方式](GETTING-STARTED.md)试用已知版本，但本教程后续只使用 PATH 上的已安装命令。
+数据库章节需要 Oracle MySQL 8.x 服务端、客户端和开发库（mysql_config），HTTPS 章节还要 Nginx。其他安装方式见[安装指南](INSTALL.md)。
 
 ## 2. 第一个中文接口（无数据库）
 
@@ -52,7 +51,7 @@ curl --noproxy '*' -H 'Content-Type: application/json' \
   -d '{"姓名":"小林","年龄":25}' http://127.0.0.1:8765/users/preview
 ```
 
-得到健康状态和预览 JSON。按 Ctrl+C 停止服务后，打开 `main.zh`，找到函数 `路由`，在它最后一行 `返回 请求.错误(404)` 前插入以下代码（保留四个空格缩进）。
+两次请求均返回 200。第一条响应是 `{"ok":true}`，第二条是 `{"姓名":"小林","年龄":25}`。预览接口只校验并返回数据，不写入数据库。按 Ctrl+C 停止服务后，打开 `main.zh`，找到函数 `路由`，在它最后一行 `返回 请求.错误(404)` 前插入以下代码（保留四个空格缩进）。
 
 <!-- first-route -->
 ```text
@@ -74,6 +73,17 @@ curl --noproxy '*' http://127.0.0.1:8765/hello
 ```
 
 期望 `{"message":"你好，Moraine"}`。带合法 JSON 正文的 POST /hello 返回 405（缺少必要 Content-Type 可能先返回 415）。若端口占用，改 main.zh 中的监听端口再 prepare/build，或监听 0 以使用系统分配的端口。开发模式可用 `moraine dev --serve` 自动重新编译并重启；重启会丢失进程内状态。
+
+### 读懂路由和响应
+
+`请求.匹配路径` 只判断 URL 路径。继续用 `请求.请求方法()` 限定 GET，方法错误时由 `仅读取` 返回 405。`文本()` 新建响应缓冲区，追加失败就提前返回 503。案例使用固定 JSON，处理用户输入时请用结构映射与序列化，避免把输入直接拼进 JSON。
+
+在服务还在运行的终端旁另开窗口，加上 -i 查看状态行和响应头。下面两次请求应分别得到 405 和 404。
+
+```sh
+curl --noproxy '*' -i -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8765/hello
+curl --noproxy '*' -i http://127.0.0.1:8765/missing
+```
 
 ## 3. 后台工程组织
 
@@ -371,39 +381,26 @@ curl --cacert "$CA" --noproxy '*' https://localhost:8443/ready
 | 503 | 检查 /health 与 /ready、socket、运行账号权限、schema；并行业务槽有限 |
 | TLS 验证错误 | 检查 CA、证书链和 localhost 主机名；不要跳过验证 |
 
-后续：阅读 [中文语法](CHINESE.md)、[Web/会话与权限](examples/web/README.md)、[ORM/迁移](examples/orm/README.md)、[包开发与发布](PACKAGES.md)、[Vue 3 同源开发联调示例](examples/vue-records/README.md)。教程中的后端代码与模板使用相同普通扩展机制。扩展市场尚未公开：本地包可 pack/verify，签名索引需发行维护方部署后才可在线安装。
+后续：阅读 [中文语法](CHINESE.md)、[Web/会话与权限](examples/web/README.md)、[ORM/迁移](examples/orm/README.md)、[包开发与发布](PACKAGES.md)、[Vue 3 同源开发联调示例](examples/vue-records/README.md)。教程中的后端代码与模板使用相同普通扩展机制。官方签名仓库提供预览包，暂未开放社区自助发布。
 
-## 8. 从可信 HTTPS 扩展仓库安装（不使用 SDK 内置归档）
+## 8. 从签名仓库添加 Web 和 ORM
 
-上一节 new --template 使用随 SDK 附带的离线示例。若发布者已经提供经您验证的扩展仓库 HTTPS 地址、仓库 ID、独立公钥和指纹，可以真正从网络获取扩展，而无需 Git clone 或手工下载 .morpkg。SDK 签名和扩展签名属于不同信任域。以下环境变量必须由可信发布资料提供，目前还没有公开默认值：
-
-- REGISTRY_URL：扩展仓库的实际 HTTPS 静态快照目录地址
-- REGISTRY_ID：已知仓库 ID
-- REGISTRY_PUBKEY：可信渠道提供的公钥 PEM 文件
-- REGISTRY_FINGERPRINT：独立渠道提供的公钥 SHA-256 指纹
+在线安装已配置官方仓库。新建一个空项目练习依赖管理，避免与前面模板自带的本地包混用。同步需要联网，之后可在有效缓存中查询。先预览变更，再写入依赖与锁文件。
 
 ```sh
-mkdir -p "$HOME/.config/moraine-registry"
-chmod 700 "$HOME/.config/moraine-registry"
-trust="$HOME/.config/moraine-registry/trust.json"
-cache="$HOME/.config/moraine-registry/cache"
-moraine registry trust --repo "$REGISTRY_ID" --public-key "$REGISTRY_PUBKEY" \
-  --fingerprint "$REGISTRY_FINGERPRINT" --trust "$trust"
-moraine registry fetch --url "$REGISTRY_URL" --trust "$trust" --cache "$cache"
-moraine search --cache "$cache" --trust "$trust"
 cd "$HOME/moraine-work"
 moraine new extension-api --zh
 cd extension-api
-moraine add web@0.10.0 --cache "$cache" --trust "$trust" --dry-run
-moraine add web@0.10.0 --cache "$cache" --trust "$trust"
-moraine add orm@0.14.0 --cache "$cache" --trust "$trust"
+moraine registry sync
+moraine search web
+moraine add web --dry-run
+moraine add web
+moraine add orm
 moraine list
 moraine project check --locked
 ```
 
-fetch 通过 TLS 下载并验签索引、归档及内容摘要，再从经过验证的缓存安装。add 不从 SDK 导出本地包，不自动授予能力，不自动更新其他依赖；项目明确锁定版本及仓库来源。若现有 vendor 是本地归档安装、不同信任源或已锁定依赖冲突，不会自动迁移或降级到无签名模式。已有签名项目升级仍应按[签名仓库教程](REGISTRY.md)显式调整并 resolve --update，再审核及重锁。
-
-在线安装会独立下载 SDK 指定的可信中文前端，离线版则随包提供，`moraine frontend list` 确认；`moraine new --zh` 选择中文工程，不需另装可执行编译器插件。普通扩展仓库不安装或执行 Python 插件。网络 TCP/HTTP 基础能力由 SDK 标准库提供，Web 和 ORM 是可单独下载的业务扩展。当前没有中文前端独立公共安装、公共包市场、默认在线源或生产发行保证。以上流程已用新 HOME、签名 HTTPS 隔离测试仓库验证；只有正式签名源可用后才是互联网发行体验。
+安装包不会自动授予网络或数据库权限。仓库的 orm 是示例模型，自己的业务表按第 4 章生成。MySQL 驱动由标准库提供。中文前端跟随 SDK 独立下载和校验，普通扩展包不能替换编译器插件。自建仓库和独立信任配置见[签名仓库教程](REGISTRY.md)。
 
 ## 9. 维护者可复验的首次使用闭环
 

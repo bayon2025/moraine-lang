@@ -1,6 +1,8 @@
 """A fresh user installs and uses a signed SDK and packages over real HTTPS."""
 import contextlib
 import hashlib
+import html
+import re
 import http.client
 import http.server
 import json
@@ -103,6 +105,26 @@ class OnlineSiteTests(unittest.TestCase):
             self.assertNotIn("{{", page)
             self.assertNotIn(".vsix", page)
             self.assertIn(package_fp, page)
+            manual = (site / "web.html").read_text()
+            self.assertIn('href="web.html"', page)
+            self.assertNotIn("无需克隆", page)
+            self.assertNotIn("{{", manual)
+            self.assertIn("接口 提交 &quot;/tasks&quot;", manual)
+            self.assertIn("请求.严格解析为&lt;事项资料&gt;()", manual)
+            for i in range(1, 10):
+                self.assertIn(f'id="ch{i}"', manual)
+            command = html.unescape(re.search(r'<code id="command">([^<]+)</code>', page)[1])
+            self.assertEqual(len(command.splitlines()), 1)
+            self.assertIn("/install.sh", command)
+            env["CURL_CA_BUNDLE"] = str(cert)
+            env["NO_PROXY"] = env["no_proxy"] = "127.0.0.1"
+            invoke("bash", "-c", command.replace("install.sh", "missing.sh"), fail=True)
+            corrupt.add("install.pyz")
+            try:
+                invoke("bash", "-c", command, fail=True)
+            finally:
+                corrupt.clear()
+            self.assertFalse(os.path.lexists(current))
             context = ssl.create_default_context(cafile=str(cert))
             client = http.client.HTTPSConnection("127.0.0.1", port, context=context, timeout=10)
             with contextlib.closing(client):
@@ -130,8 +152,9 @@ class OnlineSiteTests(unittest.TestCase):
                     self.assertIn(target, requests)
                     self.assertFalse(os.path.lexists(current))
             requests.clear()
-            invoke(*args)
-            self.assertTrue({"sdk/sdk-index.json", zh_path, "registry/index.json",
+            result = invoke("bash", "-c", command + " && moraine --version")
+            self.assertIn("Moraine " + VERSION, result)
+            self.assertTrue({"install.sh", "install.pyz", "sdk/sdk-index.json", zh_path, "registry/index.json",
                              "registry/index.sig", *archives} <= set(requests), requests)
             self.assertTrue(any(p.startswith("sdk/") and p.endswith(".core") for p in requests))
             env["PATH"] = str(current) + os.pathsep + env["PATH"]
