@@ -107,6 +107,23 @@ class FetchTests(unittest.TestCase):
         self.cmd(CLI,'project','lock','--project',self.app)
         self.assertEqual(self.cmd(CLI,'project','run','--locked','--project',self.app),b'value=43\n')
 
+    def test_signed_update_alias_downgrade_and_used_remove(self):
+        opts=['--project',self.app,'--cache',self.cache,'--trust',self.trust]
+        with self.server(self.r1) as (url,_):self.fetch(url)
+        self.cmd(CLI,'package','resolve',*opts)
+        self.cmd(CLI,'project','lock','--project',self.app)
+        before=(self.app/'moraine.lock').read_bytes()
+        with self.server(self.r2) as (url,_):self.fetch(url)
+        self.cmd(CLI,'update','number',*opts,'--dry-run')
+        self.assertEqual(before,(self.app/'moraine.lock').read_bytes())
+        self.cmd(CLI,'update','number@1.1.0',*opts)
+        after=(self.app/'moraine.lock').read_bytes()
+        self.assertNotEqual(before,after)
+        self.assertIn(b'cannot downgrade',self.cmd(CLI,'update','number@1.0.0',*opts,code=1))
+        self.cmd(CLI,'remove','number',*opts,code=1)
+        self.assertEqual(after,(self.app/'moraine.lock').read_bytes())
+        self.assertEqual(self.cmd(CLI,'project','run','--locked','--project',self.app),b'value=43\n')
+
     def test_publisher_rejects_conflict_and_stale_floor(self):
         publisher=self.root/'publisher.json';shutil.copyfile(self.trust,publisher)
         expires=int(time.time())+3600

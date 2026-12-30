@@ -643,16 +643,55 @@ def demo():
             print("示例事务已回滚，用户和订单表均为空。")
 
 
+def query_schema(args):
+    """Extend a checked schema, without accepting SQL fragments or literal values."""
+    schema=read_json(args.schema)
+    models=validate(schema)
+    require(VERSION.fullmatch(args.version) and version_tuple(args.version)>version_tuple(schema["version"]),
+            "new package version must increase")
+    model=next((m for m in models.values() if args.model in (m["name"],m["zh"])),None)
+    require(model is not None,"unknown query model")
+    fields={f[k]:f["name"] for f in [ID,*model["fields"]] for k in ("zh","name")}
+    def column(label):
+        require(label in fields,"unknown query field: "+label)
+        return fields[label]
+    filters=[]
+    for expression in args.where:
+        match=re.fullmatch(r"([a-z][a-z0-9_]*|[一-鿿]+)(<=|>=|=|<|>)?",expression)
+        require(match,"expected a field and optional comparison operator, without a value")
+        filters.append([column(match[1]),match[2] or "="])
+    model.setdefault("queries",[]).append(dict(name=args.name,zh=args.zh,where=filters,
+            sort=column(args.sort),order={"升序":"asc","降序":"desc"}.get(args.order,args.order)))
+    for label in args.relation:
+        foreign=column(label)
+        for key in ("relations","belongs_to"):
+            if foreign not in model.setdefault(key,[]):model[key].append(foreign)
+    schema["version"]=args.version
+    validate(schema)
+    return schema
+
+
 def main(argv):
     parser=argparse.ArgumentParser(prog="moraine orm",description=__doc__)
     sub=parser.add_subparsers(dest="action",required=True)
     sub.add_parser("demo",help="run the Chinese shop example against an isolated temporary MySQL server")
+    query=sub.add_parser("query",help="write an extended named-query schema to stdout, using Chinese or native model fields")
+    query.add_argument("schema",type=Path)
+    for option in ("model","name","zh","version"):
+        query.add_argument("--"+option,required=True)
+    query.add_argument("--where",action="append",default=[],help="field with optional operator, e.g. 金额分>=")
+    query.add_argument("--sort",default="id")
+    query.add_argument("--order",choices=["asc","desc","升序","降序"],default="asc")
+    query.add_argument("--relation",action="append",default=[],help="generate both directions for a foreign key")
     build=sub.add_parser("generate",help="emit checked model sources, archive and SQL without connecting")
     build.add_argument("schema",type=Path)
     build.add_argument("-o","--output",required=True,type=Path)
     build.add_argument("--from-schema",type=Path,help="also emit an additive migration from an earlier schema")
     args=parser.parse_args(argv)
     try:
+        if args.action=="query":
+            print(json.dumps(query_schema(args),ensure_ascii=False,indent=2))
+            return 0
         if args.action=="demo":
             demo()
             return 0

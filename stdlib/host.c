@@ -514,6 +514,8 @@ static struct net_slot {
     int32_t generation;
     size_t position, length;
     int32_t parent, event, cursor, used, claimed;
+    uint64_t queued_until;
+    int touched;
     uint64_t expires;
     unsigned char input[10240];
 } nets[NET_SLOTS];
@@ -671,7 +673,8 @@ static int32_t net_adopt(int fd, int kind) {
         s->kind = kind;
         s->position = s->length = 0;
         s->parent=s->event=s->cursor=s->used=s->claimed=0;
-        s->expires=0;
+        s->expires=s->queued_until=0;
+        s->touched=0;
         ++s->generation;
         return s->generation * NET_SLOTS + k;
     }
@@ -816,7 +819,52 @@ static void reap_workers(void) {
         }
     }
 }
-int32_t moraine_net_worker_start_bounded(int32_t listener,int32_t token,int32_t limit) {
+/* Only complete, parsed, unmodified frames can wait. The queue owns the fd,
+ * outside the receive slots. Re-admission always goes through the application
+ * parser and current session table, never through a saved authorization. */
+enum { QUEUE_MAX=4, QUEUE_MS=100 };
+static struct net_slot waiting[QUEUE_MAX];
+static int queued;
+
+static void drop_waiting(int listener) {
+    int keep=0;
+    for(int i=0;i<queued;i++) {
+        if(!listener || waiting[i].claimed==listener) {
+            close(waiting[i].fd);
+            if(!worker_child)metric_event("queue_shutdown",1,1,0);
+        } else waiting[keep++]=waiting[i];
+    }
+    while(queued>keep)memset(&waiting[--queued],0,sizeof waiting[0]);
+}
+
+static int take_waiting(int listener,uint64_t now) {
+    int live=0;
+    for(int i=0;i<WORKER_MAX;i++)live+=workers[i]!=0;
+    for(int i=0;i<queued;i++) {
+        struct net_slot *q=&waiting[i];
+        if(q->claimed!=listener)continue;
+        int expired=now>=q->queued_until;
+        if(!expired && live>=q->used)return 0;
+        int token=net_adopt(q->fd,NET_STREAM);
+        if(token>0) {
+            struct net_slot *s=net_lookup(token,NET_STREAM);
+            s->parent=listener;
+            s->queued_until=q->queued_until;
+            if(expired)s->event=NET_LIMIT;
+            else {
+                s->length=q->length;
+                memcpy(s->input,q->input,q->length);
+            }
+            metric_event(expired?"queue_timeout":"queue_ready",1,expired,0);
+        }
+        memmove(q,q+1,(queued-i-1)*sizeof *q);
+        memset(&waiting[--queued],0,sizeof *q);
+        return token;
+    }
+    return 0;
+}
+
+static int32_t start_worker(int32_t listener,int32_t token,int32_t limit,int defer) {
     if(worker_child || stop_requested || limit<1 || limit>WORKER_MAX) {metric_event("worker_invalid",1,1,0);return NET_INVALID;}
     if(worker_db_initialized) {metric_event("worker_invalid",1,1,0);return NET_INVALID;}
     struct net_slot *l=net_lookup(listener,NET_LISTENER),*s=net_lookup(token,NET_STREAM);
@@ -830,12 +878,30 @@ int32_t moraine_net_worker_start_bounded(int32_t listener,int32_t token,int32_t 
         if(workers[i]) ++live;
         else if(free_slot<0) free_slot=i;
     }
-    if(live>=limit || free_slot<0) {metric_event("worker_capacity",1,1,0);return NET_LIMIT;}
+    if(s->queued_until && monotonic_ms()>=s->queued_until) {
+        metric_event("queue_timeout",1,1,0);
+        return NET_LIMIT;
+    }
+    if(live>=limit || free_slot<0) {
+        if(defer && !s->queued_until && !s->touched && s->position && s->position==s->length) {
+            if(queued==QUEUE_MAX) {metric_event("queue_full",1,1,0);return NET_LIMIT;}
+            struct net_slot *q=&waiting[queued++];
+            *q=*s;
+            q->used=limit;
+            q->queued_until=moraine_net_deadline(QUEUE_MS);
+            s->kind=0;
+            metric_event("queue_enter",1,0,0);
+            return 1;
+        }
+        metric_event("worker_capacity",1,1,0);
+        return NET_LIMIT;
+    }
     if(fflush(stdout) || fflush(stderr)) {metric_event("worker_flush_failed",1,1,0);return NET_IO;}
     pid_t pid=fork();
     if(pid<0) {metric_event("worker_fork_failed",1,1,0);return NET_IO;}
     if(!pid) {
         worker_child=1;
+        drop_waiting(0);
         worker_started=metrics_active()?metric_clock():0;
         memset(workers,0,sizeof workers);
         /* Shutdown in parent drains; forced child termination uses default. */
@@ -852,6 +918,13 @@ int32_t moraine_net_worker_start_bounded(int32_t listener,int32_t token,int32_t 
     close(s->fd);
     s->kind=0;
     return 1;
+}
+int32_t moraine_net_worker_start_bounded(int32_t listener,int32_t token,int32_t limit) {
+    return start_worker(listener,token,limit,0);
+}
+int32_t moraine_net_worker_dispatch(int32_t listener,int32_t token,int32_t limit) {
+    const char *setting=getenv("MORAINE_WORKER_QUEUE");
+    return start_worker(listener,token,limit,setting && !strcmp(setting,"1"));
 }
 int32_t moraine_net_worker_start(int32_t listener,int32_t token) {
     return moraine_net_worker_start_bounded(listener,token,WORKER_DEFAULT);
@@ -906,8 +979,12 @@ int32_t moraine_net_next(int32_t listener, int32_t timeout, int32_t limit) {
         reap_workers();
         uint64_t now=monotonic_ms();
         if (!now) return NET_IO;
+        if(queued) {
+            int token=take_waiting(listener,now);
+            if(token)return token;
+        }
         struct pollfd fds[NET_SLOTS]={{l->fd,POLLIN,0}};
-        int slots[NET_SLOTS], n=1, wait=100;
+        int slots[NET_SLOTS], n=1, wait=queued?2:100;
         for (int k=0;k<NET_SLOTS;k++) {
             int i=(l->cursor+k)%NET_SLOTS;
             struct net_slot *s=&nets[i];
@@ -938,6 +1015,11 @@ int32_t moraine_net_next(int32_t listener, int32_t timeout, int32_t limit) {
             return token;
         }
         if (fds[0].revents) {
+            /* During a burst the SYNs can all arrive before any HTTP data.
+             * Give admitted streams one bounded readiness turn before rejecting
+             * another connection. Never wait for an individual client. */
+            if(n-1>=limit && poll(fds+1,n-1,wait<2?wait:2)>0)continue;
+            if(stop_requested)return 0;
             int token=moraine_net_accept(listener,moraine_net_deadline(10));
             if (token==NET_TIMEOUT) continue;
             if (token<0) return token;
@@ -975,6 +1057,7 @@ int32_t moraine_net_claim(int32_t listener,int32_t token,int32_t per_second) {
     uint64_t now=monotonic_ms();
     if (!now) return NET_IO;
     s->parent=0;
+    if(s->queued_until) {s->claimed=listener;return 0;}
     if (now>=l->expires) {l->expires=now+1000;l->used=0;}
     if (l->used>=per_second) {metric_event("rate_limit",1,1,0);return NET_LIMIT;}
     l->used++;
@@ -1014,6 +1097,7 @@ uint64_t moraine_net_try_read_byte(int32_t token) {
     struct net_slot *s = net_lookup(token, NET_STREAM);
     if (!s) return 259u;
     if (s->position < s->length) return s->input[s->position++];
+    s->touched=1;
     ssize_t received = recv(s->fd, s->input, 1024, 0);
     if (received > 0) {
         s->length = (size_t)received;
@@ -1031,6 +1115,7 @@ uint64_t moraine_net_read_byte(int32_t token, uint64_t deadline) {
     int time = remaining_ms(deadline);
     if (time < 0) return read_status(time);
     if (s->position < s->length) return s->input[s->position++];
+    s->touched=1;
     for (;;) {
         int ready = wait_socket(s->fd, POLLIN, deadline);
         if (ready < 0) return read_status(ready);
@@ -1050,6 +1135,7 @@ static int32_t net_write(int32_t token, const void *bytes, size_t size, uint64_t
     if (!s) return NET_INVALID;
     int time = remaining_ms(deadline);
     if (time < 0) return time;
+    s->touched=1;
     const unsigned char *data = bytes;
     size_t offset = 0;
     while (offset < size) {
@@ -1073,6 +1159,7 @@ int32_t moraine_net_try_write_some(int32_t token, uint32_t count,
     unsigned char bytes[64];
     for (uint32_t i = 0; i < count; ++i)
         bytes[i] = (unsigned char)(words[i/8] >> ((i%8)*8));
+    s->touched=1;
     ssize_t sent = send(s->fd, bytes, count, 0);
     if (sent > 0) return (int32_t)sent;
     if (sent < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK))
@@ -1097,6 +1184,7 @@ int32_t moraine_net_close(int32_t token) {
     struct net_slot *s = net_lookup(token, 0);
     if (!s) return NET_INVALID;
     if (s->kind==NET_LISTENER) {
+        drop_waiting(token);
         for (int i=0;i<NET_SLOTS;i++) {
             if (nets[i].kind==NET_STREAM && nets[i].parent==token) {
                 close(nets[i].fd);

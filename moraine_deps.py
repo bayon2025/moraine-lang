@@ -176,34 +176,50 @@ def apply_edit(root, stage, relative, action, backup):
         raise
 
 
-def signed_add(args, root, config, work):
-    """Extend a verified managed snapshot without changing existing package pins."""
+def signed_edit(args, root, config, work):
+    """Change one direct signed dependency while preserving unrelated pins."""
     from moraine_resolve import (Resolver, directory, load_cache, verify_managed,
-                                 managed_source, source_for_trust, resolve, RESOLUTION, simple_tree)
+                                 managed_source, source_for_trust, resolve)
     require(args.cache and args.trust and not args.dependency,
-            "signed add requires --cache and --trust, without archive dependencies")
+            "signed package edit requires --cache and --trust, without archive dependencies")
     require("capabilities" in config,"declare project capabilities explicitly before editing packages")
-    name,sep,version=args.package.partition("@")
-    require(NAME.fullmatch(name) and (not sep or VERSION.fullmatch(version)),"expected name or name@x.y.z")
     graph=resolve_project(root/"moraine.json",config,locked=True)
     source=source_for_trust(args.trust)
     cache=load_cache(directory(args.cache),trust=args.trust)
     resolver=Resolver(cache)
     require(source==source_for_trust(args.trust),"trust changed during verification")
-    choices=resolver.candidates(name,version) if sep else resolver.index.get(name,[])
-    require(choices,"no matching signed package: "+args.package)
-    alias=args.alias or name
     updated=dict(config);deps=updated["dependencies"]=dict(config.get("dependencies",{}))
-    require(alias not in deps and all(d["path"]!="vendor/"+name for d in deps.values()),
-            "dependency alias or path already declared")
-    deps[alias]={"path":"vendor/"+name,"version":choices[0][0]["package_version"]}
+    remove=args.action=="remove"
+    target=args.alias if remove else args.package
+    name,sep,version=target.partition("@")
+    require(NAME.fullmatch(name) and (not sep or (not remove and VERSION.fullmatch(version))),"expected name or name@x.y.z")
+    alias=(args.alias or name) if args.action=="add" else name
+    if args.action=="add":
+        relative="vendor/"+name
+        require(alias not in deps and all(d["path"]!=relative for d in deps.values()),
+                "dependency alias or path already declared")
+    else:
+        require(alias in deps,"unknown dependency: "+alias)
+        relative=deps[alias]["path"]
+        child=graph.project.dependencies[alias]
+        name=child.config["name"]
+    if remove:
+        del deps[alias]
+        if not deps:del updated["dependencies"]
+    else:
+        choices=resolver.candidates(name,version) if sep else resolver.index.get(name,[])
+        require(choices,"no matching signed package: "+target)
+        selected=choices[0][0]["package_version"]
+        if args.action=="update":
+            require(version_tuple(selected)>=version_tuple(child.config["package_version"]),"update cannot downgrade "+alias)
+        deps[alias]={"path":relative,"version":selected}
     valid_config(updated)
     vendor=root/"vendor"
     require(not vendor.is_symlink() and (not vendor.exists() or vendor.is_dir()),"invalid vendor directory")
     old=None
     if vendor.exists() and any(vendor.iterdir()):
         old=verify_managed(vendor,cache,resolver)
-        require(managed_source(old["packages"])==source,"signed add requires same verified repository; no local or different-trust migration")
+        require(managed_source(old["packages"])==source,"signed package edit requires same verified repository; no local or different-trust migration")
     else:
         require(not config.get("dependencies"),"existing dependencies require a verified managed snapshot")
     originals={name:safe_read(root,name,limit) for name,limit in
@@ -215,41 +231,43 @@ def signed_add(args, root, config, work):
         if graph.root_for(path)==root:
             target=stage/path.relative_to(root);target.parent.mkdir(parents=True,exist_ok=True)
             target.write_bytes(graph.read_source(path))
-    if old:
-        # Reconstruct the verified package trees from signed cache bytes; never
-        # copy mutable filesystem entries or follow links in the live vendor.
-        from moraine_packages import canonical
-        staged_vendor=stage/"vendor";staged_vendor.mkdir()
-        for row in old["packages"]:
-            relative=Path(row["path"])
-            if len(relative.parts)==2:
-                populate(stage/relative,simple_tree(resolver.build(cache[row["archive_sha256"]])))
-        (staged_vendor/RESOLUTION).write_bytes(canonical(old))
-        require(verify_managed(staged_vendor,cache,resolver)==old,"staged old dependency snapshot differs")
-    result=resolve(stage,args.cache,True,args.trust)
-    require(managed_source(result["packages"])==source,"repository provenance changed")
+    if deps:
+        result=resolve(stage,args.cache,True,args.trust)
+        require(managed_source(result["packages"])==source,"repository provenance changed")
+    else:
+        (stage/"vendor").mkdir()
+        result={"packages":[]}
     if old:
         current={row["path"]:row for row in result["packages"]}
-        require(all(current.get(row["path"])==row for row in old["packages"]),
-                "adding this package would change an existing dependency; use explicit package resolve --update")
+        for row in old["packages"]:
+            if args.action!="add" and (row["path"]==relative or row["path"].startswith(relative+"/")):
+                continue
+            require(current.get(row["path"])==row,"edit would change an unrelated dependency")
     cli("project","lock","--project",stage)
     checked=resolve_project(stage/"moraine.json",updated,locked=True)
     # Native entry must still compile and new imports require explicit project capabilities.
     cli("project","check","--project",stage,"--locked")
-    describe(alias,checked.project.dependencies[alias],updated)
+    if args.action!="add":
+        from moraine_frontends import FRONTENDS
+        for frontend,suffix in FRONTENDS.items():
+            entry_path=Path(config["entry"]).with_suffix(suffix)
+            if os.path.lexists(root/entry_path):
+                (stage/entry_path).write_bytes(safe_read(root,entry_path,65536))
+                cli(frontend,"diagnose","--project",stage,"--locked",stage/entry_path)
+    if not remove:describe(alias,checked.project.dependencies[alias],updated)
     if args.dry_run:
-        print("Preview only, no project changes: signed add")
+        print("Preview only, no project changes: signed "+args.action)
         return
     resolve_project(root/"moraine.json",config,locked=True)
     for filename,raw in originals.items():
-        require(safe_read(root,filename,MAX_LOCK)==raw,"project changed during signed add")
+        require(safe_read(root,filename,MAX_LOCK)==raw,"project changed during signed edit")
     latest=load_cache(directory(args.cache),trust=args.trust)
-    require(source_for_trust(args.trust)==source,"trust changed during signed add")
+    require(source_for_trust(args.trust)==source,"trust changed during signed edit")
     latest_resolver=Resolver(latest)
-    require(verify_managed(stage/"vendor",latest,latest_resolver)["packages"]==result["packages"],
-            "signed cache changed during add")
+    require(not deps or verify_managed(stage/"vendor",latest,latest_resolver)["packages"]==result["packages"],
+            "signed cache changed during edit")
     if old:
-        require(verify_managed(vendor,latest,latest_resolver)==old,"vendor changed during signed add")
+        require(verify_managed(vendor,latest,latest_resolver)==old,"vendor changed during signed edit")
     else:
         require(not vendor.exists() or (vendor.is_dir() and not any(vendor.iterdir())),"vendor changed")
     backup=Path(tempfile.mkdtemp(dir=root,prefix=".moraine-backup-"))
@@ -270,7 +288,7 @@ def signed_add(args, root, config, work):
             else:backup.rmdir()
         raise
     shutil.rmtree(backup)
-    print("Import: pkg:"+alias)
+    print(("Removed: " if remove else "Import: pkg:")+alias)
 
 
 def edit(args, root, config, work):
@@ -398,6 +416,11 @@ def main(argv):
     listing = sub.add_parser("list")
     for cmd in (add, update, remove, listing, publish):
         cmd.add_argument("--project", type=Path, default=Path("."))
+    for command in (update, remove):
+        command.add_argument("--trust", type=Path)
+        command.add_argument("--online", action="store_true")
+        command.set_defaults(bundled=False,dependency=[])
+    remove.add_argument("--cache", type=Path)
     for command in (find, add):
         sources = command.add_mutually_exclusive_group()
         sources.add_argument("--online", action="store_true", help="sync signed channel before use")
@@ -412,6 +435,11 @@ def main(argv):
             return 0
         require(not args.project.is_symlink(), "linked project root")
         root, config = project_config(args.project)
+        if args.action in ("update","remove"):
+            if args.online or os.path.lexists(root/"vendor/.moraine-resolution.json"):
+                from moraine_online import defaults
+                defaults(args)
+            require(not args.trust or args.cache, "--trust requires a verified cache")
         if args.action == "publish":
             publish_package(args, root, config)
             return 0
@@ -428,8 +456,8 @@ def main(argv):
             lock.mkdir()
             try:
                 with tempfile.TemporaryDirectory(dir=root, prefix=".moraine-edit-") as work:
-                    if args.action=="add" and args.trust:
-                        signed_add(args,root,config,Path(work))
+                    if getattr(args,"trust",None):
+                        signed_edit(args,root,config,Path(work))
                     else:
                         edit(args, root, config, Path(work))
             finally:

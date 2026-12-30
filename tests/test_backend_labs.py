@@ -109,9 +109,9 @@ class BackendLabs(unittest.TestCase):
                 def change_workers(project,workers):
                     source=project/"main.zh"
                     original=source.read_text()
-                    old="worker_start_bounded(服务, 客户, 2)"
+                    old="分派请求(服务, 客户, 2)"
                     self.assertEqual(original.count(old),1)
-                    source.write_text(original.replace(old,f"worker_start_bounded(服务, 客户, {workers})"))
+                    source.write_text(original.replace(old,f"分派请求(服务, 客户, {workers})"))
                     invoke(["moraine","zh","prepare","--project",project,"--locked",source])
                     invoke(["moraine","project","build","--project",project,"--locked"])
 

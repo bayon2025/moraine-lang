@@ -38,6 +38,8 @@ MEMBERS = {
                   "创建加密连接池":"pool_open_tls", "开始事务":"begin", "提交":"commit", "回滚":"rollback",
                   "绑定无符号长整数":"bind_u64", "读取无符号长整数":"read_u64", "影响行数":"affected"},
     "std:net": {"监听":"listen", "本机端口":"local_port", "接受连接":"accept",
+                "分派请求":"worker_dispatch", "结束工作进程":"worker_finish",
+                "等待工作进程":"worker_drain", "记录请求":"worker_log",
                 "连接":"connect", "截止时间":"deadline", "超时":"timed_out", "关闭":"close"},
     "std:http": {"读取请求":"request_rest", "读取查询请求":"request_rest_query",
                  "请求头长度":"received_size", "匹配路径":"rest_route_is", "路径编号":"rest_path_u32",

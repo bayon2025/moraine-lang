@@ -48,6 +48,22 @@ class OrmTests(unittest.TestCase):
             self.cli("orm","generate",path,"-o","bad",code=1)
             self.assertFalse((self.root/"bad").exists())
 
+    def test_chinese_query_builder(self):
+        base=["orm","query",SAMPLE/"models.json","--model","订单","--name","range_by_user",
+              "--zh","查询用户订单区间","--version","0.2.0"]
+        doc=self.cli(*base,"--where","用户编号","--where","金额分>=","--where","amount<",
+                     "--sort","金额分","--order","降序","--relation","用户编号")
+        schema=self.root/"extended.json"
+        schema.write_text(doc)
+        self.cli("orm","generate",schema,"-o","result")
+        source=(self.root/"result/orm.mor").read_text()
+        self.assertIn("WHERE user_id=? AND amount>=? AND amount<? ORDER BY amount DESC,id ASC LIMIT ",source)
+        self.assertIn("Order_parent_user_id",source)
+        self.assertIn("Order_for_user_id",source)
+        for args in (["--where","金额分>=1"],["--where","title OR id"],["--relation","标题"],
+                     ["--sort","缺失"],["--where","金额分","--where","amount="]):
+            self.cli(*base,*args,code=1)
+
     def test_named_queries(self):
         schema=json.loads((SAMPLE/"models.json").read_text())
         model=schema["models"][1]

@@ -1,5 +1,19 @@
 # 中文 MySQL ORM 预览
 
+## 本地 0.131.0 具名查询构造
+
+从 SDK 根目录生成一个新模型版本，保留原 schema。条件只接受字段名和比较运算符，值在调用时依次绑定。中英文字段名可以混用。
+
+~~~sh
+out=$(mktemp -d)
+./moraine orm query examples/orm/models.json --model 订单 --name range_by_user \
+  --zh 查询用户订单区间 --version 0.2.0 --where 用户编号 --where '金额分>=' \
+  --where '金额分<' --sort 金额分 --order 降序 --relation 用户编号 > "$out/queries.json"
+./moraine orm generate "$out/queries.json" -o "$out/models"
+~~~
+
+导入生成的模型包后可调用 `模型.查询用户订单区间(连接, 用户编号, 下限, 上限, 每页数量, 偏移)`。条件按 AND 组合，金额相同按编号升序排列。`--relation` 单独生成按外键查询用户和关联订单的方法，不对查询结果自动执行 JOIN。
+
 SDK 0.104.0 的中文插件支持 `用户资料.查询().排序(编号, 升序).分页(2, 10).获取()`。可与条件、关联查询、包含组合。沿用原有链式查询包接口，无需修改数据库表。[分页规则与完整示例](../../CHINESE.md)
 
 

@@ -213,6 +213,10 @@ pub fn random_word()->outcome<u32,u8> {
 // before opening a database or client. Child exclusively owns the stream.
 extern "C" fn moraine_net_worker_start(listener:i32,token:i32)->i32;
 extern "C" fn moraine_net_worker_start_bounded(listener:i32,token:i32,limit:i32)->i32;
+// Complete buffered requests only. Parent result 1 transfers ownership to
+// a worker or to the opt-in queue. Reparse next_input before dispatching.
+extern "C" fn moraine_net_worker_dispatch(listener:i32,token:i32,limit:i32)->i32;
+pub fn worker_dispatch(listener:i32,token:i32,limit:i32)->i32 {unsafe {return moraine_net_worker_dispatch(listener,token,limit);}}
 extern "C" fn moraine_net_worker_log(method:i32,status:i32)->i32;
 extern "C" fn moraine_net_worker_finish(method:i32,status:i32)->i32;
 extern "C" fn moraine_net_worker_drain()->i32;

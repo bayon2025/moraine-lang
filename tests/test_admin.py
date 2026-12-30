@@ -261,6 +261,59 @@ class AdminTests(unittest.TestCase):
 
 
     @unittest.skipUnless(fixture.installed(),"Oracle MySQL 8 required")
+    def test_worker_queue_reauth_timeout_and_capacity(self):
+        with shop("zh-admin") as (binary,config,secret,db):
+            env=dict(os.environ,MORAINE_WORKER_QUEUE="1",MORAINE_WORKER_METRICS="1")
+            with subprocess.Popen([binary,config],env=env,stdout=subprocess.PIPE,bufsize=0) as proc:
+                def event(name):
+                    until=time.monotonic()+3
+                    while time.monotonic()<until:
+                        if not select.select([proc.stdout],[],[],max(0,until-time.monotonic()))[0]:break
+                        line=proc.stdout.readline()
+                        if not line:break
+                        if json.loads(line).get("metric")==name:return
+                    self.fail("missing "+name)
+                try:
+                    port=int(proc.stdout.readline())
+                    token=request(port,"POST","/auth/login",secret,{})[1]["token"]
+                    argv=[str(db.mysql),"--no-defaults","--protocol=SOCKET",f"--socket={db.sock}",
+                          "--user=root","--skip-password","--batch","--raw","--skip-column-names","--unbuffered"]
+                    with subprocess.Popen(argv,cwd=db.root,env=db.env,stdin=subprocess.PIPE,
+                                          stdout=subprocess.PIPE,text=True) as lock:
+                        lock.stdin.write("LOCK TABLES moraine_fixture.teams WRITE; SELECT 'locked';\n")
+                        lock.stdin.flush()
+                        self.assertEqual(lock.stdout.readline().strip(),"locked")
+                        with ThreadPoolExecutor(max_workers=7) as pool:
+                            try:
+                                active=[pool.submit(request,port,"GET","/teams",token) for _ in range(2)]
+                                until=time.monotonic()+1.5
+                                while time.monotonic()<until:
+                                    if db.query("SELECT COUNT(*) FROM information_schema.processlist WHERE USER='moraine_fixture' AND COMMAND!='Sleep'")==b"2\n":break
+                                else:self.fail("workers did not overlap")
+                                def submit(i):
+                                    return pool.submit(request,port,"POST","/teams",token,dict(id=i,name="候补",seats=1))
+                                waiting=[submit(i) for i in range(1,5)]
+                                for _ in waiting:event("queue_enter")
+                                self.assertEqual(submit(5).result(2)[0],503)
+                                event("queue_full")
+                                self.assertEqual(request(port,"GET","/health")[0],200)
+                                for future in waiting:self.assertEqual(future.result(2)[0],503)
+                                for _ in waiting:event("queue_timeout")
+                                revoked=submit(6)
+                                event("queue_enter")
+                                self.assertEqual(request(port,"POST","/auth/logout-all",token,{})[0],200)
+                            finally:
+                                lock.stdin.write("UNLOCK TABLES;\n")
+                                lock.stdin.close()
+                                lock.wait(timeout=5)
+                            for future in active:self.assertEqual(future.result(3)[0],200)
+                            self.assertEqual(revoked.result(3)[0],401)
+                            self.assertEqual(db.query("SELECT COUNT(*) FROM moraine_fixture.teams"),b"0\n")
+                finally:
+                    proc.terminate()
+                    proc.wait(timeout=8)
+
+    @unittest.skipUnless(fixture.installed(),"Oracle MySQL 8 required")
     def test_worker_database_offline_start(self):
         with shop("zh-admin") as (binary,config,secret,db):
             db.stop()

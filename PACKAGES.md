@@ -1,5 +1,9 @@
 # Moraine 包管理
 
+### 本地 0.131.0 签名依赖编辑
+
+已通过网络安装的项目可用 `moraine update web --online --dry-run` 先刷新签名缓存并预览，确认后运行 `moraine update web`。指定精确版本可用 `moraine update web@0.10.0`。使用别名时按别名操作。移除前先删除代码中的导入并准备项目，再运行 `moraine remove web --dry-run` 和 `moraine remove web`。显式指定仓库时同时传递 `--cache DIR --trust FILE`。编辑拒绝降级、来源切换、无关依赖变化和会使项目检查失败的改动。
+
 [网络安装](INSTALL.md#网络安装)后，`moraine search` 和 `moraine add` 默认读取签名缓存。用 `moraine registry sync` 显式刷新，`--bundled` 可选择内置示例。源码和离线版保留原有默认行为。
 
 0.125.0 起对签名缓存支持 `moraine add 名称@版本 --cache DIR --trust TRUST [--dry-run]`（先 `registry fetch`），保留仓库身份与精确锁；不自动更改旧依赖或授予能力。已有普通本地 vendor 不能自动转成签名快照。见[后端教程](BACKEND-TUTORIAL.md#8-从可信-https-扩展仓库安装不使用-sdk-内置归档)。

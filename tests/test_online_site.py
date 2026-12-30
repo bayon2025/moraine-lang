@@ -159,6 +159,13 @@ class OnlineSiteTests(unittest.TestCase):
         app = home / "demo"
         for package in ("web", "orm", "pricing"):
             invoke("moraine", "add", package, cwd=app)
+        invoke("moraine", "update", "pricing", cwd=app)
+        before = (app / "moraine.lock").read_bytes()
+        invoke("moraine", "remove", "web", "--dry-run", cwd=app)
+        invoke("moraine", "update", "pricing@9.9.9", cwd=app, fail=True)
+        self.assertEqual((app / "moraine.lock").read_bytes(), before)
+        invoke("moraine", "remove", "web", cwd=app)
+        invoke("moraine", "add", "web", cwd=app)
         lock = json.loads((app / "moraine.lock").read_bytes())
         deps = [p for p in lock["packages"] if p["path"] != "."]
         self.assertEqual({p["name"] for p in deps}, {"web", "orm", "pricing"})
@@ -170,5 +177,11 @@ class OnlineSiteTests(unittest.TestCase):
                                      '    输出 定价.合计(6, 7)\n    返回 0\n', encoding="utf-8")
         invoke("moraine", "zh", "prepare", "--project", ".", "--locked", "main.zh", cwd=app)
         self.assertEqual(invoke("moraine", "run", cwd=app).strip(), "42")
+        invoke("moraine","remove","pricing",cwd=app,fail=True)
+        invoke("moraine","new","empty")
+        empty=home/"empty"
+        invoke("moraine","add","pricing","--alias","price",cwd=empty)
+        invoke("moraine","remove","price",cwd=empty)
+        self.assertFalse(any((empty/"vendor").iterdir()))
         self.assertEqual(json.loads(invoke("moraine", "versions", "--verify", "--json"))["verified"],
                          [VERSION])

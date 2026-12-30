@@ -1,5 +1,16 @@
 # Validation ledger / 验证记录
 
+## Local 0.131.0 development checks
+
+Intel macOS with isolated Oracle MySQL. Two early HTTP burst runs ended with a transport error. After giving existing streams a bounded readiness turn when the receive limit is reached, the original strict benchmark passed in both labs. Each ran 60 seconds with 3,000 rows, 4 workers, bursts of 8 at 48 attempts/s, 80% reads and 20% writes, queue enabled. No retries, no remaining database sessions or child processes. These single runs do not establish long-term reliability.
+
+| Lab | Successful / attempted | Confirmed writes | Queued / returned to parser | Success p95 / p99 |
+|---|---:|---:|---:|---:|
+| HTTP tickets | 2880 / 2880 | 576 | 1440 / 1440 | 49.446 / 91.136 ms |
+| HTTPS budget | 2880 / 2880 | 576 | 1445 / 1445 | 56.106 / 95.750 ms |
+
+The earlier 0.129.0 tickets run measured 1,440 successes and 1,440 immediate 503s. The new success percentiles include queued requests. Database opens still account for about 71% of summed worker time. This implementation changes admission, with no persistent worker pool yet.
+
 ## Developer preview 0.130.1 — GitHub Pages connectivity
 
 The original Pages installer was reachable by curl, but synthetic DNS on the release host returned a benchmarking-range address. For this exact official channel only, 0.130.1 uses a known public Pages address when all answers are synthetic. It retains the original HTTPS hostname, TLS verification, signature and digest checks. Other origins, mixed results and private destinations retain the strict policy.

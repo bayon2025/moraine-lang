@@ -152,6 +152,15 @@ class LanguageServerTests(unittest.TestCase):
         self.assertFalse(path.exists())
         self.assertEqual(c.stop(),(0,b''))
 
+    def test_chinese_worker_completion(self):
+        c=self.client;c.init(self.root)
+        path=self.root/'服务.zh'
+        text='导入 网络 "std:net"\n函数 主() 返回 整数\n    返回 网络.分派\n'
+        c.open(path,text);c.diag(path,1)
+        items=c.ask('completion',path,p(text,'网络.分派',5))['result']
+        self.assertEqual({i['detail'] for i in items if i['label']=='分派请求'},{'std:net.worker_dispatch'})
+        self.assertEqual(c.stop(),(0,b''))
+
     def test_frontend_member_completion(self):
         c=self.client;c.init(self.root)
         path=self.root/'查询.zh'
