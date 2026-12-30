@@ -263,6 +263,64 @@ def emit_logs(selector, proc, buffer):
             buffer.clear()
 
 
+def checked_build(project,config,sdk):
+    from moraine_packages import safe_read
+    # Check generated source and locked build without preparing or modifying
+    # the caller's Chinese source, credentials or lock file.
+    command = [sys.executable, "-E","-s","-S","-B","-X","pycache_prefix=/dev/null", str(sdk / "moraine.py")]
+    subprocess.run([*command, "web", "routes", "--project", str(project), "--check"],
+                   check=True, stdout=subprocess.DEVNULL, timeout=60)
+    generated = subprocess.run([*command, "zh", "lower", "--project", str(project), str(project / "main.zh")],
+                               check=True, stdout=subprocess.PIPE, timeout=60).stdout
+    if generated != safe_read(project, config["entry"], 2097152):
+        raise ValueError("Chinese source has not been prepared; run moraine zh prepare --locked first")
+    built = subprocess.run([*command, "project", "build", "--project", str(project), "--locked"],
+                           check=True, stdout=subprocess.PIPE, timeout=120)
+    binary = project / ".moraine" / config["name"]
+    if binary.is_symlink() or not binary.is_file() or built.stdout.splitlines()[-1:] != [os.fsencode(binary)]:
+        raise RuntimeError("unexpected locked build output")
+    return binary,command
+
+
+def export_api(args,sdk):
+    """Package a host-native API. Never package runtime credentials or project data."""
+    import hashlib
+    import platform
+    from moraine_version import VERSION
+    from moraine_packages import read_json, safe_read, valid_config
+    project=args.project.resolve(strict=True)
+    config=read_json(project/"moraine.json")
+    valid_config(config)
+    if not {"task.worker","net.loopback"}.issubset(config.get("capabilities",[])):
+        raise ValueError("export requires an admin service")
+    target=args.output.absolute()
+    if target.exists() or target.is_symlink():
+        raise ValueError("output already exists")
+    binary,command=checked_build(project,config,sdk)
+    spec=subprocess.run([*command,"web","openapi","--project",str(project)],
+                        check=True,capture_output=True,timeout=60).stdout
+    files={"api":safe_read(project,binary.relative_to(project),128*1024*1024),
+           "schema.sql":safe_read(project,"schema.sql",1048576),"openapi.json":spec}
+    manifest=dict(sdk=VERSION,platform=sys.platform,machine=platform.machine(),
+                  sha256={k:hashlib.sha256(v).hexdigest() for k,v in files.items()})
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        stage=Path(tmp)/"api"
+        stage.mkdir(mode=0o700)
+        for name,data in files.items():
+            private_copy(stage,name,data)
+        (stage/"api").chmod(0o700)
+        private_copy(stage,"manifest.json",json.dumps(manifest,indent=2).encode())
+        target.mkdir(mode=0o700)
+        try:
+            os.replace(stage,target)
+        except OSError:
+            with contextlib.suppress(OSError):
+                target.rmdir()
+            raise
+    print(target)
+    return 0
+
+
 def serve(args, sdk, *, preview_ready=None):
     preview=preview_ready is not None
     port = args.port
@@ -299,20 +357,7 @@ def serve(args, sdk, *, preview_ready=None):
             except (ssl.SSLError, OSError):
                 raise ValueError("invalid TLS certificate, private key or trust CA") from None
         port_available(port)
-        # Check generated source and locked build without preparing or modifying
-        # the caller's Chinese source, credentials or lock file.
-        command = [sys.executable, "-E","-s","-S","-B","-X","pycache_prefix=/dev/null", str(sdk / "moraine.py")]
-        subprocess.run([*command, "web", "routes", "--project", str(project), "--check"],
-                       check=True, stdout=subprocess.DEVNULL, timeout=60)
-        generated = subprocess.run([*command, "zh", "lower", "--project", str(project), str(project / "main.zh")],
-                                   check=True, stdout=subprocess.PIPE, timeout=60).stdout
-        if generated != safe_read(project, config["entry"], 2097152):
-            raise ValueError("Chinese source has not been prepared; run moraine zh prepare --locked first")
-        built = subprocess.run([*command, "project", "build", "--project", str(project), "--locked"],
-                               check=True, stdout=subprocess.PIPE, timeout=120)
-        binary = project / ".moraine" / config["name"]
-        if binary.is_symlink() or not binary.is_file() or built.stdout.splitlines()[-1:] != [os.fsencode(binary)]:
-            raise RuntimeError("unexpected locked build output")
+        binary,command = checked_build(project,config,sdk)
         directory=root/"objects" if preview else getattr(args,"storage",None)
         if directory and not args.console:
             raise ValueError("--storage requires --console")

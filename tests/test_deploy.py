@@ -227,6 +227,23 @@ class DeploymentTests(unittest.TestCase):
                 self.assertEqual(binary_request("PUT",admin,b"expired")[0],401)
                 self.assertEqual(len(list(storage.glob("*.blob"))),1)
 
+    def test_export_without_sdk(self):
+        from unittest.mock import patch
+        from moraine_web import server, request as api_request
+        with tempfile.TemporaryDirectory() as tmp,shop("zh-office",compile_project=False) as (binary,config,secret,db):
+            target=Path(tmp)/"bundle"
+            command=[ROOT/"moraine","web","export","--project",binary.parent.parent,"-o",target]
+            subprocess.run(command,check=True)
+            self.assertNotEqual(subprocess.run(command,capture_output=True).returncode,0)
+            self.assertEqual({p.name for p in target.iterdir()},{"api","manifest.json","schema.sql","openapi.json"})
+            for name,digest in json.loads((target/"manifest.json").read_text())["sha256"].items():
+                self.assertEqual(hashlib.sha256((target/name).read_bytes()).hexdigest(),digest)
+            shutil.rmtree(binary.parent.parent)
+            with patch.dict(os.environ,{"PATH":""}),server(target/"api",config) as port:
+                self.assertEqual(api_request(port,"GET","/ready")[0],200)
+                token=api_request(port,"POST","/auth/login",secret,{})[1]["token"]
+                self.assertEqual(api_request(port,"POST","/teams",token,dict(id=1,name="测试",seats=1))[0],201)
+
     def test_storage_directory(self):
         from moraine_storage import storage_directory
         with tempfile.TemporaryDirectory() as tmp:

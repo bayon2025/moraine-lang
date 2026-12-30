@@ -395,6 +395,9 @@ def main(argv):
     credential.add_argument("--id", type=int, required=True)
     credential.add_argument("--role", choices=("admin","reader"), required=True)
     commands.add_parser("demo", help="run the isolated MySQL shop")
+    bundle=commands.add_parser("export",help="build a native local API without credentials, SDK or console")
+    bundle.add_argument("--project",type=Path,default=Path("."))
+    bundle.add_argument("-o","--output",type=Path,required=True)
     deploy = commands.add_parser("serve", help="run a locked admin project behind a verified loopback HTTPS proxy")
     deploy.add_argument("--project", type=Path, default=Path("."))
     deploy.add_argument("--config", type=Path, required=True)
@@ -425,6 +428,9 @@ def main(argv):
             return 0
         if args.action == "office-demo":return office_demo(args.port)
         if args.action == "admin-demo":return admin_demo()
+        if args.action == "export":
+            from moraine_deploy import export_api
+            return export_api(args,ROOT)
         if args.action == "serve":
             from moraine_deploy import serve
             return serve(args,ROOT)
