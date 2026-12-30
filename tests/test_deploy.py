@@ -145,7 +145,8 @@ class DeploymentTests(unittest.TestCase):
             trust=ssl.create_default_context(cafile=str(ca))
             reader=secrets.token_hex(32)
             config.write_text(json.dumps(dict(json.loads(config.read_text()),reader_token=reader)))
-            argv=self.args(binary.parent.parent,config,cert,key,ca,port)+["--console"]
+            storage=Path(tmp).resolve()/"storage"
+            argv=self.args(binary.parent.parent,config,cert,key,ca,port)+["--console","--storage",storage]
             with self.deployment(argv,port):
                 def req(*args):return request(port,trust,*args)
                 self.assertEqual(req("GET","/")[0],200)
@@ -159,6 +160,27 @@ class DeploymentTests(unittest.TestCase):
                 admin=req("POST","/auth/login",secret,{})[1]["token"]
                 read=req("POST","/auth/login",reader,{})[1]["token"]
                 self.assertEqual(req("POST","/teams",admin,dict(id=1,name="设计",seats=2))[0],201)
+                self.assertIn("/objects/{team}/{id}",spec["paths"])
+                def binary_request(method,key,body=None,path="/objects/1/42"):
+                    conn=http.client.HTTPSConnection("localhost",port,context=trust,timeout=15)
+                    with contextlib.closing(conn):
+                        conn.request(method,path,body,{"Authorization":"Bearer "+key,"Content-Type":"application/octet-stream"})
+                        response=conn.getresponse()
+                        return response.status,response.read()
+                large=bytes(range(256))*65536
+                self.assertEqual(binary_request("PUT",read,b"x")[0],403)
+                self.assertEqual(binary_request("PUT",admin,b"x","/objects/9/42")[0],404)
+                self.assertEqual(binary_request("PUT",admin,large)[0],201)
+                self.assertEqual(binary_request("PUT",admin,b"other")[0],409)
+                code,received=binary_request("GET",read)
+                self.assertEqual(code,200)
+                self.assertEqual(hashlib.sha256(received).digest(),hashlib.sha256(large).digest())
+                self.assertEqual(binary_request("DELETE",read)[0],403)
+                self.assertEqual(binary_request("PUT",admin,b"")[0],400)
+                self.assertEqual(binary_request("GET",read,path="/objects/1/0")[0],404)
+                self.assertEqual(binary_request("DELETE",admin)[0],204)
+                self.assertEqual(binary_request("GET",read)[0],404)
+                self.assertEqual(list(storage.iterdir()), [storage/".moraine-objects-v1"])
                 payload=base64.b64encode(bytes(range(256))*3).decode()
                 row=dict(id=4,team_id=1,filename="测试.bin",payload=payload)
                 self.assertEqual(req("POST","/files",read,row)[0],403)
@@ -173,6 +195,24 @@ class DeploymentTests(unittest.TestCase):
                 self.assertEqual(req("GET","/files/4",read)[0],404)
                 self.assertEqual(req("POST","/auth/logout",admin,{})[0],200)
                 self.assertEqual(req("POST","/files",admin,row)[0],401)
+                self.assertEqual(binary_request("PUT",admin,b"expired")[0],401)
+                self.assertEqual(list(storage.iterdir()), [storage/".moraine-objects-v1"])
+
+    def test_storage_directory(self):
+        from moraine_storage import storage_directory
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp).resolve()
+            unrelated = path / "1-1.blob"
+            unrelated.write_bytes(b"unrelated")
+            with self.assertRaises(ValueError):
+                storage_directory(path)
+            unrelated.unlink()
+            storage_directory(path)
+            unrelated.write_bytes(b"file")
+            self.assertEqual(storage_directory(path), path)
+            path.chmod(0o755)
+            with self.assertRaises(ValueError):
+                storage_directory(path)
 
     def test_real_https_admin(self):
         with tempfile.TemporaryDirectory() as tmp,shop("zh-admin") as (binary,config,secret,db):

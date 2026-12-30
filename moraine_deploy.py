@@ -1,4 +1,5 @@
 """Explicit foreground TLS deployment for a locked loopback Moraine admin project."""
+import contextlib
 import http.client
 import json
 import os
@@ -54,7 +55,7 @@ def port_available(port):
 TEMP_PATHS = ("body", "proxy", "fastcgi", "uwsgi", "scgi")
 
 
-def nginx_config(port, upstream, hostname, console=False, preview=False):
+def nginx_config(port, upstream, hostname, console=False, preview=False, storage=None):
     tls = "" if preview else """
         ssl_certificate cert.pem;
         ssl_certificate_key key.pem;
@@ -68,6 +69,23 @@ def nginx_config(port, upstream, hostname, console=False, preview=False):
         location = /openapi.json { alias public/openapi.json; default_type application/json; }
         add_header Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" always;
 """ if console else ""
+    if storage:
+        assets += """
+        location ^~ /objects/ {
+            client_max_body_size 16m;
+            proxy_pass http://unix:SOCKET:;
+            proxy_http_version 1.1;
+            proxy_request_buffering off;
+            proxy_buffering off;
+            proxy_pass_request_headers off;
+            proxy_set_header Host localhost;
+            proxy_set_header Authorization $http_authorization;
+            proxy_set_header Content-Type $http_content_type;
+            proxy_set_header Content-Length $content_length;
+            proxy_set_header Connection close;
+            proxy_next_upstream off;
+        }
+""".replace("SOCKET",str(storage))
     # All interpolated values are validated bounded integers or DNS labels.
     # Private filenames are relative to the isolated prefix, never interpolated.
     return f"""worker_processes 1;
@@ -295,14 +313,25 @@ def serve(args, sdk, *, preview_ready=None):
         binary = project / ".moraine" / config["name"]
         if binary.is_symlink() or not binary.is_file() or built.stdout.splitlines()[-1:] != [os.fsencode(binary)]:
             raise RuntimeError("unexpected locked build output")
+        directory=root/"objects" if preview else getattr(args,"storage",None)
+        if directory and not args.console:
+            raise ValueError("--storage requires --console")
         if args.console:
             spec=subprocess.run([*command,"web","openapi","--project",project],capture_output=True,timeout=60,check=True).stdout
             if "/files" not in json.loads(spec)["paths"]:
                 raise ValueError("--console requires the zh-office template")
             public=root/"public"
             public.mkdir(mode=0o700)
-            private_copy(public,"index.html",safe_read(sdk,"examples/web/office/index.html",65536))
+            page=safe_read(sdk,"examples/web/office/index.html",65536)
+            if directory:
+                if "/objects-check/{id}" not in json.loads(spec)["paths"]:
+                    raise ValueError("--storage requires a zh-office project with the team file guard")
+                from moraine_storage import document
+                spec=document(spec)
+                page=page.replace(b' id="objects" hidden',b' id="objects"')
+            private_copy(public,"index.html",page)
             private_copy(public,"openapi.json",spec)
+        resources=contextlib.ExitStack()
         backend = proxy = None
         requested = False
         def shutdown(*_):
@@ -321,7 +350,11 @@ def serve(args, sdk, *, preview_ready=None):
             # Prefix is private and unique; do not read default nginx config,
             # use system pid file or write logs into any existing installation.
             # Paths in ssl_certificate are relative to config directory.
-            (root / "nginx.conf").write_text(nginx_config(port, upstream, hostname,args.console,preview))
+            if directory:
+                from moraine_storage import objects
+                resources.enter_context(objects(root,directory,upstream))
+            (root / "nginx.conf").write_text(nginx_config(port, upstream, hostname,args.console,preview,
+                                                       root/"objects.sock" if directory else None))
             for name in TEMP_PATHS:
                 (root / name).mkdir(mode=0o700)
             options = [nginx, "-p", str(root) + "/", "-c", str(root / "nginx.conf")]
@@ -357,6 +390,7 @@ def serve(args, sdk, *, preview_ready=None):
             else:
                 backend_stopped = False
             proxy_clean = stop_group(proxy, signal.SIGQUIT, 7)
+            resources.close()
             if not backend_stopped:
                 backend_clean = stop_group(backend, signal.SIGTERM, 8)
             if backend is not None:

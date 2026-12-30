@@ -317,15 +317,26 @@ def load(project,lab,schema,user,db,config,secret,tls,duration,rate,rows,batch):
         raise RuntimeError("no worker diagnostics observed")
     return report
 
+def enforce_budget(report,strict,max_p95):
+    if strict and (report["success"]!=report["attempted"] or report["shutdown_survivors"]):
+        raise RuntimeError("strict workload requires all requests and clean shutdown")
+    p95=report["latency_ms"]["all"]["p95"]
+    if max_p95 is not None and (p95 is None or p95>max_p95):
+        raise RuntimeError("p95 budget exceeded or no successful request")
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--lab",choices=("tickets","budget","both"),default="both")
+    p.add_argument("--strict",action="store_true",help="fail on any rejected request or shutdown survivor")
+    p.add_argument("--max-p95-ms",type=int,help="also fail when successful request p95 exceeds this budget")
     p.add_argument("--workers",choices=("4","8","both"),default="both")
     p.add_argument("--duration",type=int,default=60,help="seconds per phase (60–180)")
     p.add_argument("--rate",type=int,default=48,help="planned attempts/s (1–48)")
     p.add_argument("--rows",type=int,default=3000,help="seed rows per independent schema (2000–5000)")
     p.add_argument("--batch",type=int,default=1,help="arrival group size (1 smooth, up to 8 burst)")
     args=p.parse_args()
+    if args.max_p95_ms is not None and args.max_p95_ms<=0:p.error("p95 budget must be positive")
     if not 60<=args.duration<=180 or not 1<=args.rate<=48 or not 2000<=args.rows<=5000 or not 1<=args.batch<=8:
         p.error("duration 60–180, rate 1–48, rows 2000–5000, batch 1–8")
     if os.getuid()==0:p.error("run as an ordinary user in a disposable environment")
@@ -342,7 +353,9 @@ def main():
                 # One freshly generated project and isolated schema per phase.
                 work=root/f"{lab}{worker}";work.mkdir(mode=0o700);project=work/lab
                 run([*PY,LABS/"create.py",lab,project,"--workers",str(worker)])
+                start=time.perf_counter()
                 run([CLI,"project","build","--project",project,"--locked"])
+                build_ms=round(1000*(time.perf_counter()-start),2)
                 schema=f"bench_{lab}_{worker}";user=f"bench_{lab}_{worker}";password=secrets.token_hex(32)
                 writes=sum(1 for i in range(args.duration*args.rate) if i%5==0)
                 seed(db,project,lab,schema,user,password,args.rows,writes)
@@ -353,7 +366,11 @@ def main():
                 report=load(project,lab,schema,user,db,config,issue["login_token"],
                             tls if lab=="budget" else None,args.duration,args.rate,args.rows,args.batch)
                 report["workers"]=worker;report["transport"]="HTTPS" if lab=="budget" else "HTTP"
+                report["worker_reuse"]=os.getenv("MORAINE_WORKER_REUSE")=="1"
+                report["queue"]=os.getenv("MORAINE_WORKER_QUEUE")=="1"
+                report["build_ms"]=build_ms
                 print(json.dumps(report,ensure_ascii=False,sort_keys=True),flush=True)
+                enforce_budget(report,args.strict,args.max_p95_ms)
                 reports.append(report)
     return 0
 

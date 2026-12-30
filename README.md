@@ -1,6 +1,6 @@
 # Moraine
 
-本地开发版 0.140.0 新增中文团队工作台。准备 Oracle MySQL 8 和 Nginx 后，在本仓库运行 `./moraine web office-demo`。详见 [Web 手册第 10 章](BACKEND-TUTORIAL.md)。线上 0.139.0 暂不含该模板。
+本地开发版 0.141.0 支持中文团队工作台和 16 MiB 文件传输。先运行 `./moraine doctor --web` 检查工具，准备 Oracle MySQL 8 和 Nginx 后运行 `./moraine web office-demo`。详见 [Web 手册第 10 章](BACKEND-TUTORIAL.md)。线上 0.139.0 暂不含该模板。
 
 **[网络安装 / Install](https://bayon2025.github.io/moraine-lang/)** · [带摘要校验的安装命令](INSTALL.md#网络安装) · [签名扩展仓库](REGISTRY.md)
 

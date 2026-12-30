@@ -82,6 +82,13 @@ class DoctorTests(unittest.TestCase):
         self.assertFalse(marker.exists())
         self.assertEqual(report["capabilities"]["lsp"]["status"],"usable")
 
+    def test_web_missing_tools(self):
+        result=subprocess.run([*CLI,"--web","--json"],env={**os.environ,"PATH":str(self.work)},
+                              capture_output=True,timeout=60)
+        self.assertEqual(result.returncode,1,result.stderr)
+        web=json.loads(result.stdout)["web"]
+        self.assertTrue({"nginx","mysqld","mysql_config","openssl"}<=set(web["missing"]))
+
     def test_invalid_library_path_is_explained(self):
         report=json.loads(self.cli("--json",extra={"MORAINE_LLVM_LIBRARY":"relative.so"}))
         llvm=report["capabilities"]["llvm_c_api"]

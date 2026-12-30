@@ -436,15 +436,16 @@ PYTHONPATH=tests python3 -m unittest -v test_sdk_online.SignedSDKTests.test_firs
 
 完成入门后，从[工单与预算后端实验](examples/backend-labs/README.md)创建两个有不同业务模型的独立工程，练习原子状态流转和避免超支的事务。
 
-## 10. 中文团队工作台（0.140.0 本地开发版）
+## 10. 中文团队工作台（0.141.0 本地开发版）
 
 先体验完整后台。在源码根目录执行下面的命令。需要 Python 3.11 或 3.12、Clang、OpenSSL 3、Nginx、Oracle MySQL 8.x 的 mysqld、mysql 和 mysql_config。以普通用户运行。演示只监听本机，使用临时私有数据库，退出后数据清空。
 
 ```sh
+./moraine doctor --web
 ./moraine web office-demo
 ```
 
-等终端显示 HTTP ready 后打开 http://127.0.0.1:8765/ 。端口占用可加 `--port 8877`。终端显示两枚临时登录令牌，请避免录屏或共享终端。演示使用本机 HTTP，下面的独立项目可启用 TLS。
+诊断命令检查平台、编译环境和外部工具路径，可加 `--json`。工具存在不代表版本匹配或数据库可用。等终端显示 HTTP ready 后打开 http://127.0.0.1:8765/ 。端口占用可加 `--port 8877`。终端显示两枚临时登录令牌，请避免录屏或共享终端。演示使用本机 HTTP，下面的独立项目可启用 TLS。
 
 1. 用管理员令牌登录，查看预置的产品组和研发组。创建编号 3、名额 4 的团队，再添加一名团队编号为 3 的成员。团队剩余名额应变为 3。
 2. 选择一个小文件，填入附件编号 7 和团队编号 3。上传后按编号下载。下载文件以 attachment-7.bin 保存，内容与原文件一致。附件编号全库唯一。
@@ -465,7 +466,7 @@ moraine web openapi > openapi.json
 moraine project build --locked
 ```
 
-编辑 main.zh 中的中文接口。上传使用严格结构校验和标准库 Base64 解码。附件与团队通过外键关联，存储在 MySQL 中，服务端不会按客户端文件名写磁盘。浏览器通过 JSON 发送数据，当前每份原文件限 1–768 字节，文件名限 1–96 个 UTF-8 字节。此模板适合演示小附件，未提供 multipart、大文件流式传输或对象存储。
+编辑 main.zh 中的中文接口。上传使用严格结构校验和标准库 Base64 解码。附件与团队通过外键关联，存储在 MySQL 中，服务端不会按客户端文件名写磁盘。浏览器通过 JSON 发送数据，当前每份原文件限 1–768 字节，文件名限 1–96 个 UTF-8 字节。更大的文件请使用下面的二进制接口。
 
 | 方法和路径 | 身份 | 行为 |
 |---|---|---|
@@ -489,3 +490,24 @@ moraine web serve --console --project . --config "$HOME/.config/moraine-course/a
 ```
 
 管理页位于 https://localhost:8443/ 。管理页和 /openapi.json 无需登录即可读取，业务数据受会话保护。页面来自 SDK，定制业务路由后需自行适配前端。路由变化时先执行第 4 章的生成、准备和编译步骤，再重新导出文档、重启服务。文档覆盖账号后台的声明式路由、守卫和常见严格请求结构，手写响应和自定义校验仍需人工核对。此部署仅限本机联调。
+
+### 上传二进制文件
+
+`office-demo` 自动启用临时附件库。管理员登录后，在二进制文件区填入团队编号 1、文件编号 7，选择一个 1 MiB 的文件并上传。用相同编号下载，再切换只读账号验证下载权限。停止演示会清空文件。
+
+独立项目默认关闭这项功能。需要保留文件时，在上面的 HTTPS 启动命令末尾追加 `--storage "$HOME/.config/moraine-course/objects"`。父目录须已存在，路径不能经过符号链接。首次启动请提供新目录或当前用户独占的空目录，后续使用同一目录，保留其中的隐藏标记文件。启动后访问 /openapi.json 查看新增接口。
+
+文件地址为 `/objects/{team}/{id}`，两个编号均为 1 至 2147483647 的整数。下面假设已登录并将会话令牌保存在变量 SESSION 中。
+
+```sh
+url=https://localhost:8443/objects/1/7
+curl --cacert "$CA" -f -H "Authorization: Bearer $SESSION" \
+  -H 'Content-Type: application/octet-stream' -T ./sample.bin "$url"
+curl --cacert "$CA" -f -H "Authorization: Bearer $SESSION" -o ./copy.bin "$url"
+cmp ./sample.bin ./copy.bin
+curl --cacert "$CA" -f -H "Authorization: Bearer $SESSION" -X DELETE "$url"
+```
+
+管理员 PUT 时需提供 Content-Length，文件限 1 字节至 16 MiB，同一团队下编号重复返回 409。管理员 DELETE 成功返回 204。所有已登录账号均可 GET 任意团队的文件。SDK 代理按 64 KiB 分块传输，同时最多处理四个请求。未支持 multipart、断点续传和磁盘总配额。
+
+文件独立于 MySQL，备份时需同时保存附件目录。删除团队前先清理文件，避免复用团队编号后旧文件重新可见。当前没有跨库事务或租户隔离，仅用于本机联调。

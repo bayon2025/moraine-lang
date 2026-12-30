@@ -405,6 +405,7 @@ def main(argv):
     docs=commands.add_parser("openapi",help="export checked Chinese admin routes as OpenAPI JSON")
     docs.add_argument("--project",type=Path,default=Path("."))
     docs.set_defaults(check=True,list=False,write=False,openapi=True)
+    deploy.add_argument("--storage",type=Path,help="private directory for optional binary attachments")
     deploy.add_argument("--console",action="store_true",help="serve the office UI and OpenAPI on this origin")
     generate = commands.add_parser("routes", help="preview or validate static Chinese shop routes")
     generate.add_argument("--project", type=Path, default=Path("."))

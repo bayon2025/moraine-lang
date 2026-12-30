@@ -202,3 +202,11 @@ nice -n 5 python3 -E -s -S -B -X pycache_prefix=/dev/null \
 
 
 同样的实际新装 0.129.0 工单微突发（4 worker、每批8、48次/秒、60秒、3,000初始行）中，2,880请求收到1,440成功/1,440个503；观察到1,435个worker容量拒绝和5个收包容量拒绝，恰好匹配本次503，282次写入实库核对。含两次就绪探针，1,442个已完成worker累计14.519秒，其中DB打开累计10.614秒（约73%，不是客户端延迟或CPU占比）。0.129未改变任何调度策略；[精确验证口径](../../VALIDATION.md#measured-attribution)。
+
+## 本地性能回归检查（0.141.0）
+
+```sh
+MORAINE_WORKER_QUEUE=1 MORAINE_WORKER_REUSE=1 python3 examples/backend-labs/sustained.py --lab tickets --workers 4 --batch 8 --strict --max-p95-ms 100
+```
+
+每轮先输出 JSON。开启 `--strict` 后，请求未全部成功或停机后还有残留进程时返回非零退出码。`--max-p95-ms` 单独约束成功请求的 P95，缺少样本也会失败。100 毫秒是示例预算。报告中的 build_ms 只统计本轮新项目的锁定编译时间，不含项目生成、数据库初始化和压测。比较不同配置时应保持机器、数据量、传输协议和负载一致。

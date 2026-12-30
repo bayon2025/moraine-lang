@@ -45,6 +45,11 @@ class LabContracts(unittest.TestCase):
                 self.assertTrue(all(p[0]=="PUT" and p[2]=={"from":1,"to":2} and p[3]==200 for p in writes))
             else:
                 self.assertTrue(all(p[0]=="POST" and p[2]["id"]==100000+p[4] and p[2]["amount"]==p[5] and p[3]==201 for p in writes))
+        report=dict(success=8,attempted=8,shutdown_survivors=0,latency_ms={"all":{"p95":25}})
+        load.enforce_budget(report,True,25)
+        with self.assertRaises(RuntimeError):load.enforce_budget(report,True,24)
+        with self.assertRaises(RuntimeError):load.enforce_budget(dict(report,success=7),True,None)
+        with self.assertRaises(RuntimeError):load.enforce_budget(dict(report,shutdown_survivors=1),True,None)
         self.assertEqual(load.percentile([1,2,3,4],.95),4)
         self.assertIsNone(load.percentile([], .5))
         self.assertEqual(load.cpu_seconds("1:02.34"),62.34)

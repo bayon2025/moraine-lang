@@ -44,6 +44,7 @@ moraine_dev.py
 tests/test_dev.py
 moraine_web.py
 moraine_deploy.py
+moraine_storage.py
 examples/web/provider/web.mor
 examples/web/provider/moraine.json
 examples/web/zh-app/main.zh

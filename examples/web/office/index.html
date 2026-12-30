@@ -32,7 +32,12 @@ th{color:#56736d;font-weight:500;background:#f3f8f5}#msg{position:sticky;top:0;b
 <form id="members" class="write"><label>编号<input name="id" type="number" min="1" required></label><label>姓名<input name="name" required></label><label>团队编号<input name="team_id" type="number" min="1" required></label><button>添加成员</button></form>
 <table><thead><tr><th>编号</th><th>姓名</th><th>团队编号</th></tr></thead><tbody id="memberRows"></tbody></table>
 <div class="row"><button class="minor" data-step="-1" data-list="members">上一页</button><span id="membersPage"></span><button class="minor" data-step="1" data-list="members">下一页</button></div></section>
-<section><h2>团队附件</h2><p>每份 1–768 字节。所有登录账号可凭编号下载。</p>
+<section id="objects" hidden><h2>团队文件</h2><p>支持 1 字节至 16 MiB。文件由团队编号和文件编号共同定位，所有已登录账号均可下载。</p>
+<form id="binary"><label>团队编号<input name="team" type="number" min="1" max="2147483647" required></label>
+<label>文件编号<input name="number" type="number" min="1" max="2147483647" required></label>
+<label class="write">本地文件<input name="file" type="file"></label>
+<button value="get">下载</button><button class="write" value="put">上传</button><button class="write danger" value="delete">删除</button></form></section>
+<section><h2>小附件（MySQL）</h2><p>每份 1–768 字节。所有登录账号可凭编号下载。</p>
 <form id="files" class="write"><label>附件编号<input name="id" type="number" min="1" required></label><label>团队编号<input name="team_id" type="number" min="1" required></label><label>文件<input type="file" name="file" required></label><button>上传</button></form>
 <form id="fetchFile"><label>已有附件编号<input name="id" type="number" min="1" required></label><button>下载</button><button class="write danger" value="delete">删除</button></form></section>
 </div></main>
@@ -85,6 +90,25 @@ for(const form of document.forms)form.onsubmit=e=>{
    await load("teams",1);await load("members",1);return;
   }
   for(const k of ["id","team_id","seats"])if(k in data)data[k]=Number(data[k]);
+  if(form.getAttribute("id")==="binary"){
+   const method=(e.submitter?.value||"get").toUpperCase();
+   const url="/objects/"+Number(data.team)+"/"+Number(data.number);
+   if(remove&&!confirm("删除该团队文件？"))return;
+   const options={method,headers:{Authorization:"Bearer "+token},redirect:"error",cache:"no-store"};
+   if(method==="PUT"){
+    if(!data.file.size||data.file.size>16777216)throw Error("请选择 1 字节至 16 MiB 的文件");
+    options.headers["Content-Type"]="application/octet-stream";options.body=data.file;
+   }
+   const response=await fetch(url,options);
+   if(response.status===401)clearSession();
+   if(!response.ok)throw Error(({401:"请重新登录",403:"没有权限",404:"团队或文件不存在",409:"文件编号已使用",413:"文件超过 16 MiB",503:"服务繁忙，请先核对文件状态"})[response.status]||"操作失败 "+response.status);
+   if(method==="GET"){
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(await response.blob());a.download="team-"+Number(data.team)+"-"+Number(data.number)+".bin";
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);return "下载已开始";
+   }
+   form.elements.file.value="";return remove?"已删除文件":"已上传文件";
+  }
   if(form.getAttribute("id")==="fetchFile"){
    const url="/files/"+data.id;
    if(remove){if(!confirm("删除附件 "+data.id+"？"))return;await api(url,"DELETE");return "已删除"}

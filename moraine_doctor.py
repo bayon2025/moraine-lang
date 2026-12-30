@@ -290,8 +290,23 @@ def diagnose():
                 "limitations":["No software installed or downloaded","No QEMU guest or debugger launched","No editor opened or extension installed"]}
 
 
+def check_web(report):
+    """Inventory optional Web prerequisites without running PATH-supplied executables."""
+    from moraine_sdk import host_platform, PLATFORMS
+    required={"openssl":"OpenSSL 3","curl":"HTTPS 下载","mysql_config":"MySQL 8 开发库",
+              "mysqld":"Oracle MySQL 8 服务端","mysql":"MySQL 客户端","nginx":"Nginx TLS 代理"}
+    checks={name:{"path":shutil.which(name),"purpose":purpose} for name,purpose in required.items()}
+    blockers=[name for name,check in checks.items() if not check["path"]]
+    if host_platform() not in PLATFORMS:blockers.append("unsupported-platform")
+    if sys.version_info[:2] not in ((3,11),(3,12)):blockers.append("python-3.11-or-3.12")
+    if report["profiles"]["hosted"]["status"]!="usable":blockers.append("hosted-toolchain")
+    return dict(platform=host_platform(),tools=checks,missing=blockers,
+                scope="PATH inventory only. Run moraine web office-demo to verify the server and database.")
+
+
 def main(argv=None):
     parser=argparse.ArgumentParser(prog="moraine doctor",description=__doc__)
+    parser.add_argument("--web",action="store_true",help="check Web preview prerequisites and return nonzero for missing tools")
     parser.add_argument("--json",action="store_true",help="machine-readable schema v1")
     args=parser.parse_args(argv)
     try:report=diagnose()
@@ -300,8 +315,15 @@ def main(argv=None):
         if args.json:print(json.dumps({'schema_version':1,'error':message},sort_keys=True))
         else:print('moraine doctor: '+message,file=sys.stderr)
         return 1
+    if args.web:report["web"]=check_web(report)
     if args.json:
         print(json.dumps(report,ensure_ascii=False,sort_keys=True,indent=2))
+    elif args.web:
+        web=report["web"]
+        print("Moraine Web · "+web["platform"]+" · Python "+platform.python_version())
+        for k,v in web["tools"].items():print(k+" · "+v["purpose"]+" · "+(v["path"] or "未找到"))
+        if web["missing"]:print("需检查 "+", ".join(web["missing"]))
+        print("仅检查外部工具路径。请用 moraine web office-demo 验证实际环境。")
     else:
         host=report["host"]
         print(f"Moraine doctor: {host['system']} {host['architecture']} · Python {host['python']}")
@@ -317,7 +339,7 @@ def main(argv=None):
         for name,info in report["profiles"].items():
             print(f"profile/{name}: {info['status']} · {info['detail']}")
         print("No installs, downloads, guest boot or IDE launch.")
-    return 0
+    return int(args.web and bool(report["web"]["missing"]))
 
 
 if __name__=="__main__":
