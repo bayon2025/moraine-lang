@@ -240,6 +240,11 @@ def run(argv=None):
             if args.template=="zh-office":
                 with (project/"schema.sql").open("a") as sql:
                     sql.write("""
+CREATE TABLE grant_audit (
+ id BIGINT AUTO_INCREMENT PRIMARY KEY,
+ actor INT NOT NULL, account_id INT NOT NULL, team_id INT NOT NULL,
+ created_at TIMESTAMP(6) DEFAULT CURRENT_TIMESTAMP(6)
+) ENGINE=InnoDB;
 CREATE TABLE team_epochs (
  id INT AUTO_INCREMENT PRIMARY KEY,
  team_id INT UNIQUE NOT NULL,

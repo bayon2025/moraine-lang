@@ -168,7 +168,11 @@ class DeploymentTests(unittest.TestCase):
                 self.assertEqual(req("POST","/teams",admin,dict(id=1,name="设计",seats=2))[0],201)
                 outsider=req("POST","/auth/login",other,{})[1]["token"]
                 self.assertEqual(req("POST","/teams",admin,dict(id=2,name="开发",seats=2))[0],201)
-                db.query("INSERT INTO moraine_fixture.team_grants VALUES (2,1,'A'),(3,2,'B')")
+                grant=dict(id=2,team_id=1)
+                self.assertEqual(req("POST","/grants",read,grant)[0],403)
+                self.assertEqual(req("POST","/grants",admin,grant)[0],201)
+                self.assertEqual(req("POST","/grants",admin,grant)[0],409)
+                self.assertEqual(req("POST","/grants",admin,dict(id=3,team_id=2))[0],201)
                 self.assertEqual(req("GET","/scope",read)[1]["id"],1)
                 self.assertEqual(req("GET","/scope",outsider)[1]["id"],2)
                 for path in ["/teams","/members","/members/team/1","/teams/members/1"]:
@@ -210,7 +214,10 @@ class DeploymentTests(unittest.TestCase):
                 self.assertEqual(req("DELETE","/files/4",admin)[0],200)
                 self.assertEqual(req("GET","/files/4",read)[0],404)
                 self.assertEqual(binary_request("PUT",admin,b"old","/objects/2/1")[0],201)
-                db.query("DELETE FROM moraine_fixture.team_grants WHERE id=3")
+                self.assertEqual(req("DELETE","/grants/3",admin)[0],200)
+                self.assertEqual(req("GET","/scope",outsider)[0],403)
+                self.assertEqual(db.query("SELECT actor,account_id,team_id FROM moraine_fixture.grant_audit ORDER BY id"),
+                                 b"1\t2\t1\n1\t3\t2\n1\t3\t0\n")
                 self.assertEqual(binary_request("GET",outsider,None,"/objects/2/1")[0],403)
                 self.assertEqual(req("DELETE","/teams/2",admin)[0],200)
                 self.assertEqual(req("POST","/teams",admin,dict(id=2,name="新团队",seats=1))[0],201)

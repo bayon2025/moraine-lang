@@ -32,6 +32,11 @@ th{color:#56736d;font-weight:500;background:#f3f8f5}#msg{position:sticky;top:0;b
 <form id="members" class="write"><label>编号<input name="id" type="number" min="1" required></label><label>姓名<input name="name" required></label><label>团队编号<input name="team_id" type="number" min="1" required></label><button>添加成员</button></form>
 <table><thead><tr><th>编号</th><th>姓名</th><th>团队编号</th></tr></thead><tbody id="memberRows"></tbody></table>
 <div class="row"><button class="minor" data-step="-1" data-list="members">上一页</button><span id="membersPage"></span><button class="minor" data-step="1" data-list="members">下一页</button></div></section>
+<section class="write"><h2>只读账号授权</h2>
+<p>一个账号限一个团队，改派前请先撤销。</p>
+<form id="grants"><label>账号编号<input name="id" type="number" min="1" max="255" required></label>
+<label>团队编号<input name="team_id" type="number" min="1"></label>
+<button>分配团队</button><button class="danger" value="delete">撤销授权</button></form></section>
 <section id="objects" hidden><h2>团队文件</h2><p>支持 1 字节至 16 MiB。文件由团队编号和文件编号共同定位，只读账号限本人团队。</p>
 <form id="binary"><label>团队编号<input name="team" type="number" min="1" max="2147483647" required></label>
 <label>文件编号<input name="number" type="number" min="1" max="2147483647" required></label>
@@ -96,6 +101,14 @@ for(const form of document.forms)form.onsubmit=e=>{
    await load("teams",1);await load("members",1);return;
   }
   for(const k of ["id","team_id","seats"])if(k in data)data[k]=Number(data[k]);
+  if(form.getAttribute("id")==="grants"){
+   if(remove){
+    if(!confirm("撤销账号 "+data.id+" 的团队权限？"))return;
+    await api("/grants/"+data.id,"DELETE");return "已撤销授权";
+   }
+   if(!data.team_id)throw Error("请填写团队编号");
+   await api("/grants","POST",data);return "已分配团队";
+  }
   if(form.getAttribute("id")==="binary"){
    const method=(e.submitter?.value||"get").toUpperCase();
    const url="/objects/"+Number(data.team)+"/"+Number(data.number);
