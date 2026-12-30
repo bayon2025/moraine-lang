@@ -96,6 +96,9 @@ class OrmTests(unittest.TestCase):
         extended=self.root/"parent.json"
         extended.write_text(self.cli("orm","query",SAMPLE/"models.json","--model","订单","--name","owner",
                             "--zh","查询客户订单","--version","0.1.1","--where","用户编号.姓名","--any","金额分>=","--any","编号"))
+        doc=json.loads(extended.read_text())
+        doc["models"][1]["queries"][-1].update(project={"title":"user_id.name"},groups=[["user_id",["id",">"]]])
+        extended.write_text(json.dumps(doc))
         self.cli("orm","generate",extended,"-o","generated")
         self.cli("new","shop","--template","zh-orm")
         with fixture.running() as db:
@@ -121,12 +124,12 @@ export fn moraine_main(argc:i32)->i32 {
     if c<=0 || db.begin(c)!=0 {return 2;}
     using text=string_utf8();if !str_append(text,"中文' ? --"){return 3;}
     if orm.User_create(c,1,borrow text)!=1 || orm.User_create(c,1,borrow text)>=0 {return 4;}
-    if orm.Order_create(c,5,1,borrow text,3i64)!=1 || orm.Order_create(c,7,1,borrow text,4i64)!=1 {return 5;}
+    if orm.Order_create(c,5,1,borrow text,3i64)!=1 || orm.Order_create(c,7,1,borrow user,4i64)!=1 {return 5;}
     if orm.Order_create(c,6,2,borrow text,1i64)>=0 {return 6;}
     if orm.User_delete(c,1)>=0 || orm.Order_delete(c,42)!=0 {return 7;}
     using missing=orm.Order_find(c,42);
     match move missing {ok(item){return 8;} err(e){if e!=2u8 {return 9;}}}
-    using result=orm.Order_query_owner(c,borrow text,4i64,99,20,0);
+    using result=orm.Order_query_owner(c,borrow text,4i64,99,1,99,20,0);
     match move result {
         ok(page){match io.write_chunk(1,borrow page,len(page)){ok(n){}err(e){return 10;}}}
         err(e){return 11;}

@@ -59,7 +59,18 @@ int moraine_mysql_sql_params(const char *sql,size_t len){
             }
         }else{
             s=projection;
-            if(list(&s,IDENT)<0)return -1;
+            int columns=0;
+            do {
+                if(++columns>8)return -1;
+                if(take(&s,'(')){
+                    if(!KW(&s,"SELECT")||!take(&s,IDENT)||!KW(&s,"FROM")||
+                       !take(&s,IDENT)||!KW(&s,"WHERE")||!KW(&s,"id")||
+                       !take(&s,'=')||!take(&s,IDENT)||!KW(&s,"LIMIT")||
+                       s.kind!=NUMBER||s.n!=1||s.sql[s.start]!='1')return -1;
+                    next(&s);
+                    if(!take(&s,')'))return -1;
+                }else if(!take(&s,IDENT))return -1;
+            }while(take(&s,','));
         }
         if(!KW(&s,"FROM")||!take(&s,IDENT))return -1;
         if(KW(&s,"WHERE")){

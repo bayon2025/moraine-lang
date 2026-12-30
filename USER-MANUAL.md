@@ -283,3 +283,7 @@ moraine project lock --project ./app
 ## 0.155.0 · 支持替换空闲 MySQL 池并淘汰事务失败连接
 
 std:mysql.pool_replace(pool,socket,user,password,schema,count) 先新建后关闭旧池，需要足够空槽。返回正数后改用新池。提交结果不明时先对账，禁止自动重放。
+
+## 0.156.0 · 支持外键投影和多个 OR 条件组
+
+命名查询可加 `“project”`（JSON 使用英文引号）如 {"project":{"title":"user_id.name"},"groups":[["user_id",["id",">"]]}。同类型列替换输出，不改表。组内 OR、组间 AND，至多七个条件。

@@ -84,7 +84,7 @@ def validate(schema):
         require(isinstance(queries,list) and len(queries)<=8, "expected up to 8 queries per model")
         methods=set()
         for q in queries:
-            require(isinstance(q,dict) and set(q)-{"sort","any"}=={"name","zh","where","order"}, "invalid query")
+            require(isinstance(q,dict) and set(q)-{"sort","any","project","groups"}=={"name","zh","where","order"}, "invalid query")
             check_name(q["name"],r"[a-z][a-z0-9_]{0,30}")
             check_name(q["zh"],r"[一-鿿]{1,12}")
             require(not methods.intersection((q["name"],q["zh"])), "duplicate query")
@@ -94,6 +94,19 @@ def validate(schema):
             alternatives=q.get("any",[])
             require(isinstance(alternatives,list) and ("any" not in q or len(alternatives)>=2)
                     and len(keys)+len(alternatives)<=7,"OR group needs at least two terms and at most seven total filters")
+            groups=q.get("groups",[])
+            require(isinstance(groups,list) and all(isinstance(g,list) and len(g)>=2 for g in groups),
+                    "expected OR groups")
+            alternatives=alternatives+[key for group in groups for key in group]
+            require(len(keys)+len(alternatives)<=7,"too many conditions")
+            project=q.get("project",{})
+            require(isinstance(project,dict),"invalid projection")
+            for dest,src in project.items():
+                require(isinstance(src,str) and "." in src and dest in names and dest!="id","invalid projection")
+                field,parent=filter_field(m,seen,src)
+                fk=src.split(".")[0]
+                require(field and field["type"]==filter_field(m,seen,dest)[0]["type"] and
+                        not any(f["name"]==fk for f in parent["fields"]),"ambiguous or incompatible projection")
             filters=set()
             for pos,key in enumerate(keys+alternatives):
                 require(isinstance(key,str) or (isinstance(key,list) and len(key)==2 and
@@ -446,15 +459,19 @@ def generate_model(m, models):
     return move result;'''
         yield public(name+"_summary","统计"+zh,conn+[("id","i32")],TEXT,body)
 
+    custom={}
     pages=[("_page","分页查询"+zh,[], "id","20",[])]
     for field in m["fields"]:
         pages.append(("_by_"+field["name"],"按"+field["zh"]+"查询"+zh,[field["name"]],"id","20",[]))
     for q in m.get("queries",[]):
         sort=q.get("sort","id")
         ordering=sort+" "+q["order"].upper()+(",id ASC" if sort!="id" else "")
+        custom["_query_"+q["name"]]=q
         pages.append(("_query_"+q["name"],q["zh"],q["where"],ordering,None,q.get("any",[])))
     for suffix,label,filters,direction,limit,alternatives in pages:
-        filters=[condition(k) for k in filters+alternatives]
+        options=custom.get(suffix,{})
+        groups=([alternatives] if alternatives else [])+options.get("groups",[])
+        filters=[condition(k) for k in filters+[k for group in groups for k in group]]
         clauses,params=[],[]
         for i,(k,op) in enumerate(filters):
             field,parent=filter_field(m,models,k)
@@ -463,13 +480,19 @@ def generate_model(m, models):
                 term=k.split(".")[0]+" IN (SELECT id FROM "+parent["table"]+" WHERE "+term+")"
             clauses.append(term)
             params.append(("filtervalue" if limit else "v"+str(i),field["type"]))
-        if alternatives:
-            start=len(filters)-len(alternatives)
-            clauses[start:]=["("+" OR ".join(clauses[start:])+")"]
+        end=len(filters)
+        for group in reversed(groups):
+            start=end-len(group)
+            clauses[start:end]=["("+" OR ".join(clauses[start:end])+")"]
+            end=start
         where=" WHERE "+" AND ".join(clauses) if clauses else ""
         params.append(("offset","i32"))
         inputs=params[:]
-        sql=f"SELECT {columns} FROM {table}{where} ORDER BY {direction} LIMIT "
+        selected=keys.copy()
+        for dest,src in options.get("project",{}).items():
+            field,parent=filter_field(m,models,src)
+            selected[keys.index(dest)]=f"(SELECT {field['name']} FROM {parent['table']} WHERE id={src.split('.')[0]} LIMIT 1)"
+        sql=f"SELECT {','.join(selected)} FROM {table}{where} ORDER BY {direction} LIMIT "
         if limit:
             query=prepare(sql+limit+" OFFSET ?",bad)
         else:
