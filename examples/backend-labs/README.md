@@ -4,7 +4,7 @@
 
 ## 新建项目
 
-已核验并安装 Moraine 0.130.0（安装及可信源见[后端入门](../../BACKEND-TUTORIAL.md)）。准备 Python 3.11/3.12、原生编译工具链、Oracle MySQL 8.x 开发库和服务端、OpenSSL；HTTPS 另需受维护的 Nginx。无需 clone SDK 或编辑 SDK 文件。
+已核验并安装 Moraine 0.130.1（安装及可信源见[后端入门](../../BACKEND-TUTORIAL.md)）。准备 Python 3.11/3.12、原生编译工具链、Oracle MySQL 8.x 开发库和服务端、OpenSSL；HTTPS 另需受维护的 Nginx。无需 clone SDK 或编辑 SDK 文件。
 
 在独立工作目录中执行，确保 PATH 上 `moraine` 是刚核验的安装版本：
 

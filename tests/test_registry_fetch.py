@@ -235,6 +235,20 @@ class FetchTests(unittest.TestCase):
             self.assertEqual((self.cache/'index.json').read_bytes(),index)
             self.assertEqual((self.app/'moraine.lock').read_bytes(),lock)
         self.assertEqual(self.cmd(CLI,'project','run','--locked','--project',self.app),b'value=42\n')
+    def test_retry_only_transient_disconnect_once(self):
+        from http.client import RemoteDisconnected
+        from moraine_fetch import Fetcher
+        client=Fetcher('example.invalid',443,'/',None,None)
+        with patch.object(client,'_once',side_effect=[RemoteDisconnected(),b'ok']) as request:
+            self.assertEqual(client.get('index.json',100),b'ok')
+            self.assertEqual(request.call_count,2)
+        with patch.object(client,'_once',side_effect=ConnectionResetError) as request:
+            with self.assertRaises(ConnectionResetError):client.get('index.json',100)
+            self.assertEqual(request.call_count,2)
+        with patch.object(client,'_once',side_effect=ssl.SSLCertVerificationError) as request:
+            with self.assertRaises(ssl.SSLCertVerificationError):client.get('index.json',100)
+            self.assertEqual(request.call_count,1)
+
     def test_dns_policy_without_any_external_lookup(self):
         import sys,socket
         sys.path.insert(0,str(ROOT))
@@ -247,6 +261,16 @@ class FetchTests(unittest.TestCase):
             with self.assertRaises(ValueError):pin_ipv4('example.invalid',443,False)
         with patch('moraine_fetch.socket.getaddrinfo',return_value=[answer('8.8.8.8')]) as resolve:
             self.assertEqual(pin_ipv4('example.invalid',443,False)[3],('8.8.8.8',443));resolve.assert_called_once()
+        from moraine_online import site_address
+        fixed=site_address(dict(url='https://bayon2025.github.io/moraine-lang',loopback=False))
+        self.assertIsNone(site_address(dict(url='https://other.github.io/moraine-lang',loopback=False)))
+        with patch('moraine_fetch.socket.getaddrinfo',return_value=[answer('198.18.0.81')]):
+            with self.assertRaises(ValueError):pin_ipv4('example.invalid',443,False)
+            with self.assertRaises(ValueError):pin_ipv4('example.invalid',443,False,'127.0.0.1')
+            self.assertEqual(pin_ipv4('bayon2025.github.io',443,False,fixed)[3],(fixed,443))
+        for other in ('10.0.0.1','8.8.8.8','127.0.0.1'):
+            with patch('moraine_fetch.socket.getaddrinfo',return_value=[answer('198.18.0.81'),answer(other)]):
+                with self.assertRaises(ValueError):pin_ipv4('bayon2025.github.io',443,False,fixed)
         for url in ['https://user@host.test','https://host.test:0','https://host.test:/a','https://host.test//a',
                     'https://host.test/a%2fb','https://[::1]/','https://127.0.0.1/']:
             with self.assertRaises(ValueError):origin(url,False,None)

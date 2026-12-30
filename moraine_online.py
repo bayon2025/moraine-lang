@@ -22,6 +22,14 @@ ERRORS = (ValueError, OSError, subprocess.TimeoutExpired, http.client.HTTPExcept
 REPO = "moraine"
 
 
+def site_address(config):
+    # Only the official, fixed GitHub Pages channel has a known fallback.
+    # Other publishers and manual registry URLs always use strict public DNS.
+    if config["url"] == "https://bayon2025.github.io/moraine-lang" and not config["loopback"]:
+        return "185.199.108.153"
+    return None
+
+
 def channel(root):
     folder = sdk.directory(sdk.root_path(root) / "channel")
     config = parse_json(read_file(folder, "source.json", 8192))
@@ -39,7 +47,7 @@ def refresh(folder, config):
     ca = folder / "ca.pem" if config["loopback"] else None
     try:
         return fetch(config["url"] + "/registry", folder / "trust.json", folder / "cache",
-                     ca, config["loopback"])
+                     ca, config["loopback"], public_fallback=site_address(config))
     except http.client.HTTPException as exc:
         raise ValueError("malformed registry response") from exc
 
@@ -87,7 +95,7 @@ def bootstrap():
             public = Path(tmp) / "sdk.pem"
             public.write_bytes(keys["sdk"])
             sdk.install(args.root, config["url"] + "/sdk", public, config["sdk"], version,
-                        args.ca_file, args.allow_loopback, upgrade=True,
+                        args.ca_file, args.allow_loopback, upgrade=True, public_fallback=site_address(config),
                         prepare_channel=lambda root: prepare(root, config, keys, args.ca_file))
         print("Signed packages ready. Run moraine search or moraine registry sync.")
         return 0
@@ -100,7 +108,7 @@ def upgrade(root, version, preview):
     folder, config = channel(root)
     sdk.install(root, config["url"] + "/sdk", folder / "sdk.pem", config["sdk"], version,
                 folder / "ca.pem" if config["loopback"] else None, config["loopback"],
-                upgrade=True, preview=preview)
+                upgrade=True, preview=preview, public_fallback=site_address(config))
 
 
 def sync():

@@ -65,10 +65,18 @@ def wall_deadline(seconds):
 def public_ip(ip):
     return ip.is_global and not ip.is_multicast and not ip.is_reserved and not ip.is_unspecified and not ip.is_loopback and not ip.is_link_local
 
-def pin_ipv4(host,port,allow_loopback):
+def pin_ipv4(host,port,allow_loopback,public_fallback=None):
     # Resolve once and validate every candidate; connect only to checked sockaddr, preserving TLS SNI.
     answers=socket.getaddrinfo(host,port,socket.AF_INET,socket.SOCK_STREAM, socket.IPPROTO_TCP)
     require(1<=len(answers)<=32,'HTTPS DNS result count outside limit')
+    # Never dial synthetic DNS results. A pinned site can supply its real public
+    # address for this specific condition. Mixed/private results still fail.
+    if public_fallback and not allow_loopback:
+        synthetic=ipaddress.ip_network("198.18.0.0/15")
+        if all(ipaddress.IPv4Address(a[4][0]) in synthetic for a in answers):
+            ip=ipaddress.IPv4Address(public_fallback)
+            require(public_ip(ip),'non-public HTTPS fallback refused')
+            return socket.AF_INET,socket.SOCK_STREAM,socket.IPPROTO_TCP,(str(ip),port)
     checked=[]
     for family,kind,proto,_,address in answers:
         ip=ipaddress.IPv4Address(address[0])
@@ -104,6 +112,14 @@ class Fetcher:
         require(name in (INDEX,SIGNATURE) or re.fullmatch(r'[0-9a-f]{64}\.morpkg',name),'unapproved download path')
         return self._get(name,limit,'Moraine-registry/0.49')
     def _get(self,name,limit,user_agent):
+        # A CDN may close an idle or newly opened connection. Retry a single
+        # idempotent GET against the same pinned address within the outer deadline.
+        # Never retry bad HTTP status, malformed content, TLS trust or signature failures.
+        try:
+            return self._once(name,limit,user_agent)
+        except (http.client.RemoteDisconnected,ConnectionResetError,BrokenPipeError,ssl.SSLEOFError):
+            return self._once(name,limit,user_agent)
+    def _once(self,name,limit,user_agent):
         # The caller must validate the fixed relative filename before entering.
         require(re.fullmatch(r'[A-Za-z0-9_.-]+',name) and name not in ('.','..'),'unapproved download path')
         conn=http.client.HTTPSConnection(self.host,self.port,timeout=IO_TIMEOUT,context=self.context)
@@ -134,14 +150,14 @@ class Fetcher:
         finally:conn.close()
 
 
-def fetch(url,trust_path,cache,ca=None,allow_loopback=False):
+def fetch(url,trust_path,cache,ca=None,allow_loopback=False,*,public_fallback=None):
     # Validate trust and target before any network request.
     trust,der=trust_file(trust_path);active(trust)
     host,port,path=origin(url,allow_loopback,ca);context=tls_context(ca)
     with tempfile.TemporaryDirectory(prefix='moraine-https-fetch-') as td:
         stage=Path(td)/'snapshot';stage.mkdir()
         with wall_deadline(MAX_SECONDS):
-            pinned=pin_ipv4(host,port,allow_loopback);client=Fetcher(host,port,path,pinned,context)
+            pinned=pin_ipv4(host,port,allow_loopback,public_fallback);client=Fetcher(host,port,path,pinned,context)
             raw=client.get(INDEX,MAX_INDEX);sig=client.get(SIGNATURE,64)
             index=decode_json(raw);index_shape(index)
             require(canonical(index)==raw and index['repo']==trust['repo'],'repository index identity or canonical encoding mismatch')

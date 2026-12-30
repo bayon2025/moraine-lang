@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## Developer preview 0.130.1 — GitHub Pages connectivity
+
+The original Pages installer was reachable by curl, but synthetic DNS on the release host returned a benchmarking-range address. For this exact official channel only, 0.130.1 uses a known public Pages address when all answers are synthetic. It retains the original HTTPS hostname, TLS verification, signature and digest checks. Other origins, mixed results and private destinations retain the strict policy.
+
 ## Developer preview 0.130.0 — network distribution
 
 Intel macOS, Python 3.11, Clang and OpenSSL 3. The local release, inventory, HTTPS registry and managed SDK modules ran 23 tests. The new online site and dependency modules ran 7 more. All passed without skips. The editor policy suite passed all 3 tests and a matching VSIX was built. These are targeted checks. The full 0.129.0 results below belong to the previous commit.

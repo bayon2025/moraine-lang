@@ -275,14 +275,14 @@ def selftest(target,version):
             require(probe.returncode==0 and probe.stdout.decode("utf-8",errors="replace").strip()==expected,
                     "SDK native self-test failed; inspect prerequisites and keep the previous version")
 
-def signed_fetch(url,key,fingerprint,version,host,state,ca,allow_loopback):
+def signed_fetch(url,key,fingerprint,version,host,state,ca,allow_loopback,public_fallback=None):
     der=public_der(key)
     require(digest_text(fingerprint) and sha(der)==fingerprint,"independent SDK signing-key fingerprint mismatch")
     require(state is None or state["fingerprint"]==fingerprint,"SDK signing key differs from pinned installation state")
     hostname,port,path=origin(url,allow_loopback,ca)
     context=tls_context(ca)
     with wall_deadline(60):
-        client=Fetcher(hostname,port,path,pin_ipv4(hostname,port,allow_loopback),context)
+        client=Fetcher(hostname,port,path,pin_ipv4(hostname,port,allow_loopback,public_fallback),context)
         client.remaining=MAX_INDEX+64+MAX_GZIP+MAX_FILE
         raw=client._get(INDEX,MAX_INDEX,"Moraine-sdk/1")
         signature=client._get(SIGNATURE,64,"Moraine-sdk/1")
@@ -343,7 +343,7 @@ def preview_upgrade(root,state,next_state,version,checksum):
 
 
 def install(root,url,key,fingerprint,version,ca=None,allow_loopback=False,upgrade=False,preview=False,
-            prepare_channel=None):
+            prepare_channel=None,public_fallback=None):
     require(valid_version(version) or (version is None and upgrade),"an explicit SDK version is required")
     host=requirements()
     with manager_root(root,preview) as root:
@@ -351,7 +351,7 @@ def install(root,url,key,fingerprint,version,ca=None,allow_loopback=False,upgrad
         require(not state or state["format"]==1,"use a separate root for signed SDKs")
         current=active(root,state)
         if upgrade and version is not None:check_upgrade(current,version)
-        index,index_sha,row,files=signed_fetch(url,key,fingerprint,version,host,state,ca,allow_loopback)
+        index,index_sha,row,files=signed_fetch(url,key,fingerprint,version,host,state,ca,allow_loopback,public_fallback)
         version=row["version"]
         if upgrade:check_upgrade(current,version)
         next_state={"format":1,"fingerprint":fingerprint,"sequence":index["sequence"],"index_sha256":index_sha,
