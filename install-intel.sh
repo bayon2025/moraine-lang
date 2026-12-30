@@ -38,7 +38,7 @@ cli=$root/$target/bin/moraine
 current=$root/current
 if [ -L "$current" ]; then
   previous=$(readlink "$current")
-  [ "$previous" = "$target" ] || [ "$previous" = "0.161.0/sdk" ] || { echo "Another portable SDK is selected; no change made." >&2; exit 1; }
+  [ "$previous" = "$target" ] || [ "$previous" = "0.161.0/sdk" ] || [ "$previous" = "0.162.0/sdk" ] || { echo "Another portable SDK is selected; no change made." >&2; exit 1; }
 elif [ -e "$current" ]; then
   echo "Existing portable/current is not a Moraine link; no change made." >&2; exit 1
 fi
@@ -63,7 +63,7 @@ for config in "$zdot/.zprofile" "$zdot/.zshrc"; do
     fi
   fi
 done
-if [ "${previous:-}" = "0.161.0/sdk" ]; then
+if [ -n "${previous:-}" ] && [ "$previous" != "$target" ]; then
   switch=$(mktemp -d "$root/.switch.XXXXXXXX")
   trap 'rm -rf "$switch"' EXIT
   ln -s "$target" "$switch/current"
