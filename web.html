@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="在线安装 Moraine 开发者预览版，创建中文项目，从签名仓库获取 Web 和 ORM 扩展。">
+  <title>Web 开发手册 · Moraine 0.139.0 · 开发者预览版</title>
+  <style>
+    :root {
+      --ink: #132f33;
+      --muted: #52666a;
+      --teal: #006b61;
+      --line: #dbe5e3;
+      --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box }
+    body {
+      margin: 0;
+      background: #f9fbf9;
+      color: var(--ink);
+      font: 16px/1.75 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+      -webkit-text-size-adjust: 100%;
+    }
+    a { color: var(--teal); text-underline-offset: 4px }
+    a:hover { text-decoration-thickness: 2px }
+    :focus-visible { outline: 3px solid #d48b26; outline-offset: 4px }
+    header, main, footer { width: min(100% - 48px, 1024px); margin-inline: auto }
+    header, nav, .brand, .bar, .links, footer {
+      display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    }
+    header { height: 80px; border-bottom: 1px solid var(--line) }
+    .brand { gap: 10px; color: var(--ink); font: 700 24px system-ui; letter-spacing: -.8px }
+    nav { font-size: 14px; gap: 28px }
+    nav a, .brand { text-decoration: none }
+    nav a:hover { text-decoration: underline }
+    .hero { position: relative; padding: 52px 0 36px; isolation: isolate }
+    .hero svg { position: absolute; right: 0; bottom: 0; width: 46%; z-index: -1 }
+    .release { color: var(--teal); font-size: 14px; font-weight: 600; letter-spacing: .04em }
+    h1, h2, p, pre, dl, dd, ul { margin: 0 }
+    h1 { margin: 6px 0 12px; font-size: clamp(38px, 6vw, 64px); letter-spacing: -.045em; line-height: 1.25 }
+    h2 { font-size: 23px; letter-spacing: -.025em; line-height: 1.4 }
+    p { color: var(--muted) }
+    .hero p { max-width: 54% }
+    .platform { color: var(--teal); margin-top: 12px; overflow-wrap: anywhere; font: 14px/1.6 var(--mono) }
+    code, pre { font-family: var(--mono) }
+    .terminal { background: #122f33; color: #ecfbf4; border-radius: 14px; overflow: hidden }
+    .bar { padding: 11px 22px; border-bottom: 1px solid #335055; font-size: 14px }
+    .prompt { color: #87e4bd; font: bold 16px var(--mono); margin-right: 10px }
+    button {
+      color: inherit; font: inherit; line-height: 1.4; padding: 8px 14px; cursor: pointer;
+      border-radius: 7px; border: 1px solid #658381; background: #22464a;
+    }
+    button:hover { background: #33595b }
+    pre {
+      padding: 20px 22px; white-space: pre-wrap; overflow-wrap: anywhere;
+      font-size: 14px; line-height: 1.8; tab-size: 2; user-select: all;
+    }
+    .links { margin: 14px 0 0; font-size: 14px; align-items: baseline; flex-wrap: wrap; gap: 8px 16px }
+    .links a { white-space: nowrap }
+    .guide { margin: 44px 0; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 32px }
+    .guide p { margin: 10px 0 14px; font-size: 15px }
+    .guide pre { background: #eaf1ee; border-radius: 10px; color: #164e47 }
+    .guide a { font-weight: 600 }
+    section[id] { scroll-margin-top: 24px; border-top: 1px solid var(--line); padding: 32px 0 }
+    section[id] p { margin-top: 10px; font-size: 15px }
+    section[id] p code { color: var(--ink) }
+    ul {
+      padding: 0; margin: 18px 0 0; list-style: none; display: grid;
+      grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); gap: 0 28px;
+    }
+    li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; font: 14px/1.5 var(--mono) }
+    li code { overflow-wrap: anywhere; color: var(--teal); font-weight: 600 }
+    li span, dt, footer { color: var(--muted) }
+    dl { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 10px 24px; font-size: 14px; margin-top: 18px }
+    dd { align-self: center; font: 14px/1.6 var(--mono); overflow-wrap: anywhere; user-select: all }
+    footer { font-size: 14px; padding: 22px 0 32px; border-top: 1px solid var(--line); flex-wrap: wrap }
+    details { margin-top: 12px }
+    summary { cursor: pointer; color: var(--teal); font-size: 15px }
+    details pre, article pre { background: #eaf1ee; color: #164e47; border-radius: 10px; margin: 14px 0 }
+    .book { display: grid; grid-template-columns: 235px minmax(0,1fr); gap: 48px; padding-block: 40px }
+    aside { position: sticky; top: 20px; align-self: start; max-height: 90vh; overflow: auto }
+    aside a { display: block; padding: 7px 0; text-decoration: none; font-size: 14px }
+    aside a:hover { text-decoration: underline }
+    article { overflow-wrap: anywhere }
+    article h1 { font-size: clamp(28px,4vw,42px) }
+    article h2 { margin: 42px 0 14px; border-top: 1px solid var(--line); padding-top: 24px; scroll-margin-top: 12px }
+    article p { margin: 12px 0; color: var(--ink) }
+    article pre { white-space: pre; overflow-x: auto; user-select: text }
+    article pre button { display: block; margin: 0 0 10px; color: white; font-size: 12px }
+    .scroll { overflow-x: auto }
+    table { border-collapse: collapse; width: 100%; font-size: 14px }
+    th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 8px; min-width: 120px }
+    th { background: #eaf1ee }
+    @media (max-width: 760px) {
+      .book { grid-template-columns: minmax(0,1fr); gap: 22px; padding-block: 20px }
+      aside { position: static; max-height: none }
+      .book aside a { padding: 3px 0 }
+      .guide { grid-template-columns: 1fr; gap: 28px; margin: 32px 0 }
+      .hero { padding: 32px 0 20px }
+      .hero svg { width: 35%; top: 14px; bottom: auto }
+      .hero p { max-width: none; margin-top: 20px }
+      h1 { font-size: clamp(32px, 7.8vw, 48px) }
+      nav { gap: 16px }
+      header { height: 68px }
+      dl { grid-template-columns: 1fr; gap: 2px }
+      dt:not(:first-child) { margin-top: 10px }
+    }
+    @media (max-width: 540px) {
+      header, main, footer { width: calc(100% - 32px) }
+      .brand { font-size: 21px; gap: 6px }
+      .hero svg { top: 32px; width: 30% }
+      .hero p { font-size: 15px; margin-top: 14px }
+      nav a:nth-child(3), nav a:last-child { display: none }
+      .bar { padding: 10px 14px; gap: 8px }
+      button { padding: 9px 12px }
+      pre { padding: 16px 14px; font-size: 13px }
+      .platform { font-size: 13px }
+      footer { gap: 8px 16px }
+    }
+    @media (max-width: 360px) {
+      .hero svg { display: none }
+      nav, header { gap: 10px }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="https://bayon2025.github.io/moraine-lang/">
+      <svg width="36" height="32" viewBox="0 0 36 32" aria-hidden="true">
+        <path fill="#006b61" d="M0 28 13 3l5 10-4 7-1-3-6 11z"/>
+        <path fill="#239488" d="M11 28 24 4l12 24h-8l-4-10-6 10z"/>
+      </svg>
+      Moraine
+    </a>
+    <nav aria-label="站点导航">
+      <a href="index.html">安装 SDK</a>
+      <a href="index.html#registry">扩展仓库</a>
+      <a href="index.html#verify">校验信息</a>
+      <a href="https://github.com/bayon2025/moraine-lang">GitHub ↗</a>
+    </nav>
+  </header>
+  <main class="book"><aside><b>Web · v0.139.0</b><a href="#ch1">1. 安装和确认环境</a><a href="#ch2">2. 第一个中文接口（无数据库）</a><a href="#ch3">3. 后台工程组织</a><a href="#ch4">4. 新增事项模型、读写接口</a><a href="#ch5">5. 专用数据库与私有配置</a><a href="#ch6">6. 运行、登录与验收</a><a href="#ch7">7. 本机 HTTPS 和故障诊断</a><a href="#ch8">8. 从签名仓库添加 Web 和 ORM</a><a href="#ch9">9. 维护者可复验的首次使用闭环</a></aside><article><h1>Moraine Web 开发手册</h1>
+<p>从一个返回 JSON 的中文接口开始，再做一个带角色权限的团队事项后台。前两个章节只用 SDK 和本机工具链。第 3 至 7 章使用专用测试数据库，所有练习请在新目录中完成。第 8 章单独演示网络扩展包。</p>
+<div class="scroll"><table>
+<tr><th>想完成的功能</th><th>从哪里开始</th><th>如何确认</th></tr>
+<tr><td>返回第一条 JSON</td><td>第 2 章，中文路由</td><td>GET /hello 返回 200</td></tr>
+<tr><td>保存并查询事项</td><td>第 3 至 6 章，模型、路由、MySQL</td><td>POST /tasks 返回 201，分页读到新记录</td></tr>
+<tr><td>限制写入权限</td><td>第 6 章，登录和角色</td><td>未登录返回 401，只读用户创建返回 403</td></tr>
+<tr><td>防止重复扣减</td><td>第 6 章，团队名额事务</td><td>重复创建返回 409，剩余名额不变</td></tr>
+<tr><td>本机 TLS 联调</td><td>第 7 章，HTTPS</td><td>验证证书并检查 /ready</td></tr>
+<tr><td>从仓库添加依赖</td><td>第 8 章，签名包</td><td>锁定检查通过</td></tr>
+</table></div>
+<h2 id="ch1">1. 安装和确认环境</h2>
+<p>打开<a href="index.html">安装页</a>，复制适合当前版本的安装命令。在 macOS 或 Linux 上准备 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。</p>
+<pre><code>moraine --version
+moraine doctor
+moraine frontend list</code></pre>
+<p>中文扩展列表应包含 <code>zh .zh installed</code>。新终端找不到命令时执行下行，也可以自行把它加入 zsh 的 ~/.zshrc 或 Bash 的 ~/.bashrc。安装器不会改写启动文件。</p>
+<pre><code>export PATH=&quot;$HOME/.local/share/moraine/sdk/current:$PATH&quot;</code></pre>
+<p>数据库章节需要 Oracle MySQL 8.x 服务端、客户端和开发库（mysql_config），HTTPS 章节还要 Nginx。其他安装方式见<a href="https://github.com/bayon2025/moraine-lang/blob/main/INSTALL.md">安装指南</a>。</p>
+<h2 id="ch2">2. 第一个中文接口（无数据库）</h2>
+<p>新建练习目录；下面所有工程均在 SDK 外。</p>
+<pre><code>mkdir -p &quot;$HOME/moraine-work&quot;
+cd &quot;$HOME/moraine-work&quot;
+moraine new hello-api --template zh-web --port 8765
+cd hello-api
+moraine list
+moraine project build --locked
+./.moraine/server</code></pre>
+<p>在另一终端（服务默认回环，有限请求数与空闲时间）：</p>
+<pre><code>curl --noproxy &#x27;*&#x27; http://127.0.0.1:8765/health
+curl --noproxy &#x27;*&#x27; -H &#x27;Content-Type: application/json&#x27; \
+  -d &#x27;{&quot;姓名&quot;:&quot;小林&quot;,&quot;年龄&quot;:25}&#x27; http://127.0.0.1:8765/users/preview</code></pre>
+<p>两次请求均返回 200。第一条响应是 <code>{&quot;ok&quot;:true}</code>，第二条是 <code>{&quot;姓名&quot;:&quot;小林&quot;,&quot;年龄&quot;:25}</code>。预览接口只校验并返回数据，不写入数据库。按 Ctrl+C 停止服务后，打开 <code>main.zh</code>，找到函数 <code>路由</code>，在它最后一行 <code>返回 请求.错误(404)</code> 前插入以下代码（保留四个空格缩进）。</p>
+<pre><code>    若 请求.匹配路径(&quot;/hello&quot;)
+        若 请求.请求方法() != 1
+            返回 请求.仅读取()
+        设 正文: 文本 = 文本()
+        若 !追加文本(正文, &quot;{\&quot;message\&quot;:\&quot;你好，Moraine\&quot;}&quot;)
+            返回 请求.错误(503)
+        返回 请求.响应(200, 正文)</code></pre>
+<pre><code>moraine zh prepare --project . --locked main.zh
+moraine project build --locked
+./.moraine/server
+# 另一终端:
+curl --noproxy &#x27;*&#x27; http://127.0.0.1:8765/hello</code></pre>
+<p>期望 <code>{&quot;message&quot;:&quot;你好，Moraine&quot;}</code>。带合法 JSON 正文的 POST /hello 返回 405（缺少必要 Content-Type 可能先返回 415）。若端口占用，改 main.zh 中的监听端口再 prepare/build，或监听 0 以使用系统分配的端口。开发模式可用 <code>moraine dev --serve</code> 自动重新编译并重启；重启会丢失进程内状态。</p>
+<h3>读懂路由和响应</h3>
+<p><code>请求.匹配路径</code> 只判断 URL 路径。继续用 <code>请求.请求方法()</code> 限定 GET，方法错误时由 <code>仅读取</code> 返回 405。<code>文本()</code> 新建响应缓冲区，追加失败就提前返回 503。案例使用固定 JSON，处理用户输入时请用结构映射与序列化，避免把输入直接拼进 JSON。</p>
+<p>在服务还在运行的终端旁另开窗口，加上 -i 查看状态行和响应头。下面两次请求应分别得到 405 和 404。</p>
+<pre><code>curl --noproxy &#x27;*&#x27; -i -H &#x27;Content-Type: application/json&#x27; -d &#x27;{}&#x27; http://127.0.0.1:8765/hello
+curl --noproxy &#x27;*&#x27; -i http://127.0.0.1:8765/missing</code></pre>
+<h2 id="ch3">3. 后台工程组织</h2>
+<p>安装好 Oracle MySQL 8.x 后，先运行 <code>moraine web admin-demo</code>。它使用独立临时数据库，自动清理，不读取现有数据库连接。练习用自己的专用空数据库；下面将真正增加一张模型表和两个 API。</p>
+<pre><code>cd &quot;$HOME/moraine-work&quot;
+moraine new team-api --template zh-admin
+cd team-api
+moraine web routes --list
+moraine project check --locked</code></pre>
+<div class="scroll"><table>
+<tr><th>文件</th><th>用途</th></tr>
+<tr><td>main.zh</td><td>中文业务代码、接口和服务入口；日常编辑这里</td></tr>
+<tr><td>main.mor</td><td>中文前端生成英文核心代码；不要手改</td></tr>
+<tr><td>models.json</td><td>ORM 模型描述</td></tr>
+<tr><td>schema.sql</td><td>初始化数据库的 DDL（只用于空数据库）</td></tr>
+<tr><td>routes.json</td><td>旧式显式路由表；中文接口声明自动进入生成区</td></tr>
+<tr><td>moraine.json</td><td>项目入口、能力和依赖版本</td></tr>
+<tr><td>moraine.lock</td><td>依赖与源文件哈希；不要手改</td></tr>
+<tr><td>vendor/</td><td>局部扩展源码；不要手改已经锁定的包</td></tr>
+<tr><td>.moraine/</td><td>项目编译输出</td></tr>
+</table></div>
+<h2 id="ch4">4. 新增事项模型、读写接口</h2>
+<p>在 <code>models.json</code> 的 models 数组末尾加一个对象（注意逗号），把顶部 version 从 0.14.0 改为 0.15.0，这是练习工程自己的 ORM 包版本。</p>
+<pre><code>{&quot;name&quot;:&quot;Task&quot;,&quot;zh&quot;:&quot;事项&quot;,&quot;table&quot;:&quot;tasks&quot;,&quot;objects&quot;:true,&quot;fields&quot;:[
+  {&quot;name&quot;:&quot;title&quot;,&quot;zh&quot;:&quot;标题&quot;,&quot;type&quot;:&quot;text&quot;},
+  {&quot;name&quot;:&quot;priority&quot;,&quot;zh&quot;:&quot;优先级&quot;,&quot;type&quot;:&quot;i32&quot;}
+]}</code></pre>
+<p>生成、核验新包和 DDL：</p>
+<pre><code>moraine orm generate models.json -o generated
+moraine package verify generated/orm.morpkg</code></pre>
+<p>把 <code>moraine.json</code> 中 dependencies.orm 的 version 改为 <code>0.15.0</code>；保留 path 为 <code>vendor/orm</code>。将旧供应包先移到工程外的新备份路径（若备份已存在，请先另选路径）。安装命令不会覆盖原目录。</p>
+<pre><code>mv vendor/orm ../team-api-orm-0.14.0-backup
+moraine package install --alias orm generated/orm.morpkg
+cp generated/schema.sql schema.sql
+moraine project lock</code></pre>
+<p>上面的 lock 在还没有修改中文代码时重锁已审核的新依赖。已有数据库不得再次运行 schema.sql，应先生成并审核增量迁移；参见<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/orm/README.md">ORM 迁移教程</a>。</p>
+<p>现在在 main.zh 中 <code># moraine web routes begin</code> 标记之前（不要改生成区）添加：</p>
+<pre><code>结构 事项资料 映射 模型.Task
+    编号: 整数 映射 &quot;id&quot; 校验 正数
+    标题: 文本 映射 &quot;title&quot; 校验 字节范围(1, 64)
+    优先级: 整数 映射 &quot;priority&quot; 校验 整数范围(1, 5)
+
+接口 获取 &quot;/tasks&quot; 事项列表
+    使用 登录验证
+    使用 权限验证(&quot;团队查看&quot;)
+    返回 统一分页 事项资料
+
+接口 提交 &quot;/tasks&quot; 创建事项
+    使用 登录验证
+    使用 管理员验证
+    设 事项 = 请求.严格解析为&lt;事项资料&gt;()
+    返回 事项资料.创建(事项)
+</code></pre>
+<p>每次新增接口，先生成路由，再准备和编译：</p>
+<pre><code>moraine web routes --write
+moraine web routes --check
+moraine zh prepare --project . --locked main.zh
+moraine project build --locked</code></pre>
+<p><code>统一分页</code> 返回 items、total、page 等分页数据。这里继续使用模板中已有的只读权限名，所有已登录人员可读、管理员可写；这不是按记录所有人授权。ID、标题、优先级经过严格解析及范围检查。</p>
+<h2 id="ch5">5. 专用数据库与私有配置</h2>
+<p>SDK 的本机数据库能力要求 <strong>canonical 私有 Unix socket</strong>：socket 与其直接父目录均由当前普通用户拥有，父目录权限 0700。系统 MySQL 的共享 /tmp/mysql.sock、mysql 用户拥有的 socket 或 TCP 连接不符合本模板的约束，不要通过 chmod、chown 或切换 root 来放宽它。</p>
+<h3>启动一个独立练习数据库</h3>
+<p>准备 Oracle MySQL 8.x 的 mysqld、mysql、mysql_config 和 OpenSSL；<code>command -v mysqld</code> 必须找到实际安装的 8.x。以下脚本只创建自己的全新临时数据目录、私有 socket 和专用练习库，不连接、不启动、不停止已有 MySQL 实例，不监听 TCP。脚本不需要 sudo，保持当前普通登录用户执行。练习结束后停止并清除自己的临时数据库；需要持久化数据的正式开发请另行设计受支持的私有实例，勿直接套用这个销毁式脚本。</p>
+<p>在已生成 schema.sql 的 team-api 工程目录，将下面保存为 <code>course-db.sh</code>，执行 <code>bash course-db.sh</code>，保持此终端打开。所有宿主配置、登录路径和临时数据均独立。脚本中的初始密码为空的 root 仅用于引导独占私有 socket，不能用于共享主机或公网；应用使用随机密码及仅练习库 DML 权限的 course_api。</p>
+<pre><code>#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+test &quot;$(id -u)&quot; -ne 0 || { echo &quot;请用普通用户运行&quot;; exit 1; }
+test -f schema.sql || { echo &quot;请在已生成 schema.sql 的工程目录运行&quot;; exit 1; }
+mysql_config --version | grep -E &#x27;^8[.]&#x27;
+mysqld_path=$(python3 -c &#x27;import pathlib,shutil; print(pathlib.Path(shutil.which(&quot;mysqld&quot;)).resolve(strict=True))&#x27;)
+basedir=$(dirname &quot;$(dirname &quot;$mysqld_path&quot;)&quot;)
+mysql_path=&quot;$basedir/bin/mysql&quot;
+test -x &quot;$mysql_path&quot;
+&quot;$mysqld_path&quot; --no-defaults --version | grep -E &#x27;Ver 8[.]&#x27;
+work=$(mktemp -d /tmp/moraine-course-db.XXXXXX)
+work=$(cd &quot;$work&quot; &amp;&amp; pwd -P)
+chmod 700 &quot;$work&quot;
+dbpid=&quot;&quot;
+cleanup() {
+  if [[ -n &quot;$dbpid&quot; ]] &amp;&amp; kill -0 &quot;$dbpid&quot; 2&gt;/dev/null; then
+    kill -TERM &quot;$dbpid&quot; || true
+    for ((tries=0; tries&lt;60; tries++)); do
+      kill -0 &quot;$dbpid&quot; 2&gt;/dev/null || break
+      sleep 0.5
+    done
+    if kill -0 &quot;$dbpid&quot; 2&gt;/dev/null; then kill -KILL &quot;$dbpid&quot; || true; fi
+    wait &quot;$dbpid&quot; || true
+  fi
+  # work 仅为本次 mktemp 创建的专用练习目录。
+  rm -rf -- &quot;$work&quot;
+}
+trap cleanup EXIT
+trap &#x27;exit 130&#x27; INT
+trap &#x27;exit 143&#x27; TERM HUP
+mkdir -m 700 &quot;$work/data&quot; &quot;$work/home&quot; &quot;$work/temp&quot;
+socket=&quot;$work/course.sock&quot;
+python3 -c &#x27;import os,sys; assert len(os.fsencode(sys.argv[1])) &lt; 104, &quot;socket path too long&quot;&#x27; &quot;$socket&quot;
+export HOME=&quot;$work/home&quot;
+export MYSQL_TEST_LOGIN_FILE=&quot;$work/home/isolated-login.cnf&quot;
+export TMPDIR=&quot;$work/temp&quot;
+opts=(--no-defaults &quot;--basedir=$basedir&quot; &quot;--datadir=$work/data&quot;
+      --skip-networking --mysqlx=OFF --skip-log-bin)
+&quot;$mysqld_path&quot; &quot;${opts[@]}&quot; --initialize-insecure &quot;--log-error=$work/init.log&quot;
+&quot;$mysqld_path&quot; &quot;${opts[@]}&quot; &quot;--socket=$socket&quot; &quot;--pid-file=$work/mysqld.pid&quot; \
+  &quot;--log-error=$work/server.log&quot; &quot;--tmpdir=$work/temp&quot; \
+  --innodb-buffer-pool-size=32M --max-connections=12 --performance-schema=OFF \
+  --skip-name-resolve --secure-file-priv=NULL --local-infile=OFF --event-scheduler=OFF &amp;
+dbpid=$!
+admin=(&quot;$mysql_path&quot; --no-defaults --protocol=SOCKET &quot;--socket=$socket&quot;
+       --user=root --skip-password --batch --raw --skip-column-names --connect-timeout=2)
+ready=0
+for ((attempt=0; attempt&lt;120; attempt++)); do
+  kill -0 &quot;$dbpid&quot; 2&gt;/dev/null || { tail -n 15 &quot;$work/server.log&quot;; exit 1; }
+  if [[ -S &quot;$socket&quot; ]] &amp;&amp; identity=$(&quot;${admin[@]}&quot; --execute=&#x27;SELECT @@socket,@@datadir,@@skip_networking&#x27; 2&gt;/dev/null); then
+    expected=$(printf &#x27;%s\t%s/\t1&#x27; &quot;$socket&quot; &quot;$work/data&quot;)
+    [[ &quot;$identity&quot; == &quot;$expected&quot; ]] || { echo &quot;实例身份核验失败&quot;; exit 1; }
+    ready=1
+    break
+  fi
+  sleep 0.5
+done
+[[ &quot;$ready&quot; = 1 ]] || { echo &quot;练习实例启动超时&quot;; exit 1; }
+python3 -c &#x27;import os,stat,sys; p=sys.argv[1]; d=os.stat(os.path.dirname(p)); s=os.stat(p); assert os.path.realpath(p)==p and stat.S_ISSOCK(s.st_mode) and d.st_uid==s.st_uid==os.getuid() and stat.S_IMODE(d.st_mode)==0o700&#x27; &quot;$socket&quot;
+password=$(openssl rand -hex 32)
+printf &quot;CREATE DATABASE moraine_course CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;\nCREATE USER &#x27;course_api&#x27;@&#x27;localhost&#x27; IDENTIFIED BY &#x27;%s&#x27;;\nGRANT SELECT,INSERT,UPDATE,DELETE ON moraine_course.* TO &#x27;course_api&#x27;@&#x27;localhost&#x27;;\n&quot; &quot;$password&quot; | &quot;${admin[@]}&quot;
+&quot;${admin[@]}&quot; moraine_course &lt; schema.sql
+printf &#x27;\n练习数据库已就绪，仅本机私有 socket。\nsocket=%s\nuser=course_api\npassword=%s\nschema=moraine_course\n&#x27; &quot;$socket&quot; &quot;$password&quot;
+unset password
+printf &#x27;请保持终端打开；关闭 API 后，在这里按 Enter 停止并销毁本次练习库。\n&#x27;
+read -r _</code></pre>
+<p>从输出取得 socket、密码、用户名、库名，在另一个终端继续 API 配置；不要把密码复制到仓库、聊天或截图。数据仅用于练习。退出前先关闭 API（见第 6、7 节），再回到数据库终端按 Enter；脚本只关闭自身启动的 PID 并清理本次 mktemp 目录。下一次执行会新建空数据库和不同 socket、密码，需要重新填写配置。若您已有满足上述私有 socket 条件的独立开发实例，可手工建一个空数据库、创建仅有 DML 权限的运行账号并导入 schema.sql；不要使用已有业务库或长期 root 连接。</p>
+<p>生成两个应用登录凭据：</p>
+<pre><code>moraine web account-token --id 1 --role admin
+moraine web account-token --id 2 --role reader</code></pre>
+<p>命令显示随机原始 login_token 与 account 摘要。只将 account 对象复制到私有配置；原始 login_token 在密码管理器保存，不入 Git 或配置。以下用私人目录，先限制权限再编辑：</p>
+<pre><code>mkdir -p &quot;$HOME/.config/moraine-course&quot;
+chmod 700 &quot;$HOME/.config/moraine-course&quot;
+(umask 077; touch &quot;$HOME/.config/moraine-course/admin.json&quot;)
+chmod 600 &quot;$HOME/.config/moraine-course/admin.json&quot;</code></pre>
+<p>用编辑器填写 JSON（占位必须替换）。配置文件在工程之外，并使用实际 canonical 路径：<code>cd &quot;$HOME/.config/moraine-course&quot; &amp;&amp; pwd -P</code> 返回的绝对目录，再拼接 /admin.json；不得用符号链接作为配置文件。若 HOME 本身是符号链接，下文启动命令中的路径也用该 canonical 绝对路径替换。</p>
+<pre><code>{
+  &quot;socket&quot;: &quot;/实际路径/mysql.sock&quot;,
+  &quot;user&quot;: &quot;course_api&quot;,
+  &quot;password&quot;: &quot;&lt;数据库专用账号密码&gt;&quot;,
+  &quot;schema&quot;: &quot;moraine_course&quot;,
+  &quot;accounts&quot;: [
+    {&quot;id&quot;:1,&quot;role&quot;:&quot;admin&quot;,&quot;token_sha256&quot;:&quot;&lt;第一个命令的64字符摘要&gt;&quot;},
+    {&quot;id&quot;:2,&quot;role&quot;:&quot;reader&quot;,&quot;token_sha256&quot;:&quot;&lt;第二个命令的64字符摘要&gt;&quot;}
+  ]
+}</code></pre>
+<p>此方案用于随机高熵服务令牌，不支持自选人类密码；请勿把 SHA-256 当作密码 KDF。</p>
+<h2 id="ch6">6. 运行、登录与验收</h2>
+<pre><code>./.moraine/admin &quot;$HOME/.config/moraine-course/admin.json&quot;</code></pre>
+<p>首行显示实际监听端口（模板默认 0 自动分配）。另开终端，设置 base（下面端口替换为实际值），先检查服务存活与数据库就绪。模板 /ready 检查团队和成员表，不是对任意自定义模型的全量探测；本教程还会调用新 API 验证事项表。部署仅限本机单用户；HTTP curl 命令行头可能被同权限本机进程读取，勿在共享主机上使用真实凭据。</p>
+<pre><code>base=http://127.0.0.1:实际端口
+curl --noproxy &#x27;*&#x27; &quot;$base/health&quot;
+curl --noproxy &#x27;*&#x27; &quot;$base/ready&quot;</code></pre>
+<p>使用原始 login_token 登录（下面 read 命令避免写入 shell 历史；不要显示 xtrace、保存实际令牌到命令记录或截图）。会话 token 在响应中，复制到临时变量；有效期 900 秒。</p>
+<pre><code>set +x
+printf &#x27;管理员 login_token: &#x27;
+read -r -s LOGIN_TOKEN; printf &#x27;\n&#x27;
+SESSION=$(curl --noproxy &#x27;*&#x27; -sS -H &quot;Authorization: Bearer $LOGIN_TOKEN&quot; \
+  -H &#x27;Content-Type: application/json&#x27; -d &#x27;{}&#x27; &quot;$base/auth/login&quot; |
+  python3 -c &#x27;import json,sys; print(json.load(sys.stdin)[&quot;token&quot;])&#x27;)
+unset LOGIN_TOKEN
+curl --noproxy &#x27;*&#x27; -H &quot;Authorization: Bearer $SESSION&quot; \
+  -H &#x27;Content-Type: application/json&#x27; -d &#x27;{&quot;id&quot;:1,&quot;title&quot;:&quot;实现接口&quot;,&quot;priority&quot;:2}&#x27; &quot;$base/tasks&quot;
+curl --noproxy &#x27;*&#x27; -H &quot;Authorization: Bearer $SESSION&quot; &quot;$base/tasks?page=1&amp;limit=10&quot;</code></pre>
+<p>期望创建 201、分页 200，非法优先级或额外字段 400；无会话 401；reader 创建 403。用同一会话运行团队与成员事务：</p>
+<pre><code>curl --noproxy &#x27;*&#x27; -H &quot;Authorization: Bearer $SESSION&quot; \
+  -H &#x27;Content-Type: application/json&#x27; -d &#x27;{&quot;id&quot;:1,&quot;name&quot;:&quot;研发组&quot;,&quot;seats&quot;:2}&#x27; &quot;$base/teams&quot;
+curl --noproxy &#x27;*&#x27; -H &quot;Authorization: Bearer $SESSION&quot; \
+  -H &#x27;Content-Type: application/json&#x27; -d &#x27;{&quot;id&quot;:1,&quot;team_id&quot;:1,&quot;name&quot;:&quot;小林&quot;}&#x27; &quot;$base/members&quot;
+curl --noproxy &#x27;*&#x27; -H &quot;Authorization: Bearer $SESSION&quot; \
+  -H &#x27;Content-Type: application/json&#x27; -d &#x27;{&quot;id&quot;:1,&quot;team_id&quot;:1,&quot;name&quot;:&quot;重复成员&quot;}&#x27; &quot;$base/members&quot;
+curl --noproxy &#x27;*&#x27; -H &quot;Authorization: Bearer $SESSION&quot; &quot;$base/teams&quot;</code></pre>
+<p>首次创建成功；第二次成员 ID 冲突返回 409，扣减名额和创建成员整个事务回滚，所以团队剩余名额为 1。源码中的 加入团队 函数即“扣减名额 + 新增成员”，事务失败返回失败分支；不是靠前端手工补偿。业务中需要为新的多步写入实现同样显式事务。</p>
+<pre><code>curl --noproxy &#x27;*&#x27; -H &quot;Authorization: Bearer $SESSION&quot; \
+  -H &#x27;Content-Type: application/json&#x27; -d &#x27;{}&#x27; &quot;$base/auth/logout&quot;
+unset SESSION</code></pre>
+<h3>复用连接与检查故障</h3>
+<p>先停止前面的服务。在新建的 0.139.0 团队后台中，以下命令打开进程复用和有界排队。服务重启后需要重新登录。先读 /ready，再在同一会话连续读取 /tasks，确认结果一致。</p>
+<pre><code>MORAINE_WORKER_REUSE=1 MORAINE_WORKER_QUEUE=1 ./.moraine/admin &quot;$HOME/.config/moraine-course/admin.json&quot;</code></pre>
+<p>每个工作进程独占一个连接池，每次借出前检查连接，归还时清理事务。数据库断开后请求可能返回 503。恢复数据库后再次查询 /ready。对于提交结果未知的写入，先核对业务记录再决定如何处理。练习数据库退出就会清空，不能用于持久化。详见<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/web/README.md">连接与排队设置</a>。</p>
+<h3>按团队属性筛选成员</h3>
+<p>在 team-api 中生成另一份候选模型。按团队名和成员编号下界筛选，保持原始 models.json 不变。下例承接第 4 章的 0.15.0 版本。</p>
+<pre><code>moraine orm query models.json --model 成员 --name by_team --zh 按团队名筛选成员 --version 0.16.0 \
+  --where 团队编号.名称 --where &#x27;编号&gt;=&#x27; --sort 编号 &gt; filtered.json
+moraine orm generate filtered.json -o filtered</code></pre>
+<p>点号左边是当前模型的外键字段，右边是父表字段。生成的查询依次接收连接、团队名称、编号下界、每页条数和偏移量。值通过参数绑定传入，只返回成员列。请先检查生成物，需要使用时再按第 4 章更新包和锁文件。</p>
+<h2 id="ch7">7. 本机 HTTPS 和故障诊断</h2>
+<p>关闭直接 HTTP 服务。准备受信 CA 签发的 localhost 证书、匹配私钥，私钥 0600，文件在工程外。安装并验证受维护的 Nginx 和 OpenSSL。使用真实文件位置替换变量：</p>
+<p>只想试用本机 HTTPS、没有自己的 CA 时，用以下独立<strong>测试专用</strong>证书流程（在项目外创建新目录；不会写系统 CA 或真实证书）：</p>
+<pre><code>tls_dir=$(mktemp -d)
+chmod 700 &quot;$tls_dir&quot;
+(
+  umask 077
+  cd &quot;$tls_dir&quot;
+  openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj &#x27;/CN=Moraine test only CA&#x27; \
+    -addext &#x27;basicConstraints=critical,CA:TRUE&#x27; -keyout ca-key.pem -out ca.pem
+  openssl req -newkey rsa:2048 -nodes -subj &#x27;/CN=localhost&#x27; -keyout key.pem -out cert.csr
+  printf &#x27;subjectAltName=DNS:localhost\nbasicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n&#x27; &gt; ext.cnf
+  openssl x509 -req -in cert.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial \
+    -out cert.pem -days 1 -extfile ext.cnf
+)
+CERT=&quot;$tls_dir/cert.pem&quot;
+KEY=&quot;$tls_dir/key.pem&quot;
+CA=&quot;$tls_dir/ca.pem&quot;</code></pre>
+<pre><code>moraine web serve --project . --config &quot;$HOME/.config/moraine-course/admin.json&quot; \
+  --cert &quot;$CERT&quot; --key &quot;$KEY&quot; --ca &quot;$CA&quot; --hostname localhost --port 8443
+# 另开终端
+curl --cacert &quot;$CA&quot; --noproxy &#x27;*&#x27; https://localhost:8443/health
+curl --cacert &quot;$CA&quot; --noproxy &#x27;*&#x27; https://localhost:8443/ready</code></pre>
+<p>使用上述变量启动 serve，另一终端需要将 CA 指向同一个目录下的 ca.pem，再执行 curl。练习完成、服务停止后删除该次专用临时目录；切勿把这组私钥或测试 CA 用于生产。不要用 -k 绕过验证。详见<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/web/README.md#https-本机安全部署">HTTPS 部署边界</a>。真实公网需要额外隔离、身份系统、审计、证书管理与持续运维，当前不保证。</p>
+<div class="scroll"><table>
+<tr><th>问题</th><th>排查</th></tr>
+<tr><td>找不到 moraine / 版号错误</td><td>检查安装器打印 PATH、command -v moraine、moraine versions</td></tr>
+<tr><td>无编译器或 mysql_config</td><td>moraine doctor，按操作系统安装受支持依赖</td></tr>
+<tr><td>路由变化或锁过期</td><td>路由变化先 routes --write；普通中文源码 prepare --locked；显式修改依赖后审阅并 project lock</td></tr>
+<tr><td>400/401/403</td><td>检查字段类型、必填项、当前会话令牌和角色</td></tr>
+<tr><td>409</td><td>查询业务状态，检查 ID 冲突或名额；不要自动重复非幂等写入</td></tr>
+<tr><td>503</td><td>检查 /health 与 /ready、socket、运行账号权限、schema；并行业务槽有限</td></tr>
+<tr><td>TLS 验证错误</td><td>检查 CA、证书链和 localhost 主机名；不要跳过验证</td></tr>
+</table></div>
+<p>后续：阅读 <a href="https://github.com/bayon2025/moraine-lang/blob/main/CHINESE.md">中文语法</a>、<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/web/README.md">Web/会话与权限</a>、<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/orm/README.md">ORM/迁移</a>、<a href="https://github.com/bayon2025/moraine-lang/blob/main/PACKAGES.md">包开发与发布</a>、<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/vue-records/README.md">Vue 3 同源开发联调示例</a>。教程中的后端代码与模板使用相同普通扩展机制。官方签名仓库提供预览包，暂未开放社区自助发布。</p>
+<h2 id="ch8">8. 从签名仓库添加 Web 和 ORM</h2>
+<p>在线安装已配置官方仓库。新建一个空项目练习依赖管理，避免与前面模板自带的本地包混用。同步需要联网，之后可在有效缓存中查询。先预览变更，再写入依赖与锁文件。</p>
+<pre><code>cd &quot;$HOME/moraine-work&quot;
+moraine new extension-api --zh
+cd extension-api
+moraine registry sync
+moraine search web
+moraine add web --dry-run
+moraine add web
+moraine add orm
+moraine list
+moraine project check --locked</code></pre>
+<p>安装包不会自动授予网络或数据库权限。仓库的 orm 是示例模型，自己的业务表按第 4 章生成。MySQL 驱动由标准库提供。中文前端跟随 SDK 独立下载和校验，普通扩展包不能替换编译器插件。自建仓库和独立信任配置见<a href="https://github.com/bayon2025/moraine-lang/blob/main/REGISTRY.md">签名仓库教程</a>。</p>
+<h2 id="ch9">9. 维护者可复验的首次使用闭环</h2>
+<p>在隔离测试机准备 Oracle MySQL 8.x、Nginx、OpenSSL、Python 和工具链，在已审阅的 SDK 根执行：</p>
+<pre><code>PYTHONPATH=tests python3 -m unittest -v test_sdk_online.SignedSDKTests.test_first_backend_from_online_install</code></pre>
+<p>测试先生成<strong>合成</strong>发行密钥、私有 TLS 服务和版本化 SDK，在全新 HOME 中从 HTTPS 下载并安装，随后从另一套已签名扩展快照联网获取 Web/ORM，再做真实 MySQL 查询、事项接口、事务、权限与 HTTPS。缺关键依赖则失败，不把跳过算作完整验收。测试只使用临时数据并清理，不能替代公开真实发行服务器的验收。发布前应由独立人员按真实部署地址再次安装并验收。</p>
+<p>完成入门后，从<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/backend-labs/README.md">工单与预算后端实验</a>创建两个有不同业务模型的独立工程，练习原子状态流转和避免超支的事务。</p></article></main><footer>
+    <span>Moraine · v0.139.0</span>
+    <a href="https://github.com/bayon2025/moraine-lang">GitHub 源码与文档 ↗</a>
+  </footer>
+  <script>
+    document.querySelectorAll("pre > code").forEach(command => {
+      const primary = command.id === "command";
+      const button = primary ? document.getElementById("copy") : document.createElement("button");
+      if (!primary) {
+        if (!command.closest("article, details")) return;
+        command.before(button);
+      }
+      const label = primary ? "复制命令" : "复制代码";
+      button.hidden = false;
+      button.textContent = label;
+      let reset;
+      button.addEventListener("click", async () => {
+        clearTimeout(reset);
+        try {
+          await navigator.clipboard.writeText(command.textContent);
+          button.textContent = "已复制";
+        } catch {
+          window.getSelection().selectAllChildren(command);
+          button.textContent = "请手动复制";
+        }
+        reset = setTimeout(() => { button.textContent = label }, 3000);
+      });
+    });
+  </script>
+</body>
+</html>

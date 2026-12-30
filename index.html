@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="在线安装 Moraine 开发者预览版，创建中文项目，从签名仓库获取 Web 和 ORM 扩展。">
-  <title>安装 Moraine 0.130.1 · 开发者预览版</title>
+  <title>安装 Moraine 0.139.0 · 开发者预览版</title>
   <style>
     :root {
       --ink: #132f33;
@@ -74,7 +74,27 @@
     dl { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 10px 24px; font-size: 14px; margin-top: 18px }
     dd { align-self: center; font: 14px/1.6 var(--mono); overflow-wrap: anywhere; user-select: all }
     footer { font-size: 14px; padding: 22px 0 32px; border-top: 1px solid var(--line); flex-wrap: wrap }
+    details { margin-top: 12px }
+    summary { cursor: pointer; color: var(--teal); font-size: 15px }
+    details pre, article pre { background: #eaf1ee; color: #164e47; border-radius: 10px; margin: 14px 0 }
+    .book { display: grid; grid-template-columns: 235px minmax(0,1fr); gap: 48px; padding-block: 40px }
+    aside { position: sticky; top: 20px; align-self: start; max-height: 90vh; overflow: auto }
+    aside a { display: block; padding: 7px 0; text-decoration: none; font-size: 14px }
+    aside a:hover { text-decoration: underline }
+    article { overflow-wrap: anywhere }
+    article h1 { font-size: clamp(28px,4vw,42px) }
+    article h2 { margin: 42px 0 14px; border-top: 1px solid var(--line); padding-top: 24px; scroll-margin-top: 12px }
+    article p { margin: 12px 0; color: var(--ink) }
+    article pre { white-space: pre; overflow-x: auto; user-select: text }
+    article pre button { display: block; margin: 0 0 10px; color: white; font-size: 12px }
+    .scroll { overflow-x: auto }
+    table { border-collapse: collapse; width: 100%; font-size: 14px }
+    th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 8px; min-width: 120px }
+    th { background: #eaf1ee }
     @media (max-width: 760px) {
+      .book { grid-template-columns: minmax(0,1fr); gap: 22px; padding-block: 20px }
+      aside { position: static; max-height: none }
+      .book aside a { padding: 3px 0 }
       .guide { grid-template-columns: 1fr; gap: 28px; margin: 32px 0 }
       .hero { padding: 32px 0 20px }
       .hero svg { width: 35%; top: 14px; bottom: auto }
@@ -90,7 +110,7 @@
       .brand { font-size: 21px; gap: 6px }
       .hero svg { top: 32px; width: 30% }
       .hero p { font-size: 15px; margin-top: 14px }
-      nav a:last-child { display: none }
+      nav a:nth-child(3), nav a:last-child { display: none }
       .bar { padding: 10px 14px; gap: 8px }
       button { padding: 9px 12px }
       pre { padding: 16px 14px; font-size: 13px }
@@ -113,6 +133,7 @@
       Moraine
     </a>
     <nav aria-label="站点导航">
+      <a href="web.html">Web 手册</a>
       <a href="#registry">扩展仓库</a>
       <a href="#verify">校验信息</a>
       <a href="https://github.com/bayon2025/moraine-lang">GitHub ↗</a>
@@ -132,49 +153,62 @@
         <path fill="#0d5751" d="m245 240 60-34 45-12 6-62 52 39 34-7 38-36v112z"/>
         <path fill="#123e40" d="m280 240 85-12 16-15 54-5 45-26v58z"/>
       </svg>
-      <div class="release">开发者预览版 · v0.130.1</div>
+      <div class="release">开发者预览版 · v0.139.0</div>
       <h1>安装 Moraine</h1>
-      <p>无需克隆源码或预装 SDK。准备好 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl，即可在终端运行下方命令。</p>
+      <p>用中文编写 Web API，从第一个 JSON 接口到 MySQL 事务。<a href="web.html">阅读 Web 开发手册 →</a></p>
       <div class="platform">darwin-arm64, darwin-x86_64, linux-x86_64</div>
     </div>
     <section aria-label="在线安装">
       <div class="terminal">
         <div class="bar">
-          <span><span aria-hidden="true" class="prompt">&gt;_</span>在线安装 SDK</span>
+          <span><span aria-hidden="true" class="prompt">&gt;_</span>在线安装 SDK · Bash / Zsh</span>
           <button id="copy" type="button" hidden aria-live="polite">复制命令</button>
         </div>
-        <pre><code id="command">(
+        <pre><code id="command">(set -o pipefail &amp;&amp; curl -qfsS https://bayon2025.github.io/moraine-lang/install.sh | sh) &amp;&amp; export PATH=&quot;$HOME/.local/share/moraine/sdk/current:$PATH&quot;</code></pre>
+      </div>
+      <div class="links">
+        <p>环境要求 · Python 3.11 或 3.12、Clang、OpenSSL 3、curl</p>
+        <a href="https://bayon2025.github.io/moraine-lang/install.pyz" download>下载安装器 ↓</a>
+      </div>
+      <p>快速安装会执行<a href="install.sh">本站脚本</a>，并为当前终端设置 PATH。<a href="web.html#ch1">新终端配置</a></p>
+      <details>
+        <summary>手动校验安装器</summary>
+        <p>通过独立可信渠道核对<a href="#verify">安装器 SHA-256</a> 及下方命令中的摘要，再运行命令。</p>
+        <pre><code>(
+  for tool in curl python3 clang openssl; do
+    command -v &quot;$tool&quot; &gt;/dev/null || { echo &quot;Moraine: missing $tool&quot; &gt;&amp;2; exit 1; }
+  done
+  python3 -I -S -c &#x27;import sys; sys.exit(sys.version_info[:2] not in ((3,11),(3,12)))&#x27; ||
+    { echo &quot;Moraine: Python 3.11 or 3.12 required&quot; &gt;&amp;2; exit 1; }
   d=$(mktemp -d) || exit 1
   trap &#x27;rm -rf &quot;$d&quot;&#x27; EXIT
   cd &quot;$d&quot; || exit 1
   curl -q -fsS --proto &#x27;=https&#x27; --max-time 90 https://bayon2025.github.io/moraine-lang/install.pyz -o install.pyz &amp;&amp;
-  python3 -I -S -c &#x27;import hashlib,sys; sys.exit(hashlib.sha256(open(&quot;install.pyz&quot;,&quot;rb&quot;).read()).hexdigest() != &quot;f7d377c97d4ea1a8f74e55c265b0e835a7a7f5f31b78023c90ef606402da126f&quot;)&#x27; &amp;&amp;
+  python3 -I -S -c &#x27;import hashlib,sys; sys.exit(hashlib.sha256(open(&quot;install.pyz&quot;,&quot;rb&quot;).read()).hexdigest() != &quot;938b5d1204f6d60c050707ba14a4cec08309ac5576c9738a73c2a9b580c5e8ff&quot;)&#x27; ||
+    { echo &quot;Moraine: download or SHA-256 verification failed&quot; &gt;&amp;2; exit 1; }
   python3 -E -s -S -B -X pycache_prefix=/dev/null install.pyz
 ) &amp;&amp; export PATH=&quot;$HOME/.local/share/moraine/sdk/current:$PATH&quot;</code></pre>
-      </div>
-      <div class="links">
-        <p>运行前请通过独立可信渠道核对<a href="#verify">安装器 SHA-256</a>。命令中的 PATH 设置仅对当前终端生效。</p>
-        <a href="https://bayon2025.github.io/moraine-lang/install.pyz" download>下载安装器 ↓</a>
-      </div>
+      </details>
     </section>
     <div class="guide">
       <section>
-        <h2>创建第一个中文项目</h2>
-        <p>中文前端按 SDK 锁定的版本独立下载。用 <code>--zh</code> 创建项目。</p>
-        <pre><code>moraine new hello --zh
-cd hello
-moraine run</code></pre>
-        <p>看到「你好，世界！」后，打开 <code>main.zh</code> 开始编程。</p>
-        <p><a href="moraine-language-0.130.1.vsix" download>下载 VS Code 扩展</a> · <a href="moraine-language-0.130.1.vsix.sha256">SHA-256</a> · <a href="moraine-language-0.130.1.vsix.sig" download>签名</a></p>
+        <h2>启动中文 Web 服务</h2>
+        <p>在终端创建项目并运行。首次练习只用本机端口。</p>
+        <pre><code>moraine new hello-api --template zh-web --port 8765
+cd hello-api
+moraine project build --locked
+./.moraine/server</code></pre>
+        <p>编辑 <code>main.zh</code>，<a href="web.html#ch2">添加自己的路由 →</a></p>
+        <p><a href="moraine-language-0.139.0.vsix" download>下载 VS Code 扩展</a> · <a href="moraine-language-0.139.0.vsix.sha256">SHA-256</a> · <a href="moraine-language-0.139.0.vsix.sig" download>签名</a></p>
       </section>
       <section>
-        <h2>添加 Web 和 ORM</h2>
-        <p>在 <code>hello</code> 目录同步仓库，查看可用包，再添加项目依赖。</p>
-        <pre><code>moraine registry sync
-moraine search
-moraine add web
-moraine add orm</code></pre>
-        <p>同步完成后，可以离线使用已经校验的缓存包。</p>
+        <h2>测试第一个接口</h2>
+        <p>另开终端检查服务状态，再提交一条 JSON 请求。</p>
+        <pre><code>base=http://127.0.0.1:8765
+curl --noproxy '*' "$base/health"
+curl --noproxy '*' -H 'Content-Type: application/json' \
+  -d '{"姓名":"小林","年龄":25}' "$base/users/preview"</code></pre>
+        <p><a href="web.html#ch4">接入 MySQL 和 ORM →</a> · <a href="web.html#ch8">安装扩展包 →</a></p>
       </section>
     </div>
     <section id="registry">
@@ -186,33 +220,40 @@ moraine add orm</code></pre>
       <h2>校验信息</h2>
       <p>安装器、SDK 和扩展仓库分别列出摘要或公钥指纹。请与发布者在其他可信渠道提供的值对照。</p>
       <dl>
-        <dt>安装器 SHA-256</dt><dd>f7d377c97d4ea1a8f74e55c265b0e835a7a7f5f31b78023c90ef606402da126f</dd>
+        <dt>安装器 SHA-256</dt><dd>938b5d1204f6d60c050707ba14a4cec08309ac5576c9738a73c2a9b580c5e8ff</dd>
         <dt>SDK 公钥指纹</dt><dd>6bc91c2a0a6e3f4fad95b88240bb59997509e26e2b07f4315b21cea31cd83de5</dd>
         <dt>扩展仓库公钥指纹</dt><dd>38c55cc82560d1f7a1c6612b98ddcc821c0cda6d88ba959da77e63190d9e0100</dd>
-        <dt>签名索引有效期至</dt><dd>2027-03-28 00:38 UTC</dd>
+        <dt>签名索引有效期至</dt><dd>2027-03-28 01:19 UTC</dd>
       </dl>
     </section>
   </main>
   <footer>
-    <span>Moraine · v0.130.1</span>
+    <span>Moraine · v0.139.0</span>
     <a href="https://github.com/bayon2025/moraine-lang">GitHub 源码与文档 ↗</a>
   </footer>
   <script>
-    const button = document.getElementById("copy");
-    const command = document.getElementById("command");
-    let reset;
-    button.hidden = false;
-    button.addEventListener("click", async () => {
-      clearTimeout(reset);
-      try {
-        await navigator.clipboard.writeText(command.textContent);
-        button.textContent = "已复制";
-      } catch {
-        const selection = window.getSelection();
-        selection.selectAllChildren(command);
-        button.textContent = "请手动复制";
+    document.querySelectorAll("pre > code").forEach(command => {
+      const primary = command.id === "command";
+      const button = primary ? document.getElementById("copy") : document.createElement("button");
+      if (!primary) {
+        if (!command.closest("article, details")) return;
+        command.before(button);
       }
-      reset = setTimeout(() => { button.textContent = "复制命令" }, 3000);
+      const label = primary ? "复制命令" : "复制代码";
+      button.hidden = false;
+      button.textContent = label;
+      let reset;
+      button.addEventListener("click", async () => {
+        clearTimeout(reset);
+        try {
+          await navigator.clipboard.writeText(command.textContent);
+          button.textContent = "已复制";
+        } catch {
+          window.getSelection().selectAllChildren(command);
+          button.textContent = "请手动复制";
+        }
+        reset = setTimeout(() => { button.textContent = label }, 3000);
+      });
     });
   </script>
 </body>
