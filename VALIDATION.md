@@ -534,3 +534,9 @@ Intel Mac、临时 MySQL、Nginx HTTPS 联测通过。覆盖管理员查询、�
 - 实际 0.160 历史源码生成的旧工程用新版控制台正常读取；新增路由入口正确隐藏。按本手册增量 DDL 在旧库副本创建 member_audit，原记录和名额不变；新模板接入该库后，原有成员真实调动及审计均通过。未修改用户现有数据库。
 - test_deploy、test_admin、test_quickstart 共 29 项全通过；最终成员专项额外复跑通过，SDK smoke 1 项通过，发行归档完整验证 641 个文件。未执行全量套件或远端 CI，未发布本批。
 - 公网 0.159.0 独立安装复核（2026-12-30，Intel Mac，Python 3.11.9 / Apple Clang 14 / OpenSSL 3.6.1）：从 GitHub Pages 下载并核验固定摘要 dbe1885525c9578e82bc94dfa90204b2258e7d01314057cc410f906023be620c 的引导器，空 HOME 下运行官方引导、签名 SDK 与扩展安装、`versions --verify`、新中文工程输出、Web 0.12.0/ORM 0.1.0 签名依赖安装与锁定、独立原生后端 GET /health 和 POST /users/preview 中文 JSON 均通过。无 Git clone、无登录、无本地 SDK 复用；不代表其他架构安装测试已完成。
+
+## 0.161.0 · Intel Mac 公网独立工具链开发者预览
+
+2026-12-30，Intel Mac x86_64，macOS 13。独立包使用已核对官方归档 SHA-256 的 Python 3.12.16 (Astral 20261215)、Zig 0.13.0 和 OpenSSL 3.5.10 LTS。Python 自带 OpenSSL 3.5.10，CLI 从上游同版源码静态构建；不使用旧 0.152 归档中已过支持期的 OpenSSL 3.6.1。保留 Python 上游许可证和 PYTHON.json、Zig 官方 bootstrap 许可证与源码出处（LLVM/Clang/LLD 18.1.7、zlib、zstd）、APSL 2.0（Darwin 头保持原样）、OpenSSL 许可证。原版 Zig 重签会让原生编译崩溃，恢复上游精确字节；其余 Python/OpenSSL 原生二进制 ad-hoc 验签通过，归档发行者 Ed25519 验签通过，不声称 Apple Developer ID 公证。58 个 Python 扩展的实际动态链接依赖及三项工具均只链接 macOS 系统库。
+
+公网 Pages 80494639e04e1df6c744f052355b06442606eebd 实际下载脚本、73,637,275 字节工具链归档、签名及 SDK 引导器。归档 SHA-256 为 4a24f6966f98f86bda7d67f92fc32b33be97b8d7622ed9a84c8d97b2ac08b061，脚本 SHA-256 为 ac2d73fdf617f135791a3fca130af7a9d1ec512681a44127d5f0187d8f3ab501。空 HOME 验证 2,900 文件、归档签名及 SDK/扩展签名，实际安装选择 0.161.0。之后 PATH 仅含独立安装器自身 bin，创建中文项目并运行、添加签名 Web 0.12.0 与 ORM 0.1.0、锁定检查、从模板生成中文 Web 服务器且 GET /health 和 POST /users/preview 真实返回 200，在线升级 dry-run 与版本完整性检查通过。不需要事先安装系统 Python、Clang、OpenSSL 或 Git。系统 MySQL/Nginx 等可选业务运行依赖仍需另备。签名源码 SDK 仍对应 778b2ba，独立工具链为附加发行资产。Apple Silicon、Linux 独立安装及 Apple Developer ID 公证未做验证。

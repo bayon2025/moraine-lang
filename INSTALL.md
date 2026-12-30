@@ -6,6 +6,22 @@
 
 正常开发和 IDE 接入请使用 SDK 中的 `moraine` 启动器；0.126.0 起官方入口与 SDK 自己的 Python 子进程不读取或写入 SDK 字节码缓存，不加载外部 Python 环境路径。[启动器及完整性范围](USER-MANUAL.md#1-安装工具链)。
 
+## Intel Mac 独立安装（推荐，macOS 13+）
+
+签名开发者预览：Intel Mac x86_64，无需自行安装 Python、Clang、OpenSSL，也无需 Git Clone 或登录。使用系统终端、curl、tar 与 SHA-256。独立工具链约 74 MB，包含 Python 3.12.16、Zig 0.13.0、OpenSSL 3.5.10 LTS，Apple Silicon 与 Linux 独立包尚未发布。当前 CLI 包有发行者签名，未做 Apple Developer ID 公证；使用终端安装，不关闭系统安全机制。
+
+~~~sh
+(set -o pipefail && curl -qfsS https://bayon2025.github.io/moraine-lang/install-portable-intel.sh | sh) && export PATH="$HOME/.local/share/moraine/portable/0.161.0/sdk/bin:$PATH"
+~~~
+
+按[从零开发指南](https://bayon2025.github.io/moraine-lang/portable.html)依次进行中文项目、签名扩展和实际 Web API。需要手动核验时，下载脚本并比对可信渠道的 SHA-256：
+
+- 独立安装脚本：`ac2d73fdf617f135791a3fca130af7a9d1ec512681a44127d5f0187d8f3ab501`
+- 便携归档：`4a24f6966f98f86bda7d67f92fc32b33be97b8d7622ed9a84c8d97b2ac08b061`
+- [依赖来源和许可](https://bayon2025.github.io/moraine-lang/portable-intel-provenance.json)
+
+安装到用户独立目录，不改变系统工具或 shell 配置。新终端重新设置 `export PATH="$HOME/.local/share/moraine/portable/0.161.0/sdk/bin:$PATH"`。工具链上面的 SDK 可通过 `moraine upgrade --online` 更新，已安装旧版时可回退。MySQL、Nginx 是后台示例的额外服务依赖，不属于语言核心工具链。
+
 ## 网络安装
 
 在 Bash 或 Zsh 中运行以下一行。它会执行官方 HTTPS 站点脚本，校验安装器、SDK 和扩展，并设置当前终端的 PATH。从 0.151.0 或更早的网络版升级时也请重新运行这一行。新版清单增加了 HTTP 对照实验文件，旧管理器无法核验这些新路径。安装后运行 `moraine versions --verify`，确认当前版本为 0.161.0。
@@ -33,7 +49,7 @@
 
 使用合成 DNS 的网络中，若官方站点的所有 IPv4 解析结果都属于 `198.18.0.0/15`，安装器会连接预设的 GitHub Pages 公网地址 `185.199.108.153`，仍按原域名验证 TLS，继续核对两套签名。手动指定来源和其他站点没有此行为。
 
-**当前公网渠道是源码 SDK**：需要系统已有的 Python、Clang 和 OpenSSL。0.152.0 Intel Mac 独立包的本地验证使用随包工具，不要求用户自行安装这三项；多平台独立包尚未完成发行审核，不能把该验证当成此在线安装器已免依赖。MySQL、Nginx 是后端示例的额外服务依赖。
+**本节是源码 SDK 渠道**：需要系统已有的 Python、Clang 和 OpenSSL。上一节 Intel Mac 独立工具链不要求用户自行安装三项；其他平台独立发行仍待核验。
 
 安装器只含引导程序、已固定的公钥与来源。SDK 核心和中文前端分别下载，签名 SDK 索引与完整文件清单同时约束前端。随后验证扩展仓库，实际编译和运行中文样例，通过后切换 `current`。命令只为本次终端设置 PATH，新终端可再运行下列第一行。
 
@@ -176,11 +192,13 @@ macOS 若缺 Python/clang，请先在官方渠道自行准备并授权安装；d
 5. 业务库：明确在 moraine.json 声明依赖，使用既有本地 .morpkg、签名仓库缓存、resolve、project lock、--locked；不要把第三方源码直接写入SDK。签名 registry 认证包来源/版本和内容，**不能**用来冒称SDK发布归档已有签名。使用者仍须独立审批 capability，安装不执行脚本。
 
 ## 官方 IDE 接入与在线安装候选
-打开项目后检测实际系统/SDK版本和工具链，未安装时明示缺项，再由用户确认选版本、目录以及离线导入或联网下载。当前源码已有独立签名 SDK release index（版本、目标平台、大小、SHA-256、序号/期限、固定发布者信任锚），先验签和校验内容、隔离解包/自检、原子切换已批准版本，保留之前 SDK 以供显式回滚。正式签名分发、密钥轮换/撤销及 IDE 一键接入仍待部署。候选实际命令见 [使用手册](USER-MANUAL.md#12-rustgo-式在线安装候选)。不得绕过系统安装审批、隐式下载或启用AI。IDE中英文项目模板可选，项目锁显式固定SDK/依赖及能力；第三方包按已有签名 registry 规则管理。**这条网络一键安装链尚未公开部署，SDK本身不安装第三方工具。** 源码公开不等于签名二进制发布，不提供未验证发布链接。
+打开项目后检测实际系统/SDK版本和工具链，未安装时明示缺项，再由用户确认选版本、目录以及离线导入或联网下载。当前源码已有独立签名 SDK release index（版本、目标平台、大小、SHA-256、序号/期限、固定发布者信任锚），先验签和校验内容、隔离解包/自检、原子切换已批准版本，保留之前 SDK 以供显式回滚。签名分发已上线；密钥轮换/撤销及 IDE 一键接入仍需完善。候选实际命令见 [使用手册](USER-MANUAL.md#12-rustgo-式在线安装候选)。不得绕过系统安装审批、隐式下载或启用AI。IDE中英文项目模板可选，项目锁显式固定SDK/依赖及能力；第三方包按已有签名 registry 规则管理。**现有网络安装已公开；源码 SDK 不安装外部工具，Intel Mac 独立工具链为另一条渠道。** 源码公开不等于签名二进制发布，不提供未验证发布链接。
 
 0.65 中文项目可调用项目 manifest 显式声明的精确版本 .morpkg 依赖，通过既有普通锁审计；操作见 START.md。编辑后的草稿先 diagnose，不自动生成/保存/锁定；正式 run 需要和已锁 .mor 相同。
 
 ## 独立工具链试用
+
+0.161.0 Intel Mac 公开便携预览已发布，请优先使用本文首节；以下 0.152.0 为历史本地验证，未公开分发。
 
 0.152.0 仅供本机测试，适用于 Intel Mac，目标为 macOS 13。以下命令在保存本地归档与校验文件的目录运行。使用新目录解压，避免覆盖已有文件。
 
@@ -216,4 +234,4 @@ moraine upgrade --online
 moraine rollback
 ~~~
 
-工具链由外部固定摘要认证，SDK 与扩展另验签。回退要求同一环境已有旧版。三个原生构建目标沿用上方工具，Linux 需静态 OpenSSL、独立 Python 和 readelf。手动 CI 的 portable 选项需要预置三套工具目录的专用 runner。尚无公开独立包。
+工具链由外部固定摘要认证，SDK 与扩展另验签。回退要求同一环境已有旧版。三个原生构建目标沿用上方工具，Linux 需静态 OpenSSL、独立 Python 和 readelf。手动 CI 的 portable 选项需要预置三套工具目录的专用 runner。Intel Mac 0.161.0 公开独立预览见本文首节；其他平台尚未公开独立包。

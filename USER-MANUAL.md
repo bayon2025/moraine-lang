@@ -1,6 +1,6 @@
 # Moraine 开发者使用手册
 
-网络安装提供 0.161.0 源码 SDK，需 Python、Clang、OpenSSL 和 curl。[升级与回退](BACKEND-TUTORIAL.md#11-升级与回退)。独立工具链仍处于本地验证阶段。
+网络安装提供 0.161.0 源码 SDK，需 Python、Clang、OpenSSL 和 curl。[升级与回退](BACKEND-TUTORIAL.md#11-升级与回退)。Intel Mac 独立工具链预览已公开：[从零安装](https://bayon2025.github.io/moraine-lang/portable.html)；其他平台尚待验证。
 
 **中文团队工作台** · [网络安装](https://bayon2025.github.io/moraine-lang/)后运行 `moraine doctor --web` 和 `moraine web office-demo`。使用 Oracle MySQL 8 与 Nginx，体验多团队权限、审计、文件传输、账号令牌轮换和原生 API 导出。详见[在线手册第 10 章](https://bayon2025.github.io/moraine-lang/web.html#ch10)。
 

@@ -644,7 +644,7 @@ moraine orm generate selected.json -o selected-models
 
 ## 11. 升级与回退
 
-从 0.151.0 或更早的网络版升级，请在 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行一行安装命令。旧管理器无法识别新增的 HTTP 对照实验文件。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。独立工具链仍在测试。
+从 0.151.0 或更早的网络版升级，请在 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行一行安装命令。旧管理器无法识别新增的 HTTP 对照实验文件。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供[独立工具链预览](https://bayon2025.github.io/moraine-lang/portable.html)，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。
 
 ### 确认版本和扩展
 

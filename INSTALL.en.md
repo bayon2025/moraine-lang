@@ -12,7 +12,7 @@ respectively. The SDK does not bundle the native compiler or a system-level inst
 SDK updates are available through the pinned channel. See the [user and publisher manual](USER-MANUAL.md). An optional local VSIX extension is documented
 in [Editor integration](editors/README.md); Marketplace publication is not claimed.
 
-For a clean machine, see the [GitHub Pages installer](https://bayon2025.github.io/moraine-lang/) and [checksum-pinned command](INSTALL.md#网络安装). Use curl, Python 3.11/3.12, Clang and OpenSSL 3. The separate portable Intel Mac proof bundled these tools; the portable multi-platform distribution is not yet a public release. Run `moraine registry sync` to refresh signed packages or `moraine upgrade --online --dry-run` to preview a signed update.
+For a clean machine, see the [GitHub Pages installer](https://bayon2025.github.io/moraine-lang/) and [checksum-pinned command](INSTALL.md#网络安装). Use curl, Python 3.11/3.12, Clang and OpenSSL 3. The [Intel Mac portable developer preview](https://bayon2025.github.io/moraine-lang/portable.html) is now public for macOS 13+ and bundles Python, the compiler and OpenSSL. Other platforms still use the source SDK. The CLI uses a publisher signature but is not Apple-notarized. Run `moraine registry sync` to refresh signed packages or `moraine upgrade --online --dry-run` to preview a signed update.
 
 From the 0.151.0 or earlier network preview, rerun the [online installer](https://bayon2025.github.io/moraine-lang/) to recognize the new SDK files. Run `moraine versions --verify`, then `moraine doctor --web`. The new `moraine web office-demo` uses Oracle MySQL 8 and Nginx. See the [Web handbook](https://bayon2025.github.io/moraine-lang/web.html#ch10).
 

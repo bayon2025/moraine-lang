@@ -155,3 +155,7 @@ file_changes 和 pin_changes 分别列出源文件及依赖内容摘要的新增
     "$SDK/moraine" registry publish --repo demo --sequence 3 --expires "$EXPIRES" --private-key demo-private.pem --trust publisher.json --previous snapshot2 --output snapshot3 --withdraw number@1.1.0
 
 签名记录保留归档和原摘要，withdrawn 为 true。消费者导入后不再搜索或解析该版本，已锁定的本地 vendor 需自行迁移。后续快照不能恢复同一版本。旧版客户端会拒绝新字段，需先升级。对照历史快照的签名、序号和摘要审计撤回。
+
+## Intel 独立工具链的后续发布
+
+0.161.0 的 Intel Mac 便携归档、归档摘要与签名、`install-portable-intel.sh`、脚本摘要与签名、`portable.html`、`portable-intel-provenance.json` 属于独立工具链发行资产。发布新源码 SDK 时必须保留这些和历史 SDK/VSIX 资产；不要把整站生成器输出直接覆盖删除。若 SDK 版本变化，要更新便携安装器的引导器 SHA-256 和目标 SDK 版本、重新签名脚本并同步摘要与手册；已经签名的便携归档无需重新打包，现有用户可执行 `moraine upgrade --online`。工具链升级或替换第三方工具必须重新完成来源、许可、签名和空 HOME 原生验证。签名 SDK 0.161.0 对应提交 778b2ba，独立发行和文档补充不重新签发同版本 SDK。
