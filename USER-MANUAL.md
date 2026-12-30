@@ -1,5 +1,7 @@
 # Moraine 开发者使用手册
 
+在 Intel Mac 上试用 0.152.0 本地独立 SDK，请按[解压和建项目步骤](INSTALL.md#独立工具链试用)操作。下面的网络安装说明对应 0.151.0。
+
 **中文团队工作台** · [网络安装](https://bayon2025.github.io/moraine-lang/)后运行 `moraine doctor --web` 和 `moraine web office-demo`。使用 Oracle MySQL 8 与 Nginx，体验多团队权限、审计、文件传输、账号令牌轮换和原生 API 导出。详见[在线手册第 10 章](https://bayon2025.github.io/moraine-lang/web.html#ch10)。
 
 **第一次开发后端？** 直接阅读[从零开发后端 API](BACKEND-TUTORIAL.md)：安装、中文接口、MySQL 模型、登录、分页、事务和本机 HTTPS。

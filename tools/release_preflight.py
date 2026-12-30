@@ -9,7 +9,7 @@ sys.path.insert(0,str(ROOT))
 import moraine_release as release
 
 # These are repository-only files, not distributed SDK inputs.
-REPO_ONLY={'.gitattributes','.gitignore','.github/workflows/ci.yml','.github/workflows/release-artifacts.yml'}
+REPO_ONLY={'tools/portable_macos.py','.gitattributes','.gitignore','.github/workflows/ci.yml','.github/workflows/release-artifacts.yml'}
 
 def git_paths(root,*args):
     return set(subprocess.check_output(['git','-C',str(root),'ls-files','-z',*args]).decode('utf-8').split('\0'))-{''}

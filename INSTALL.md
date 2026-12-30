@@ -1,5 +1,29 @@
 # 安装与官方扩展（0.151.0）
 
+## 独立工具链试用
+
+0.152.0 仅供本机测试，适用于 Intel Mac，目标为 macOS 13。以下命令在保存本地归档与校验文件的目录运行。使用新目录解压，避免覆盖已有文件。
+
+```sh
+archive=moraine-0.152.0-darwin-x86_64-portable.tar.gz
+shasum -a 256 -c "$archive.sha256" && mkdir preview && tar -xzf "$archive" -C preview
+export PATH="$PWD/preview/moraine-0.152.0/bin:$PATH"
+moraine --version
+moraine new api --template zh-web --port 18758
+moraine project build --project api --locked
+./api/.moraine/server
+```
+
+在另一终端执行 `curl http://127.0.0.1:18758/health`。用 Ctrl+C 停止服务。关闭原终端即可恢复原 PATH。保留整个解压目录，使用顶层 bin/moraine。内部 sdk/moraine 是源码入口。此包不接入在线升级，系统工具诊断可能不认可包内工具，请以实际编译为准。MySQL 和 Nginx 仍需另备。
+
+维护者可在源码仓库执行下列命令。输入目录需来自可信、干净的独立 CPython 3.12、ziglang 0.13.0 和 OpenSSL 3 安装。打包机需 Apple 开发工具。脚本会先解压验收，输出目录不可有同名包。
+
+```sh
+python3.12 -B tools/portable_macos.py --python-root "$PYTHON_ROOT" --zig-root "$ZIG_ROOT" --openssl-root "$OPENSSL_ROOT" -o dist/moraine-0.152.0-darwin-x86_64-portable.tar.gz
+```
+
+包内包含 Python、Zig 和 OpenSSL 许可文本。摘要用于检查文件一致性。尚待第三方依赖许可核对、发行签名及公证，请勿再分发。以下网络安装仍对应 0.151.0。
+
 **第一次开发后端？** 直接阅读[从零开发后端 API](BACKEND-TUTORIAL.md)：安装、中文接口、MySQL 模型、登录、分页、事务和本机 HTTPS。
 
 [GitHub source installation, extension export and project quickstart / GitHub 安装与实用开发](GETTING-STARTED.md) · [完整使用手册](USER-MANUAL.md)

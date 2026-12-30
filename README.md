@@ -1,5 +1,7 @@
 # Moraine
 
+本地开发版 0.152.0 提供 [Intel Mac 独立工具链试用包](INSTALL.md#独立工具链试用)，可离线编译中文 Web 接口。线上安装仍使用下方预览版。
+
 开发者预览版 0.151.0 支持中文团队工作台、多团队授权、账号令牌轮换、16 MiB 文件传输和原生 API 导出。在线安装后运行 `moraine doctor --web` 检查工具，准备 Oracle MySQL 8 和 Nginx 后运行 `moraine web office-demo`。详见 [Web 手册第 10 章](BACKEND-TUTORIAL.md)。[在线阅读](https://bayon2025.github.io/moraine-lang/web.html#ch10)
 
 **[网络安装 / Install](https://bayon2025.github.io/moraine-lang/)** · [带摘要校验的安装命令](INSTALL.md#网络安装) · [签名扩展仓库](REGISTRY.md)

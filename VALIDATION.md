@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.152.0 Intel Mac 本地工具链
+
+在 macOS 13 x86_64 使用 CPython 3.12.13、Zig 0.13.0 和 OpenSSL 3.6.1。运行 [打包脚本](INSTALL.md#独立工具链试用)后，验收在临时 HOME、空 PATH 和带空格的路径下从归档启动。中文 sum.zh 输出 55，zh-web 锁定构建后 GET /health 与 POST /users/preview 均为 200，中文用户字段往返一致。另用本机沙箱限制读取开发工具和 Homebrew 目录复测。该实验不覆盖全新操作系统、在线升级或其他架构。
+
 ## 0.151.0 开发者预览
 
 [多团队与账号验收](#多团队和账号管理) · [Web 工作台、压测与跨语言对照](#web-工作台性能验收) · [在线手册](https://bayon2025.github.io/moraine-lang/web.html)
