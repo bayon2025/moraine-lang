@@ -275,3 +275,7 @@ moraine project lock --project ./app
 ## 0.153.0 · 支持三平台工具链引导与签名安装
 
 见 INSTALL.md 独立引导环境。使用顶层 bin 入口管理签名版本。
+
+## 0.154.0 · 限制队列等待并增加长压测尾延迟预算
+
+开启 MORAINE_WORKER_QUEUE=1 后可设 MORAINE_QUEUE_MS 为 1 至 100，默认 100。sustained.py 支持 --duration 3600 --rate 4 --rows 3000 --max-p99-ms 500。

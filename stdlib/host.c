@@ -905,6 +905,17 @@ static void reap_workers(void) {
 enum { QUEUE_MAX=4, QUEUE_MS=100 };
 static struct net_slot waiting[QUEUE_MAX];
 static int queued;
+static int queue_budget(void) {
+    const char *v=getenv("MORAINE_QUEUE_MS");
+    if(!v || !*v)return QUEUE_MS;
+    int ms=0;
+    for(;*v;v++) {
+        if(*v<'0'||*v>'9')return QUEUE_MS;
+        ms=10*ms+(*v-'0');
+        if(ms>QUEUE_MS)return QUEUE_MS;
+    }
+    return ms?ms:QUEUE_MS;
+}
 
 static void drop_waiting(int listener) {
     int keep=0;
@@ -971,7 +982,7 @@ static int32_t start_worker(int32_t listener,int32_t token,int32_t limit,int def
             struct net_slot *q=&waiting[queued++];
             *q=*s;
             q->used=limit;
-            q->queued_until=moraine_net_deadline(QUEUE_MS);
+            q->queued_until=moraine_net_deadline(queue_budget());
             s->kind=0;
             metric_event("queue_enter",1,0,0);
             return 1;
