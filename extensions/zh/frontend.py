@@ -38,6 +38,7 @@ MEMBERS = {
                   "创建加密连接池":"pool_open_tls", "开始事务":"begin", "提交":"commit", "回滚":"rollback",
                   "绑定无符号长整数":"bind_u64", "读取无符号长整数":"read_u64", "影响行数":"affected"},
     "std:net": {"监听":"listen", "本机端口":"local_port", "接受连接":"accept",
+                "轮换工作进程":"worker_rotate", "下一工作请求":"worker_next",
                 "分派请求":"worker_dispatch", "结束工作进程":"worker_finish",
                 "等待工作进程":"worker_drain", "记录请求":"worker_log",
                 "连接":"connect", "截止时间":"deadline", "超时":"timed_out", "关闭":"close"},
@@ -2879,6 +2880,10 @@ def complete(text,caret,span=None,resolve=None):
                     if balance==0 and rhs[i]=="." and i+1<len(rhs):steps.append(rhs[i+1])
                 if balance==0 and rhs[-1]==".":
                     return items({k:(2,v) for k,v in chain_hints(steps,relation).items()})
+                if len(rhs)>=3 and rhs[-3] in ("条件","或者") and rhs[-2]=="(":
+                    member=records[model].get(rhs[-1])
+                    if member and member[0]==5:
+                        return items({op:(24,member[1]+" 字段比较") for op in ("==","<","<=",">",">=")})
                 if steps and rhs[-1]=="(" and steps[-1] in ("条件","或者","排序",*AGGREGATES):
                     return items({k:v for k,v in records[model].items() if v[0]==5 and
                                   (steps[-1] not in AGGREGATES or v[1] in ("整数","长整数"))})

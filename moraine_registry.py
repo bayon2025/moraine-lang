@@ -392,9 +392,28 @@ def recover(path,key,fingerprint,confirmed):
         return {'repo':state['repo'],'epoch':state['epoch'],'fingerprint':fingerprint,'sequence':state['sequence']}
 
 
+def review(path,previous):
+    candidate=entry(path)
+    config,files,_,pins,_,_=candidate
+    capabilities=set(config.get("capabilities",[]))
+    prior=set()
+    if previous:
+        old=entry(previous)[0]
+        require(config["name"]==old["name"],"different package name")
+        def version(c):return tuple(map(int,c["package_version"].split(".")))
+        require(version(config)>version(old),"package version must increase")
+        prior=set(old.get("capabilities",[]))
+    return dict(record(candidate),files=sorted(files),dependencies=pins,
+                capabilities=sorted(capabilities),added_capabilities=sorted(capabilities-prior),
+                removed_capabilities=sorted(prior-capabilities))
+
+
 def main(argv):
     parser=argparse.ArgumentParser(prog='moraine registry',description='Explicit signed repository snapshots and optional HTTPS fetch; no scripts or implicit trust.')
     sub=parser.add_subparsers(dest='action',required=True)
+    p=sub.add_parser('review',help='inspect a community archive without installing or executing it')
+    p.add_argument('archive',type=Path)
+    p.add_argument('--previous',type=Path)
     sub.add_parser('sync',help='refresh the pinned online installation registry')
     p=sub.add_parser('fingerprint');p.add_argument('--public-key',type=Path,required=True)
     p=sub.add_parser('trust');p.add_argument('--repo',required=True);p.add_argument('--public-key',type=Path,required=True);p.add_argument('--fingerprint',required=True);p.add_argument('--trust',type=Path,required=True)
@@ -413,6 +432,7 @@ def main(argv):
         if args.action=='sync':
             from moraine_online import sync
             out=sync()
+        elif args.action=='review':out=review(args.archive,args.previous)
         elif args.action=='fingerprint':out={'algorithm':'Ed25519','fingerprint':digest(public_der(args.public_key))}
         elif args.action=='trust':out=create_trust(args.repo,args.public_key,args.fingerprint,args.trust)
         elif args.action=='sign':out=sign_index(args.repo,args.sequence,args.expires,args.private_key,args.archives,args.output,args.epoch)

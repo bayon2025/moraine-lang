@@ -1,5 +1,16 @@
 # Validation ledger / 验证记录
 
+## 0.139.0 Web 开发者预览
+
+Intel macOS，Oracle MySQL 8，复用和排队同时打开。每组 60 秒，3,000 行，4 工作进程，8 个请求一批，每秒 48 次。两组运行时间部分重叠，每组仅测一次。建连事件包含就绪探针，管道指标为尽力记录。停止后未检测到残留连接或进程。
+
+| 场景 | 成功 | 写入对账 | 建连事件 | P95 / P99 |
+|---|---:|---:|---:|---:|
+| 工单 HTTP | 2880/2880 | 576 | 15 | 15.868 / 18.933 ms |
+| 预算 HTTPS | 2880/2880 | 576 | 15 | 24.126 / 43.773 ms |
+
+另用隔离实例检查同一 MySQL 连接编号复用、断连后拒绝写入、新请求替换连接、注销失效、数据库重启与恢复，导出团队和成员两张表并在另一测试库恢复、核对团队记录。未模拟提交瞬间断电。
+
 ## Local 0.131.0 development checks
 
 Intel macOS with isolated Oracle MySQL. Two early HTTP burst runs ended with a transport error. After giving existing streams a bounded readiness turn when the receive limit is reached, the original strict benchmark passed in both labs. Each ran 60 seconds with 3,000 rows, 4 workers, bursts of 8 at 48 attempts/s, 80% reads and 20% writes, queue enabled. No retries, no remaining database sessions or child processes. These single runs do not establish long-term reliability.

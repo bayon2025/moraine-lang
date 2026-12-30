@@ -337,6 +337,28 @@ curl --noproxy '*' -H "Authorization: Bearer $SESSION" \
 unset SESSION
 ```
 
+### 复用连接与检查故障
+
+先停止前面的服务。在新建的 0.139.0 团队后台中，以下命令打开进程复用和有界排队。服务重启后需要重新登录。先读 /ready，再在同一会话连续读取 /tasks，确认结果一致。
+
+```sh
+MORAINE_WORKER_REUSE=1 MORAINE_WORKER_QUEUE=1 ./.moraine/admin "$HOME/.config/moraine-course/admin.json"
+```
+
+每个工作进程独占一个连接池，每次借出前检查连接，归还时清理事务。数据库断开后请求可能返回 503。恢复数据库后再次查询 /ready。对于提交结果未知的写入，先核对业务记录再决定如何处理。练习数据库退出就会清空，不能用于持久化。详见[连接与排队设置](examples/web/README.md)。
+
+### 按团队属性筛选成员
+
+在 team-api 中生成另一份候选模型。按团队名和成员编号下界筛选，保持原始 models.json 不变。下例承接第 4 章的 0.15.0 版本。
+
+```sh
+moraine orm query models.json --model 成员 --name by_team --zh 按团队名筛选成员 --version 0.16.0 \
+  --where 团队编号.名称 --where '编号>=' --sort 编号 > filtered.json
+moraine orm generate filtered.json -o filtered
+```
+
+点号左边是当前模型的外键字段，右边是父表字段。生成的查询依次接收连接、团队名称、编号下界、每页条数和偏移量。值通过参数绑定传入，只返回成员列。请先检查生成物，需要使用时再按第 4 章更新包和锁文件。
+
 ## 7. 本机 HTTPS 和故障诊断
 
 关闭直接 HTTP 服务。准备受信 CA 签发的 localhost 证书、匹配私钥，私钥 0600，文件在工程外。安装并验证受维护的 Nginx 和 OpenSSL。使用真实文件位置替换变量：

@@ -61,7 +61,7 @@ class OrmTests(unittest.TestCase):
         self.assertIn("Order_parent_user_id",source)
         self.assertIn("Order_for_user_id",source)
         for args in (["--where","金额分>=1"],["--where","title OR id"],["--relation","标题"],
-                     ["--sort","缺失"],["--where","金额分","--where","amount="]):
+                     ["--where","用户编号.缺失"],["--where","标题.姓名"],["--sort","缺失"],["--where","金额分","--where","amount="]):
             self.cli(*base,*args,code=1)
 
     def test_named_queries(self):
@@ -93,7 +93,10 @@ class OrmTests(unittest.TestCase):
 
     @unittest.skipUnless(fixture.installed(),"requires installed Oracle MySQL 8")
     def test_real_orm(self):
-        self.cli("orm","generate",SAMPLE/"models.json","-o","generated")
+        extended=self.root/"parent.json"
+        extended.write_text(self.cli("orm","query",SAMPLE/"models.json","--model","订单","--name","owner",
+                            "--zh","查询客户订单","--version","0.1.1","--where","用户编号.姓名","--where","金额分>="))
+        self.cli("orm","generate",extended,"-o","generated")
         self.cli("new","shop","--template","zh-orm")
         with fixture.running() as db:
             db.query("USE moraine_fixture;"+(self.root/"generated/schema.sql").read_text())
@@ -123,7 +126,7 @@ export fn moraine_main(argc:i32)->i32 {
     if orm.User_delete(c,1)>=0 || orm.Order_delete(c,42)!=0 {return 7;}
     using missing=orm.Order_find(c,42);
     match move missing {ok(item){return 8;} err(e){if e!=2u8 {return 9;}}}
-    using result=orm.Order_page(c,1);
+    using result=orm.Order_query_owner(c,borrow text,4i64,20,0);
     match move result {
         ok(page){match io.write_chunk(1,borrow page,len(page)){ok(n){}err(e){return 10;}}}
         err(e){return 11;}

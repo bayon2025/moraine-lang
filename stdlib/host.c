@@ -804,17 +804,97 @@ static void worker_event(int method,int status) {
         do {ignored=write(STDOUT_FILENO,line,(size_t)n);} while(ignored<0 && errno==EINTR && !best_effort);
     }
 }
+/* A private stream per child. One readiness byte grants exactly one job.
+ * Invalidate all inherited session snapshots on session changes. No replay
+ * after sendmsg, including when a child exits before acknowledging the job. */
+static struct lane { int channel, listener, ready; uint64_t since; } lanes[WORKER_MAX];
+static int inbox=-1, jobs;
+static void retire(struct lane *lane) {
+    if(lane->listener)close(lane->channel);
+    memset(lane,0,sizeof *lane);
+}
+int32_t moraine_net_worker_rotate(void) {
+    for(int i=0;i<WORKER_MAX;i++)retire(&lanes[i]);
+    return 0;
+}
+static void check_lane(struct lane *lane) {
+    if(!lane->listener)return;
+    if(lane->ready) {
+        if(monotonic_ms()-lane->since>=600)retire(lane);
+        return;
+    }
+    char ack;
+    ssize_t n=recv(lane->channel,&ack,1,MSG_DONTWAIT);
+    if(n==1 && ack=='R') {
+        lane->ready=1;
+        lane->since=monotonic_ms();
+    } else if(!n || (n<0 && errno!=EINTR && errno!=EAGAIN && errno!=EWOULDBLOCK))retire(lane);
+}
+static void attach_fd(struct msghdr *msg,struct iovec *v,void *control) {
+    msg->msg_iov=v;
+    msg->msg_iovlen=1;
+    msg->msg_control=control;
+    msg->msg_controllen=CMSG_SPACE(sizeof(int));
+}
+union rights_buffer {struct cmsghdr align; unsigned char data[CMSG_SPACE(sizeof(int))];};
+static int handoff(struct lane *lane,struct net_slot *s) {
+    uint32_t length=(uint32_t)s->length;
+    struct iovec v={&length,sizeof length};
+    struct msghdr msg={0};
+    union rights_buffer control={0};
+    attach_fd(&msg,&v,control.data);
+    struct cmsghdr *c=CMSG_FIRSTHDR(&msg);
+    c->cmsg_level=SOL_SOCKET;c->cmsg_type=SCM_RIGHTS;c->cmsg_len=CMSG_LEN(sizeof(int));
+    memcpy(CMSG_DATA(c),&s->fd,sizeof(int));
+    lane->ready=0;
+    if(sendmsg(lane->channel,&msg,MSG_DONTWAIT)!=sizeof length ||
+       send(lane->channel,s->input,length,MSG_DONTWAIT)!=(ssize_t)length) {
+        retire(lane);
+        return NET_IO;
+    }
+    close(s->fd);s->kind=0;
+    metric_event("worker_reuse",1,0,0);
+    return 1;
+}
+int32_t moraine_net_worker_next(int32_t method,int32_t status) {
+    if(!worker_child)return NET_INVALID;
+    finish_metrics(status);
+    worker_event(method,status);
+    if(inbox<0 || status>=500 || ++jobs>=256 || send(inbox,"R",1,0)!=1)return 0;
+    uint32_t length=0;
+    struct iovec v={&length,sizeof length};
+    struct msghdr msg={0};
+    union rights_buffer control={0};
+    attach_fd(&msg,&v,control.data);
+    if(recvmsg(inbox,&msg,MSG_WAITALL)!=sizeof length || !length ||
+       length>sizeof nets[0].input || (msg.msg_flags&MSG_CTRUNC))return 0;
+    struct cmsghdr *c=CMSG_FIRSTHDR(&msg);
+    if(!c || c->cmsg_level!=SOL_SOCKET || c->cmsg_type!=SCM_RIGHTS || c->cmsg_len!=CMSG_LEN(sizeof(int)))return 0;
+    int fd;
+    memcpy(&fd,CMSG_DATA(c),sizeof fd);
+    int token=net_adopt(fd,NET_STREAM);
+    if(token<=0)return 0;
+    struct net_slot *s=net_lookup(token,NET_STREAM);
+    if(recv(inbox,s->input,length,MSG_WAITALL)!=(ssize_t)length)return 0;
+    s->length=length;
+    memset(db_phases,0,sizeof db_phases);
+    worker_started=metrics_active()?metric_clock():0;
+    return token;
+}
 static void reap_workers(void) {
     for (int i=0;i<WORKER_MAX;i++) {
         if (!workers[i]) continue;
+        check_lane(&lanes[i]);
         int status;
         pid_t done;
         do {done=waitpid(workers[i],&status,WNOHANG);} while(done<0 && errno==EINTR);
         if (done==workers[i]) {
             if(!WIFEXITED(status) || WEXITSTATUS(status))metric_event("worker_abnormal_exit",1,1,0);
+            retire(&lanes[i]);
             workers[i]=0;
         } else if(done<0 && errno==ECHILD) {
             metric_event("worker_reap_missing",1,1,0);
+            retire(&lanes[i]);
             workers[i]=0;
         }
     }
@@ -839,7 +919,7 @@ static void drop_waiting(int listener) {
 
 static int take_waiting(int listener,uint64_t now) {
     int live=0;
-    for(int i=0;i<WORKER_MAX;i++)live+=workers[i]!=0;
+    for(int i=0;i<WORKER_MAX;i++)live+=workers[i]!=0 && !(lanes[i].ready && lanes[i].listener==listener);
     for(int i=0;i<queued;i++) {
         struct net_slot *q=&waiting[i];
         if(q->claimed!=listener)continue;
@@ -864,7 +944,7 @@ static int take_waiting(int listener,uint64_t now) {
     return 0;
 }
 
-static int32_t start_worker(int32_t listener,int32_t token,int32_t limit,int defer) {
+static int32_t start_worker(int32_t listener,int32_t token,int32_t limit,int defer,int reuse) {
     if(worker_child || stop_requested || limit<1 || limit>WORKER_MAX) {metric_event("worker_invalid",1,1,0);return NET_INVALID;}
     if(worker_db_initialized) {metric_event("worker_invalid",1,1,0);return NET_INVALID;}
     struct net_slot *l=net_lookup(listener,NET_LISTENER),*s=net_lookup(token,NET_STREAM);
@@ -882,6 +962,9 @@ static int32_t start_worker(int32_t listener,int32_t token,int32_t limit,int def
         metric_event("queue_timeout",1,1,0);
         return NET_LIMIT;
     }
+    reuse=reuse && !s->touched && s->position && s->position==s->length;
+    if(reuse && live<=limit)for(int i=0;i<WORKER_MAX;i++)
+        if(lanes[i].listener==listener && lanes[i].ready)return handoff(&lanes[i],s);
     if(live>=limit || free_slot<0) {
         if(defer && !s->queued_until && !s->touched && s->position && s->position==s->length) {
             if(queued==QUEUE_MAX) {metric_event("queue_full",1,1,0);return NET_LIMIT;}
@@ -897,10 +980,16 @@ static int32_t start_worker(int32_t listener,int32_t token,int32_t limit,int def
         return NET_LIMIT;
     }
     if(fflush(stdout) || fflush(stderr)) {metric_event("worker_flush_failed",1,1,0);return NET_IO;}
+    int pair[2]={-1,-1};
+    if(reuse && socketpair(AF_UNIX,SOCK_STREAM,0,pair))return NET_IO;
     pid_t pid=fork();
-    if(pid<0) {metric_event("worker_fork_failed",1,1,0);return NET_IO;}
+    if(pid<0) {
+        if(reuse){close(pair[0]);close(pair[1]);}
+        metric_event("worker_fork_failed",1,1,0);return NET_IO;}
     if(!pid) {
         worker_child=1;
+        moraine_net_worker_rotate();
+        if(reuse){close(pair[0]);inbox=pair[1];}
         drop_waiting(0);
         worker_started=metrics_active()?metric_clock():0;
         memset(workers,0,sizeof workers);
@@ -914,17 +1003,22 @@ static int32_t start_worker(int32_t listener,int32_t token,int32_t limit,int def
         }
         return 0;
     }
+    if(reuse) {
+        close(pair[1]);
+        lanes[free_slot]=(struct lane){pair[0],listener,0,0};
+    }
     workers[free_slot]=pid;
     close(s->fd);
     s->kind=0;
     return 1;
 }
 int32_t moraine_net_worker_start_bounded(int32_t listener,int32_t token,int32_t limit) {
-    return start_worker(listener,token,limit,0);
+    return start_worker(listener,token,limit,0,0);
 }
 int32_t moraine_net_worker_dispatch(int32_t listener,int32_t token,int32_t limit) {
     const char *setting=getenv("MORAINE_WORKER_QUEUE");
-    return start_worker(listener,token,limit,setting && !strcmp(setting,"1"));
+    const char *reuse=getenv("MORAINE_WORKER_REUSE");
+    return start_worker(listener,token,limit,setting && !strcmp(setting,"1"),reuse && !strcmp(reuse,"1"));
 }
 int32_t moraine_net_worker_start(int32_t listener,int32_t token) {
     return moraine_net_worker_start_bounded(listener,token,WORKER_DEFAULT);
@@ -943,6 +1037,7 @@ int32_t moraine_net_worker_finish(int32_t method,int32_t status) {
  * A killed transaction is not automatically replayed. */
 int32_t moraine_net_worker_drain(void) {
     if(worker_child) return NET_INVALID;
+    moraine_net_worker_rotate();
     uint64_t end=monotonic_ms()+5000u;
     for (;;) {
         reap_workers();
@@ -1185,6 +1280,7 @@ int32_t moraine_net_close(int32_t token) {
     if (!s) return NET_INVALID;
     if (s->kind==NET_LISTENER) {
         drop_waiting(token);
+        for(int i=0;i<WORKER_MAX;i++)if(lanes[i].listener==token)retire(&lanes[i]);
         for (int i=0;i<NET_SLOTS;i++) {
             if (nets[i].kind==NET_STREAM && nets[i].parent==token) {
                 close(nets[i].fd);

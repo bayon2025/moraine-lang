@@ -314,6 +314,40 @@ class AdminTests(unittest.TestCase):
                     proc.wait(timeout=8)
 
     @unittest.skipUnless(fixture.installed(),"Oracle MySQL 8 required")
+    @patch.dict(os.environ, MORAINE_WORKER_REUSE="1", MORAINE_WORKER_QUEUE="1")
+    def test_reuse_disconnect_session_and_restore(self):
+        with shop("zh-admin") as (binary,config,secret,db):
+            with server(binary,config) as port:
+                token=request(port,"POST","/auth/login",secret,{})[1]["token"]
+                team=dict(id=33,name="恢复测试",seats=5)
+                self.assertEqual(request(port,"POST","/teams",token,team)[0],201)
+                def connection():
+                    time.sleep(.04)
+                    return int(db.query("SELECT ID FROM information_schema.processlist WHERE USER='moraine_fixture'"))
+                original=connection()
+                self.assertEqual(request(port,"GET","/teams",token)[1]["items"],[team])
+                self.assertEqual(connection(),original)
+                db.query(f"KILL CONNECTION {original}")
+                self.assertEqual(request(port,"POST","/teams",token,dict(team,id=34))[0],503)
+                self.assertEqual(request(port,"GET","/teams",token)[1]["items"],[team])
+                self.assertNotEqual(connection(),original)
+                self.assertEqual(request(port,"POST","/auth/logout",token,{})[0],200)
+                self.assertEqual(request(port,"GET","/teams",token)[0],401)
+                token=request(port,"POST","/auth/login",secret,{})[1]["token"]
+                self.assertEqual(request(port,"GET","/teams",token)[0],200)
+                db.stop()
+                self.assertEqual(request(port,"GET","/ready")[0],503)
+                db.start()
+                self.assertEqual(request(port,"GET","/teams",token)[1]["items"],[team])
+            opts=["--no-defaults","--protocol=SOCKET",f"--socket={db.sock}","--user=root","--skip-password"]
+            dump=subprocess.run([db.mysql.with_name("mysqldump"),*opts,"--single-transaction","--set-gtid-purged=OFF",
+                "moraine_fixture","teams","team_members"],env=db.env,cwd=db.root,capture_output=True,check=True,timeout=15)
+            db.query("CREATE DATABASE restore_check CHARACTER SET utf8mb4")
+            subprocess.run([db.mysql,*opts,"restore_check"],input=dump.stdout,env=db.env,cwd=db.root,
+                           capture_output=True,check=True,timeout=15)
+            self.assertEqual(db.query("SELECT * FROM restore_check.teams"),db.query("SELECT * FROM moraine_fixture.teams"))
+
+    @unittest.skipUnless(fixture.installed(),"Oracle MySQL 8 required")
     def test_worker_database_offline_start(self):
         with shop("zh-admin") as (binary,config,secret,db):
             db.stop()

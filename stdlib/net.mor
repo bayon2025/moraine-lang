@@ -226,3 +226,8 @@ pub fn worker_start_bounded(listener:i32,token:i32,limit:i32)->i32 {unsafe {retu
 pub fn worker_log(method:i32,status:i32)->i32 {unsafe {return moraine_net_worker_log(method,status);}}
 pub fn worker_finish(method:i32,status:i32)->i32 {unsafe {return moraine_net_worker_finish(method,status);}}
 pub fn worker_drain()->i32 {unsafe {return moraine_net_worker_drain();}}
+
+extern "C" fn moraine_net_worker_rotate()->i32;
+extern "C" fn moraine_net_worker_next(method:i32,status:i32)->i32;
+pub fn worker_rotate()->i32 {unsafe {return moraine_net_worker_rotate();}}
+pub fn worker_next(method:i32,status:i32)->i32 {unsafe {return moraine_net_worker_next(method,status);}}

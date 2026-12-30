@@ -45,6 +45,13 @@ class RegistryTests(unittest.TestCase):
                   *(['--trust',self.trust] if trust else []),*(['--update'] if update else []),code=code)
     def run_app(self):
         return self.cmd(CLI,'project','run','--locked','--project',self.app)
+    def test_community_review(self):
+        report=json.loads(self.cmd(CLI,"registry","review",self.two,"--previous",self.one))
+        self.assertEqual(report["version"],"1.1.0")
+        self.assertEqual(len(report["archive_sha256"]),64)
+        self.assertTrue(report["files"])
+        self.cmd(CLI,"registry","review",self.one,"--previous",self.two,code=1)
+
     def test_signed_search(self):
         self.import_(self.sign("release",1,self.one,self.two))
         cmd=[CLI,"search","number","--cache",self.cache]

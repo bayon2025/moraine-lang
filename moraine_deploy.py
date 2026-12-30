@@ -198,7 +198,7 @@ METRIC_NAMES = frozenset({
     "queue_enter", "queue_ready", "queue_timeout", "queue_full", "queue_shutdown",
     "rate_limit", "pending_capacity", "frame_capacity", "worker_capacity", "worker_fork_failed",
     "worker_invalid", "worker_flush_failed", "worker_abnormal_exit", "worker_reap_missing",
-    "worker_forced_stop", "worker_total", "db_connect", "db_prepare", "db_step",
+    "worker_forced_stop", "worker_reuse", "worker_total", "db_connect", "db_prepare", "db_step",
     "db_commit", "db_rollback", "db_acquire", "db_release"
 })
 

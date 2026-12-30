@@ -27,6 +27,7 @@ class MysqlContractTests(Base):
             ('SELECT COUNT(id) FROM t WHERE (x=? OR x=? OR y=?) AND (z=? OR z=?) LIMIT 1',5),
             ('SELECT COUNT(id),SUM(stock),AVG(stock),MIN(stock),MAX(stock) FROM products WHERE stock>=? LIMIT 1',1),
             ('SELECT COUNT(id),AVG(stock) FROM products LIMIT 1',0),
+            ('SELECT id FROM orders WHERE user_id IN (SELECT id FROM users WHERE name=?) AND amount>=? LIMIT 1',2),
             ('SELECT COUNT(id) FROM users LIMIT 1',0),
             ('SELECT COUNT(id) FROM users WHERE id>=? AND id<=? LIMIT 1',2),
             ('SELECT COUNT(id),SUM(quantity) FROM purchases WHERE user_id=? LIMIT 1',1),
@@ -36,6 +37,9 @@ class MysqlContractTests(Base):
             ('SELECT a,b FROM items LIMIT 128',0),(' select a FROM t WHERE id=? ORDER BY id DESC LIMIT 1 ',1),
             ('INSERT INTO t(a,b,c) VALUES(?,?,?)',3),('UPDATE t SET x=?,y=? WHERE id=?',3),('UPDATE t SET x=x-? WHERE id=? AND x>=?',3),('UPDATE t SET status=? WHERE id=? AND status=?',3),('DELETE FROM t WHERE id=?',1)]
         invalid=['SELECT id FROM t WHERE (x=? OR y=? LIMIT 1',
+            'SELECT id FROM t WHERE x IN (SELECT name FROM users WHERE id=?) LIMIT 1',
+            'SELECT id FROM t WHERE x IN (SELECT id FROM users WHERE id=7) LIMIT 1',
+            'SELECT id FROM t WHERE x IN (SELECT id FROM users WHERE id IN (SELECT id FROM t WHERE id=?)) LIMIT 1',
             'SELECT id FROM t WHERE x=? OR y=? LIMIT 1',
             'SELECT id FROM t WHERE (x=? OR y=?) AND (z=?) LIMIT 1',
             'SELECT id FROM t WHERE (x=? OR y=? OR z=? OR a=? OR b=? OR c=? OR d=? OR e=?) LIMIT 1 OFFSET ?',

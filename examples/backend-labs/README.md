@@ -1,11 +1,11 @@
 # 中文后端业务实验：工单流转与项目预算
 
-## 本地 0.131.0 预览队列
+## 有界队列和连接复用（0.139.0）
 
 重新生成工单、预算或 zh-admin 服务后，可在启动进程时设置 `MORAINE_WORKER_QUEUE=1`。默认仍在工作进程满载时立即拒绝。以下命令从源码根目录运行。
 
 ~~~sh
-MORAINE_WORKER_QUEUE=1 python3 examples/backend-labs/sustained.py --lab both --workers 4 --duration 60 --rate 48 --rows 3000 --batch 8
+MORAINE_WORKER_REUSE=1 MORAINE_WORKER_QUEUE=1 python3 examples/backend-labs/sustained.py --lab both --workers 4 --duration 60 --rate 48 --rows 3000 --batch 8
 ~~~
 
 `网络.分派请求` 在创建工作进程前最多保留四条已解析的完整请求。队列独占连接，使用独立于收包槽的空间。每条最多等待 100 毫秒，出队时按当前会话重新解析与授权，原请求只计一次限流。此时间不包含数据库执行和响应传输。满队或到期返回 503，停机时关闭未分派的连接。开启指标后可查看 queue_enter、queue_ready、queue_timeout、queue_full 和 queue_shutdown。queue_ready 表示交回解析器，业务成功需核对响应及数据库。
@@ -14,7 +14,7 @@ MORAINE_WORKER_QUEUE=1 python3 examples/backend-labs/sustained.py --lab both --w
 
 ## 新建项目
 
-已核验并安装 Moraine 0.130.1（安装及可信源见[后端入门](../../BACKEND-TUTORIAL.md)）。准备 Python 3.11/3.12、原生编译工具链、Oracle MySQL 8.x 开发库和服务端、OpenSSL；HTTPS 另需受维护的 Nginx。无需 clone SDK 或编辑 SDK 文件。
+已核验并安装 Moraine 0.139.0（安装及可信源见[后端入门](../../BACKEND-TUTORIAL.md)）。准备 Python 3.11/3.12、原生编译工具链、Oracle MySQL 8.x 开发库和服务端、OpenSSL；HTTPS 另需受维护的 Nginx。无需 clone SDK 或编辑 SDK 文件。
 
 在独立工作目录中执行，确保 PATH 上 `moraine` 是刚核验的安装版本：
 
@@ -191,7 +191,7 @@ nice -n 5 python3 -E -s -S -B -X pycache_prefix=/dev/null \
 3. 有界待处理队列和明确 deadline，过载仍快速且可观察地拒绝，不自动重放可能已提交的写。测试异常子进程、断开、队列到期、会话注销、停机与回收。
 4. 使用相同数据和读写比例，做更大的长时间负载、真实CPU累计和RSS/PSS/连接数测量，再与采用明确相同连接/耐久/权限策略的 Go/Rust 服务公平比较。
 
-阶段指标和可选排队已经实现。常驻连接池仍在计划内。
+复用模式下，每个工作进程拥有一个单连接池。运行上述压测时同时设置 MORAINE_WORKER_QUEUE=1 和 MORAINE_WORKER_REUSE=1。
 
 
 ### 0.129.0 阶段诊断

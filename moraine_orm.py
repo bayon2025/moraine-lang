@@ -26,6 +26,18 @@ def condition(key):
     return (key,"=") if isinstance(key,str) else tuple(key)
 
 
+def filter_field(model, models, column):
+    fields=[ID,*model["fields"]]
+    if "." not in column:
+        return next((f for f in fields if f["name"]==column),None),None
+    key,parent_field=column.split(".",1)
+    ref=next((f.get("references") for f in fields if f["name"]==key),None)
+    require(ref in models,"expected a foreign key before the dot")
+    parent=models[ref]
+    field=next((f for f in [ID,*parent["fields"]] if f["name"]==parent_field),None)
+    return field,parent
+
+
 def validate(schema):
     require(isinstance(schema, dict) and set(schema)=={"version","models"}, "expected version and models")
     require(isinstance(schema["version"],str) and VERSION.fullmatch(schema["version"]), "invalid package version")
@@ -84,7 +96,7 @@ def validate(schema):
                 require(isinstance(key,str) or (isinstance(key,list) and len(key)==2 and
                         all(isinstance(v,str) for v in key)), "invalid filter")
                 column,op=condition(key)
-                require(column in names and op in ("=","<",">","<=",">=") and
+                require(filter_field(m,seen,column)[0] and op in ("=","<",">","<=",">=") and
                         (column,op) not in filters, "unknown or repeated filter")
                 filters.add((column,op))
             sort=q.get("sort","id")
@@ -439,8 +451,15 @@ def generate_model(m, models):
         pages.append(("_query_"+q["name"],q["zh"],q["where"],ordering,None))
     for suffix,label,filters,direction,limit in pages:
         filters=[condition(k) for k in filters]
-        where=" WHERE "+" AND ".join(k+op+"?" for k,op in filters) if filters else ""
-        params=[("filtervalue" if limit else "v"+str(i),types[keys.index(k)]) for i,(k,_) in enumerate(filters)]
+        clauses,params=[],[]
+        for i,(k,op) in enumerate(filters):
+            field,parent=filter_field(m,models,k)
+            term=field["name"]+op+"?"
+            if parent:
+                term=k.split(".")[0]+" IN (SELECT id FROM "+parent["table"]+" WHERE "+term+")"
+            clauses.append(term)
+            params.append(("filtervalue" if limit else "v"+str(i),field["type"]))
+        where=" WHERE "+" AND ".join(clauses) if clauses else ""
         params.append(("offset","i32"))
         inputs=params[:]
         sql=f"SELECT {columns} FROM {table}{where} ORDER BY {direction} LIMIT "
@@ -657,9 +676,16 @@ def query_schema(args):
         return fields[label]
     filters=[]
     for expression in args.where:
-        match=re.fullmatch(r"([a-z][a-z0-9_]*|[一-鿿]+)(<=|>=|=|<|>)?",expression)
+        match=re.fullmatch(r"([a-z][a-z0-9_]*|[一-鿿]+)(?:[.]([a-z][a-z0-9_]*|[一-鿿]+))?(<=|>=|=|<|>)?",expression)
         require(match,"expected a field and optional comparison operator, without a value")
-        filters.append([column(match[1]),match[2] or "="])
+        key=column(match[1])
+        if match[2]:
+            ref=next((f.get("references") for f in model["fields"] if f["name"]==key),None)
+            require(ref in models,"expected a foreign key before the dot")
+            remote={f[k]:f["name"] for f in [ID,*models[ref]["fields"]] for k in ("zh","name")}
+            require(match[2] in remote,"unknown parent field")
+            key+="."+remote[match[2]]
+        filters.append([key,match[3] or "="])
     model.setdefault("queries",[]).append(dict(name=args.name,zh=args.zh,where=filters,
             sort=column(args.sort),order={"升序":"asc","降序":"desc"}.get(args.order,args.order)))
     for label in args.relation:
@@ -679,7 +705,7 @@ def main(argv):
     query.add_argument("schema",type=Path)
     for option in ("model","name","zh","version"):
         query.add_argument("--"+option,required=True)
-    query.add_argument("--where",action="append",default=[],help="field with optional operator, e.g. 金额分>=")
+    query.add_argument("--where",action="append",default=[],help="field with optional operator, e.g. 金额分>= or 用户编号.姓名")
     query.add_argument("--sort",default="id")
     query.add_argument("--order",choices=["asc","desc","升序","降序"],default="asc")
     query.add_argument("--relation",action="append",default=[],help="generate both directions for a foreign key")

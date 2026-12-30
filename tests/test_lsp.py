@@ -226,6 +226,7 @@ class LanguageServerTests(unittest.TestCase):
         self.assertEqual(labels("用户.关联查询(订单资料).排序("),{"编号","用户编号","标题","金额"})
         self.assertEqual(labels("用户.关联查询(订单资料).排序(编号, "),{"升序","降序"})
         self.assertEqual(labels("商品资料.查询().条件("),{"编号","库存","名称"})
+        self.assertEqual(labels("用户资料.查询().条件(编号 "),{"==","<","<=",">",">="})
         self.assertEqual(labels(".条件组()\n            ."),{"条件"})
         steps=labels(".分页(页码, 条数)\n        .")
         self.assertTrue({"获取","获取全部"}<=steps)

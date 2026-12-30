@@ -68,7 +68,15 @@ int moraine_mysql_sql_params(const char *sql,size_t len){
                     if(!comparison(&s,&params)||!KW(&s,"OR"))return -1;
                     do{if(!comparison(&s,&params))return -1;}while(KW(&s,"OR"));
                     if(!take(&s,')'))return -1;
-                }else if(!comparison(&s,&params))return -1;
+                }else{
+                    // One foreign-key membership predicate, no recursive SQL.
+                    struct scan probe=s;
+                    if(take(&probe,IDENT)&&KW(&probe,"IN")){
+                        s=probe;
+                        if(!take(&s,'(')||!KW(&s,"SELECT")||!KW(&s,"id")||!KW(&s,"FROM")||
+                           !take(&s,IDENT)||!KW(&s,"WHERE")||!comparison(&s,&params)||!take(&s,')'))return -1;
+                    }else if(!comparison(&s,&params))return -1;
+                }
             }while(KW(&s,"AND"));
         }
         if(KW(&s,"ORDER")){
