@@ -210,6 +210,7 @@ def local_record(records,kind):
 
 
 class Line:
+    generic=None
     def __init__(self,tokens,aliases=(),is_text=None,in_main=False):
         self.tokens=tokens;self.i=0;self.aliases=aliases;self.binding_kind=is_text or (lambda name:False);self.is_text=lambda name:self.binding_kind(name) if self.binding_kind(name) in ("owner","borrow") else False;self.in_main=in_main
         self.records={}
@@ -233,6 +234,7 @@ class Line:
         return t
     def scalar(self):
         t=self.take()
+        if t.text==self.generic:return ("T",t)
         if t.text not in TYPES:raise ZhError(t,"需要明确的基本类型："+"、".join(TYPES))
         return (TYPES[t.text],t)
     def qualified_type(self):
@@ -447,7 +449,11 @@ class Line:
             receiver=False
             package=False
             local=local_record(self.records,self.binding_kind(t.text))
-            if local and self.accept("."):
+            if t.text==self.generic and self.accept("."):
+                method=self.name()
+                if self.peek().text!="(":raise ZhError(method,"特征方法需要参数列表")
+                out=[("T",t),(".",method),(encoded(method.text),method)]
+            elif local and self.accept("."):
                 member=self.name()
                 if self.peek().text=="(":
                     method=local["methods"].get(member.text)
@@ -484,6 +490,9 @@ class Line:
                     if self.peek().text!="(":raise ZhError(member,"泛型调用需要参数列表")
                 elif self.peek().text==":":out+=self.variant_suffix()
                 elif self.peek().text!="(":raise ZhError(member,"软件包成员必须作为公开函数调用或限定枚举变体")
+            elif self.peek().text==":" and self.i+1<len(self.tokens) and self.tokens[self.i+1].text==":":
+                out.extend([(":",self.take()),(":",self.take()),("<",self.need("<")),self.scalar(),(">",self.need(">"))])
+                if self.peek().text!="(":raise ZhError(t,"泛型调用需要参数列表")
             if self.accept("("):
                 callee=out[2][0] if package else out[0][0]
                 index=1 if receiver else 0
@@ -2054,6 +2063,7 @@ class Frontend:
             if indent>depth:raise ZhError(tokens[0],"意外缩进")
             self.i+=1;line=Line(tokens,self.aliases,self.binding_kind,self.in_main);t=line.take()
             line.records=self.records
+            line.generic=self.generic
             line.auto_borrow=self.auto_borrow
             line.byte_argument=lambda literal:self.byte_argument(depth,literal)
             line.object_arg=lambda:self.json_value(depth,line)
@@ -2395,6 +2405,48 @@ class Frontend:
         self.frames[-1][name.text]="local:"+ctor.text
         self.out.emit(depth,parts+([(comment.text,comment)] if comment else []))
 
+    def read_trait(self,line,comment):
+        head=line.need("特征");name=line.name();line.done(True)
+        if name.text in self.traits or name.text in self.aliases or name.text in self.records:
+            raise ZhError(name,"特征与已有声明重名")
+        methods=set();types=set()
+        self.out.emit(0,[("trait",head),(encoded(name.text),name),("{",head)]+([(comment.text,comment)] if comment else []))
+        while self.i<len(self.rows):
+            self.comments(1)
+            if self.i==len(self.rows) or self.rows[self.i][0]==0:break
+            level,row,note=self.rows[self.i];self.i+=1
+            item=Line(row);op=item.take()
+            if level!=1:raise ZhError(op,"特征成员需要一级缩进")
+            if op.text=="方法":
+                if types:raise ZhError(op,"请在实现之前声明全部方法")
+                method=item.name()
+                if method.text in methods:raise ZhError(method,"重复特征方法")
+                methods.add(method.text)
+                ret=item.need("返回")
+                kind=("Self",item.take()) if item.peek().text=="自身" else item.scalar()
+                parts=[("fn",op),(encoded(method.text),method),("(value:Self)->",ret),kind,(";",op)]
+            elif op.text=="实现":
+                if not methods:raise ZhError(op,"请先声明特征方法")
+                kind=item.scalar()
+                if kind[0]=="bool" or kind[0] in types:raise ZhError(kind[1],"特征实现需要不重复的数值类型")
+                types.add(kind[0]);seen=set()
+                parts=[("impl",op),kind,("{",op)]
+                while True:
+                    method=item.name();eq=item.need("=");target=item.name()
+                    if method.text not in methods:raise ZhError(method,"未声明的特征方法")
+                    if method.text in seen:raise ZhError(method,"重复绑定特征方法")
+                    seen.add(method.text)
+                    parts.extend([(encoded(method.text),method),("=",eq),(encoded(target.text),target),(";",target)])
+                    if not item.accept(","):break
+                if methods-seen:raise ZhError(op,"缺少特征方法："+ "、".join(sorted(methods-seen)))
+                parts.append(("}",op))
+            else:raise ZhError(op,"特征中只能声明方法和实现")
+            item.done()
+            self.out.emit(1,parts+([(note.text,note)] if note else []))
+        if not types:raise ZhError(name,"特征至少需要一个数值类型实现")
+        self.out.emit(0,[("}",head)])
+        self.traits.add(name.text)
+
     def read_headers(self):
         # Imports are complete at the first function. Parse each header once,
         # so both return inference and borrowing work across forward calls.
@@ -2420,6 +2472,15 @@ class Frontend:
             line=Line(tokens,self.aliases)
             line.accept("公开");line.need("函数")
             name=line.take() if tokens[0].row in self.receivers else line.name()
+            generic=[]
+            if line.accept("<"):
+                if name.text=="主" or name.row in self.receivers or tokens[0].text=="公开":
+                    raise ZhError(name,"特征约束只支持本地普通函数")
+                param=line.name();colon=line.need(":");trait=line.name();end=line.need(">")
+                if trait.text not in self.traits:raise ZhError(trait,"需要已声明的特征")
+                if param.text in self.aliases:raise ZhError(param,"类型参数与导入别名重名")
+                line.generic=param.text
+                generic=[("<",name),("T",param),(":",colon),(encoded(trait.text),trait),(">",end)]
             params=[];bindings={};line.need("(")
             arg_types=[]
             tx_types=[]
@@ -2475,10 +2536,11 @@ class Frontend:
                 self.tx_callbacks[name.text]=(tx_types,kind)
             line.done(True)
             self.parameters[None,encoded(name.text)]=arg_types
-            headers[name.row]=(params,bindings,ret,kind)
+            headers[name.row]=(params,bindings,ret,kind,generic,line.generic)
         return headers
 
     def compile(self):
+        self.traits=set();self.generic=None
         self.project_rows()
         self.read_records()
         self.rows = expand_endpoints(self.rows, self.records)
@@ -2523,6 +2585,10 @@ class Frontend:
                 self.aliases[alias.text]=spec;self.imported_packages.add(spec)
                 self.out.emit(0,[("import",head),(encoded(alias.text),alias),(literal.text,literal),(";",head)]+([(comment.text,comment)] if comment else []))
                 self.comments(0);continue
+            if line.peek().text=="特征":
+                if depth or self.functions:raise ZhError(line.peek(),"特征必须顶格，位于函数之前")
+                self.read_trait(line,comment)
+                continue
             public=line.accept("公开")
             if public and not self.module_mode:raise ZhError(public,"公开函数仅支持 模块 源码")
             head=line.need("函数")
@@ -2537,7 +2603,7 @@ class Frontend:
             if not self.functions:headers=self.read_headers()
             self.functions.add(name.text)
             main=name.text=="主";self.in_main=main
-            params,bindings,ret,kind=headers[name.row]
+            params,bindings,ret,kind,generic,self.generic=headers[name.row]
             if result_owner(kind):self.has_text=True
             if main and (params or "".join(x[0] for x in kind)!="i32"):raise ZhError(name,"主函数必须无参数且返回整数")
             if main:
@@ -2545,7 +2611,7 @@ class Frontend:
                 if self.hosted:params=[("__zh_argc",name),(":",name),("i32",name)]
                 fn=[("export",head),("fn",head),("moraine_main" if self.hosted else "main",name)]
             else:fn=([("pub",public)] if public else [])+[("fn",head),(encoded(name.text),name)]
-            self.out.emit(0,fn+[("(",name)]+params+[(")",name),("->",ret)]+kind+[("{",head)]+([(comment.text,comment)] if comment else []))
+            self.out.emit(0,fn+generic+[("(",name)]+params+[(")",name),("->",ret)]+kind+[("{",head)]+([(comment.text,comment)] if comment else []))
             self.list_return=self.list_functions.get(name.text,(None,None))[1]
             self.return_type=kind
             self.body(1,head,bindings);self.out.emit(0,[("}",head)]);self.comments(0)

@@ -1,24 +1,15 @@
 # Moraine 开发者使用手册
 
-## 0.179.0 · 中文系统编程
+## 0.175–0.180 中文系统编程与泛型特征
 
-原生多方法接口的静态分派和逐项签名校验，支持 Self 返回类型。 详见[示例与运行步骤](examples/zh-systems/README.md)。
+在源码仓库运行 `./moraine skill read zh-systems` 查看[运行步骤](examples/zh-systems/README.md)。直接试用 `./moraine zh run examples/zh-systems/rules.zh`，无需工坊。
 
-## 0.178.0 · 中文系统编程
-
-本机 UDP 和 WebSocket 二进制回送、SDL2 隐藏窗口按钮命中及选中色读回。 详见[示例与运行步骤](examples/zh-systems/README.md)。
-
-## 0.177.0 · 中文系统编程
-
-并行映射和并行直到，支持取消后保留输出，拒绝同一向量同时充当输入和输出。 详见[示例与运行步骤](examples/zh-systems/README.md)。
-
-## 0.176.0 · 中文系统编程
-
-可选标量的有值、无值和尝试传播，区分零值与缺失。 详见[示例与运行步骤](examples/zh-systems/README.md)。
-
-## 0.175.0 · 中文系统编程
-
-目录复制、移动、新建、环境读取和子进程捕获。运行时分别确认 --directory、--file-write、--env-read、--spawn，缺少确认会拒绝执行。 详见[示例与运行步骤](examples/zh-systems/README.md)。
+- 0.175.0 · 目录复制、移动、新建、环境读取和子进程捕获。运行时分别确认 --directory、--file-write、--env-read、--spawn，缺少确认会拒绝执行。 [files.zh](examples/zh-systems/files.zh)、[process.zh](examples/zh-systems/process.zh)
+- 0.176.0 · 可选标量的有值、无值和尝试传播，区分零值与缺失。 [options.zh](examples/zh-systems/options.zh)
+- 0.177.0 · 并行映射和并行直到，支持取消后保留输出，拒绝同一向量同时充当输入和输出。 [tasks.zh](examples/zh-systems/tasks.zh)
+- 0.178.0 · 本机 UDP 和 WebSocket 二进制回送、SDL2 隐藏窗口按钮命中及选中色读回。 [network.zh](examples/zh-systems/network.zh)、[buttons.zh](examples/zh-systems/buttons.zh)
+- 0.179.0 · 原生多方法接口的静态分派和逐项签名校验，支持 Self 返回类型。 [rules.mor](examples/zh-systems/rules.mor)
+- 0.180.0 · 中文特征、单参数泛型约束与显式类型调用，校验绑定完整性和类型。 [rules.zh](examples/zh-systems/rules.zh)
 
 ## 0.174.0 通用编程开发版
 

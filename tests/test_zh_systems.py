@@ -110,3 +110,20 @@ class Systems(unittest.TestCase):
             with self.subTest(why=why):
                 bad.write_text(source.read_text().replace(old,new))
                 self.assertIn(why,self.cmd(CLI,'check',bad,code=1).stderr)
+
+    def test_chinese_traits(self):
+        source = EX/'rules.zh'
+        self.cmd(CLI,'zh','run',source)
+        bad = self.root/'bad.zh'
+        for old,new,why in [
+            (', 翻倍 = 整数翻倍','','缺少特征方法'),
+            ('翻倍 = 整数翻倍','合法 = 非负','重复绑定'),
+            ('翻倍 = 整数翻倍','未知 = 非负','未声明'),
+            ('元素: 数值规则','元素: 未声明','需要已声明的特征'),
+            ('翻倍 = 整数翻倍','翻倍 = 无符号翻倍','signature mismatch'),
+            ('处理::<无符号整数>(4u32)','处理::<长整数>(4i64)','bad.zh:')
+        ]:
+            with self.subTest(why=why):
+                bad.write_text(source.read_text().replace(old,new))
+                error = self.cmd(CLI,'zh','check',bad,code=1).stderr.decode()
+                self.assertIn(why,error)

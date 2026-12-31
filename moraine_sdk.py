@@ -194,6 +194,7 @@ def switch(root,version):
 # Paths introduced after the first managed SDK. This only applies to existing
 # receipts. Newly downloaded archives still require the entire active inventory.
 RECEIPT_ADDITIONS = {
+    (0,180,0): {'examples/zh-systems/rules.zh'},
     (0,179,0): {'examples/zh-systems/rules.mor'},
     (0,178,0): {'examples/zh-systems/buttons.zh', 'examples/zh-systems/network.zh'},
     (0,177,0): {'examples/zh-systems/tasks.zh'},

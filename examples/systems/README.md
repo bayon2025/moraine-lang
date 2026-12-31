@@ -9,6 +9,7 @@
 ```sh
 work=$(mktemp -d)
 ./moraine build examples/systems/files.mor -o "$work/files"
+work=$(cd "$work" && pwd -P)
 echo hello > "$work/src"
 "$work/files" "$work" src tmp dst output
 cat "$work/dst"

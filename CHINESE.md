@@ -1,24 +1,15 @@
 # 中文编程前端（开发者预览）
 
-## 0.179.0 · 中文系统编程
+## 0.175–0.180 中文系统编程与泛型特征
 
-原生多方法接口的静态分派和逐项签名校验，支持 Self 返回类型。 详见[示例与运行步骤](examples/zh-systems/README.md)。
+在源码仓库运行 `./moraine skill read zh-systems` 查看[运行步骤](examples/zh-systems/README.md)。直接试用 `./moraine zh run examples/zh-systems/rules.zh`，无需工坊。
 
-## 0.178.0 · 中文系统编程
-
-本机 UDP 和 WebSocket 二进制回送、SDL2 隐藏窗口按钮命中及选中色读回。 详见[示例与运行步骤](examples/zh-systems/README.md)。
-
-## 0.177.0 · 中文系统编程
-
-并行映射和并行直到，支持取消后保留输出，拒绝同一向量同时充当输入和输出。 详见[示例与运行步骤](examples/zh-systems/README.md)。
-
-## 0.176.0 · 中文系统编程
-
-可选标量的有值、无值和尝试传播，区分零值与缺失。 详见[示例与运行步骤](examples/zh-systems/README.md)。
-
-## 0.175.0 · 中文系统编程
-
-目录复制、移动、新建、环境读取和子进程捕获。运行时分别确认 --directory、--file-write、--env-read、--spawn，缺少确认会拒绝执行。 详见[示例与运行步骤](examples/zh-systems/README.md)。
+- 0.175.0 · 目录复制、移动、新建、环境读取和子进程捕获。运行时分别确认 --directory、--file-write、--env-read、--spawn，缺少确认会拒绝执行。 [files.zh](examples/zh-systems/files.zh)、[process.zh](examples/zh-systems/process.zh)
+- 0.176.0 · 可选标量的有值、无值和尝试传播，区分零值与缺失。 [options.zh](examples/zh-systems/options.zh)
+- 0.177.0 · 并行映射和并行直到，支持取消后保留输出，拒绝同一向量同时充当输入和输出。 [tasks.zh](examples/zh-systems/tasks.zh)
+- 0.178.0 · 本机 UDP 和 WebSocket 二进制回送、SDL2 隐藏窗口按钮命中及选中色读回。 [network.zh](examples/zh-systems/network.zh)、[buttons.zh](examples/zh-systems/buttons.zh)
+- 0.179.0 · 原生多方法接口的静态分派和逐项签名校验，支持 Self 返回类型。 [rules.mor](examples/zh-systems/rules.mor)
+- 0.180.0 · 中文特征、单参数泛型约束与显式类型调用，校验绑定完整性和类型。 [rules.zh](examples/zh-systems/rules.zh)
 
 ## 0.163.0 · 引入公共函数和构建 JSON
 
@@ -887,7 +878,7 @@ pet-state.zh 新增只读事件“状态”（6），保持当前状态/能量�
 不必为每个原生标准库函数再写一个普通包。中文应用或纯模块可直接 `导入 编码 "std:bytes"` 并调用公开原生函数；应用还可在显式项目/锁中使用宿主模块。
 
 - 纯模块：core、stats、path、text、bytes、checksum、hash、utf8、json、jsonwrite（统一以 std: 开头）；0.99.8 的独立模块仍不导入其他普通包，不访问宿主。
-- 宿主标准库：sqlite、mysql、net、http、httpclient、time、desktop、desktoptext；仅应用的显式项目模式，必须声明实际所需能力（包括 clock.read），依旧通过普通锁定编译/能力审计，不自动开启 I/O、网络、数据库或桌面权限。允许无第三方依赖的项目。明确不开放直接加载 std:io / std:cli / std:fs、任意路径/URL 或 FFI。
+- 宿主标准库：fs、cli、ws、sqlite、mysql、net、http、httpclient、time、desktop、desktoptext；仅应用的显式项目模式，必须声明实际所需能力（包括 clock.read），依旧通过普通锁定编译/能力审计，不自动开启 I/O、网络、数据库或桌面权限。允许无第三方依赖的项目。明确不开放直接加载 std:io / std:cli / std:fs、任意路径/URL 或 FFI。
 - `借用 可变 缓冲` 仅具名拥有整数向量，降级为原生独占借用，不能用于文本、文本向量、存储或返回；已有编译器负责重叠、生命周期、类型。
 - `常量 路径: 字节串 = "/health"` 生成1至256个UTF-8字节的固定不可变原生数组；`切片(路径)` 形成由编译器验证的只读原生切片，用于接收 `[u8]` 的公开API。它不是拥有文本、更不允许引用逃逸；原生 JSON 成员查找目前仍限定 ASCII 键，值可为 UTF-8。
 - 真实 [字节编码、SQLite 与单连接 HTTP 路由](examples/zh-direct-stdlib/README.md)。数据库仍使用本机私有目录；中文有界运行器执行在临时快照，不持久写项目。明确编译后的本地原生程序才可写项目私有目录。GET 路由只绑定127.0.0.1、端口随机，非生产服务。

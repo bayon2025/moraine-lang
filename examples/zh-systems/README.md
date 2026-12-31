@@ -3,7 +3,7 @@
 在源码仓库根目录使用本地 SDK。每次在全新临时目录生成锁定工程，保留生成的 main.mor 供检查。
 
 ```sh
-准备项目() {
+prepare_zh() {
     app=$(mktemp -d)/demo
     ./moraine project init --name demo --project "$app" &&
     cp "examples/zh-systems/$1.zh" "$app/main.zh" &&
@@ -16,13 +16,14 @@
 ## 0.175.0 目录操作与子进程
 
 ```sh
-准备项目 files '["args","fs.directory","file.read","file.write"]'
+prepare_zh files '["args","fs.directory","file.read","file.write"]'
 work=$(mktemp -d)
+work=$(cd "$work" && pwd -P)
 echo hello > "$work/src"
 ./moraine zh run --project "$app" --locked "$app/main.zh" --directory --file-write --arg "$work" --arg src --arg tmp --arg dst --arg out
 cat "$work/dst"
 
-准备项目 process '["args","env.read","process.spawn"]'
+prepare_zh process '["args","env.read","process.spawn"]'
 ./moraine zh run --project "$app" --locked "$app/main.zh" --env-read --spawn --arg PATH --arg /bin/echo --arg ABC
 ```
 
@@ -37,7 +38,7 @@ cat "$work/dst"
 ## 0.177.0 并行映射
 
 ```sh
-准备项目 tasks '["heap","task.parallel"]'
+prepare_zh tasks '["heap","task.parallel"]'
 ./moraine zh run --project "$app" --locked "$app/main.zh"
 ```
 
@@ -46,7 +47,7 @@ cat "$work/dst"
 ## 0.178.0 本机通信与桌面按钮组
 
 ```sh
-准备项目 network '["stdout","stderr","net.loopback"]'
+prepare_zh network '["stdout","stderr","net.loopback"]'
 ./moraine zh run --project "$app" --locked "$app/main.zh" --serve
 ```
 
@@ -54,7 +55,7 @@ cat "$work/dst"
 
 ```sh
 PYTHONPATH=tests python3 -B -m unittest test_zh_systems.Systems.test_network
-准备项目 buttons '["heap","ui.desktop"]'
+prepare_zh buttons '["heap","ui.desktop"]'
 ./moraine zh run --project "$app" --locked "$app/main.zh" --desktop
 ```
 
@@ -69,3 +70,27 @@ work=$(mktemp -d)
 ```
 
 `Rule` 同时声明合法性判断和翻倍操作。`impl i32 {valid=signed_valid; twice=signed_twice;}` 为两个方法指定本地函数。绑定顺序不限，缺失、重复、未知方法或签名错误均会被拒绝。单方法接口仍可使用原来的简写。示例对有符号负数保留原值，对无符号正数执行翻倍。
+
+## 0.180.0 用中文定义并调用特征
+
+```sh
+./moraine zh run examples/zh-systems/rules.zh
+./moraine zh transpile examples/zh-systems/rules.zh
+```
+
+[中文示例](rules.zh) 和[原生示例](rules.mor) 执行相同判断。`特征` 顶格放在函数之前，每个方法隐含一个自身参数，返回类型可为自身、数值或布尔。先写方法，再为每种具体数值类型逐个绑定函数。
+
+```text
+特征 数值规则
+    方法 合法 返回 布尔
+    方法 翻倍 返回 自身
+    实现 整数 合法 = 非负, 翻倍 = 整数翻倍
+    实现 无符号整数 翻倍 = 无符号翻倍, 合法 = 正数
+
+函数 处理<元素: 数值规则>(数: 元素) 返回 元素
+    若 元素.合法(数)
+        返回 元素.翻倍(数)
+    返回 数
+```
+
+调用时明确类型，如 `处理::<整数>(-3)`。中文预览限本地普通函数、单个类型参数和静态分派。每个实现都参与编译检查。Web 路由继续使用“接口”。

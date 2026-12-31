@@ -1,24 +1,21 @@
 # Validation ledger / 验证记录
 
-## 0.179.0 · 中文系统编程
+## 0.175–0.180 中文系统编程与泛型特征
 
-Intel macOS 源码版运行 `PYTHONPATH=tests python3 -B -m unittest test_zh_systems`，覆盖原生多方法接口的静态分派和逐项签名校验，支持 Self 返回类型。 详见[示例与运行步骤](examples/zh-systems/README.md)。
+Intel macOS 源码版。用 `PYTHONPATH=tests python3 -B -m unittest test_zh_systems` 复测。网络使用本机回环，桌面使用 SDL2 虚拟显示。未验收其他平台独立安装包。
 
-## 0.178.0 · 中文系统编程
+- 0.175.0 · 目录复制、移动、新建、环境读取和子进程捕获。运行时分别确认 --directory、--file-write、--env-read、--spawn，缺少确认会拒绝执行。 [files.zh](examples/zh-systems/files.zh)、[process.zh](examples/zh-systems/process.zh)
+- 0.176.0 · 可选标量的有值、无值和尝试传播，区分零值与缺失。 [options.zh](examples/zh-systems/options.zh)
+- 0.177.0 · 并行映射和并行直到，支持取消后保留输出，拒绝同一向量同时充当输入和输出。 [tasks.zh](examples/zh-systems/tasks.zh)
+- 0.178.0 · 本机 UDP 和 WebSocket 二进制回送、SDL2 隐藏窗口按钮命中及选中色读回。 [network.zh](examples/zh-systems/network.zh)、[buttons.zh](examples/zh-systems/buttons.zh)
+- 0.179.0 · 原生多方法接口的静态分派和逐项签名校验，支持 Self 返回类型。 [rules.mor](examples/zh-systems/rules.mor)
+- 0.180.0 · 中文特征、单参数泛型约束与显式类型调用，校验绑定完整性和类型。 [rules.zh](examples/zh-systems/rules.zh)
 
-Intel macOS 源码版运行 `PYTHONPATH=tests python3 -B -m unittest test_zh_systems`，覆盖本机 UDP 和 WebSocket 二进制回送、SDL2 隐藏窗口按钮命中及选中色读回。 详见[示例与运行步骤](examples/zh-systems/README.md)。
+0.180.0 集成复测通过 27 项。仓库根目录运行以下命令。另用全新目录逐行验证文件、进程示例与 `moraine run` 的授权转发。macOS 临时目录可能经过符号链接，文件示例使用 `pwd -P` 获取真实路径。
 
-## 0.177.0 · 中文系统编程
-
-Intel macOS 源码版运行 `PYTHONPATH=tests python3 -B -m unittest test_zh_systems`，覆盖并行映射和并行直到，支持取消后保留输出，拒绝同一向量同时充当输入和输出。 详见[示例与运行步骤](examples/zh-systems/README.md)。
-
-## 0.176.0 · 中文系统编程
-
-Intel macOS 源码版运行 `PYTHONPATH=tests python3 -B -m unittest test_zh_systems`，覆盖可选标量的有值、无值和尝试传播，区分零值与缺失。 详见[示例与运行步骤](examples/zh-systems/README.md)。
-
-## 0.175.0 · 中文系统编程
-
-Intel macOS 源码版运行 `PYTHONPATH=tests python3 -B -m unittest test_zh_systems`，覆盖目录复制、移动、新建、环境读取和子进程捕获。运行时分别确认 --directory、--file-write、--env-read、--spawn，缺少确认会拒绝执行。 详见[示例与运行步骤](examples/zh-systems/README.md)。
+```sh
+PYTHONPATH=tests python3 -B -m unittest test_zh_systems test_zh_package.ChinesePackageTests.test_capability_and_import_boundary test_sdk_responses.SDKResponses.test_custom_json_and_hooks test_sdk_responses.SDKResponses.test_includes_and_lock test_zh_stdlib test_release test_skill test_sdk_online.HistoricalSDKTests
+```
 
 ## 0.163.0 开发者预览 · 公共响应及官方技能
 

@@ -243,6 +243,21 @@
         "系统编程"
       ],
       "default": false
+    },
+    {
+      "id": "zh-systems",
+      "path": "examples/zh-systems/README.md",
+      "terms": [
+        "特征",
+        "并行映射",
+        "可选",
+        "子进程",
+        "目录操作",
+        "数据报",
+        "按钮组",
+        "泛型"
+      ],
+      "default": false
     }
   ],
   "checks": {
