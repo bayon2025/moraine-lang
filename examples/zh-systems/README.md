@@ -1,0 +1,31 @@
+# 中文系统编程
+
+在源码仓库根目录使用本地 SDK。每次在全新临时目录生成锁定工程，保留生成的 main.mor 供检查。
+
+```sh
+准备项目() {
+    app=$(mktemp -d)/demo
+    ./moraine project init --name demo --project "$app" &&
+    cp "examples/zh-systems/$1.zh" "$app/main.zh" &&
+    printf '{"version":1,"name":"demo","entry":"main.mor","capabilities":%s}\n' "$2" > "$app/moraine.json" &&
+    ./moraine zh lower --project "$app" "$app/main.zh" > "$app/main.mor" &&
+    ./moraine project lock --project "$app"
+}
+```
+
+## 0.175.0 目录操作与子进程
+
+```sh
+准备项目 files '["args","fs.directory","file.read","file.write"]'
+work=$(mktemp -d)
+echo hello > "$work/src"
+./moraine zh run --project "$app" --locked "$app/main.zh" --directory --file-write --arg "$work" --arg src --arg tmp --arg dst --arg out
+cat "$work/dst"
+
+准备项目 process '["args","env.read","process.spawn"]'
+./moraine zh run --project "$app" --locked "$app/main.zh" --env-read --spawn --arg PATH --arg /bin/echo --arg ABC
+```
+
+传给文件操作的整数是参数下标，从 1 开始。复制、移动与建目录各自提交，失败不会撤销前面的操作。请用自己控制的目录和单层文件名。复制上限 1 MiB，不覆盖目标。目录读取和私有配置读取分别授权。
+
+第二个示例检查 PATH 非空，再验证子进程输出以 A 开头，成功退出码为 0。环境读取可接触敏感值，启动程序可执行任意本机代码。只对可信工程和参数开启，运行时限不提供安全隔离。执行并捕获接收绝对程序路径的参数下标和毫秒时限，后续参数原样传递。更多边界见[原生接口](../systems/README.md)。

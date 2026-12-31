@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.175.0 · 中文系统编程
+
+Intel macOS 源码版运行 `PYTHONPATH=tests python3 -B -m unittest test_zh_systems`，覆盖目录复制、移动、新建、环境读取和子进程捕获。运行时分别确认 --directory、--file-write、--env-read、--spawn，缺少确认会拒绝执行。 详见[示例与运行步骤](examples/zh-systems/README.md)。
+
 ## 0.163.0 开发者预览 · 公共响应及官方技能
 
 Intel macOS 源码版及隔离 SDK 安装。运行 `PYTHONPATH=tests python3 -B -m unittest test_sdk_responses test_skill`。真实 HTTP 覆盖自定义字段、转义、嵌套数据、无效原值、401 和 405 响应头、项目公共文件锁定及拒绝越界。隔离 Oracle MySQL 实测登录、身份、校验、创建及分页。离线安装校验技能清单与文件摘要，工坊专家在隔离 SDK 上检查引入的公共源码及未引入草稿。原有 Web、中文、快速创建、旧响应扩展、发行及在线安装相关回归通过。

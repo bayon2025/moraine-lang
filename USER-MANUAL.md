@@ -1,5 +1,9 @@
 # Moraine 开发者使用手册
 
+## 0.175.0 · 中文系统编程
+
+目录复制、移动、新建、环境读取和子进程捕获。运行时分别确认 --directory、--file-write、--env-read、--spawn，缺少确认会拒绝执行。 详见[示例与运行步骤](examples/zh-systems/README.md)。
+
 ## 0.174.0 通用编程开发版
 
 [分版教程与可运行示例](examples/systems/README.md)。下列能力仅在对应版本及后续开发版中可用。在源码仓库运行 `./moraine skill read systems` 即可离线阅读。

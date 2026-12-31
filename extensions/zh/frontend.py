@@ -21,7 +21,7 @@ VECTORS={"字节向量":"vec_u8","整数向量":"vec_i32","无符号整数向量
 OWNERS={"文本":"string_utf8",**VECTORS}
 # Explicit front-end allowlist, separate from the ordinary compiler's capability audit.
 PURE_STD=frozenset("std:"+n for n in ("core","stats","path","text","bytes","checksum","hash","utf8","json","jsonwrite"))
-HOSTED_STD=frozenset("std:"+n for n in ("cli","sqlite","mysql","net","http","httpclient","time","desktop","desktoptext"))
+HOSTED_STD=frozenset("std:"+n for n in ("fs","cli","sqlite","mysql","net","http","httpclient","time","desktop","desktoptext"))
 VECTOR_NATIVE={"vec_"+t for t in ("u8","i8","u16","i16","u32","i32","u64","i64","string_utf8")}
 # Aliases are scoped to the resolved standard module, never to a local identifier.
 DATABASE = {
@@ -32,7 +32,11 @@ DATABASE = {
 }
 MEMBERS = {
     "std:bytes": {"解码Base64":"base64_decode"},
-    "std:cli": {"读取私有文本":"private_text"},
+    "std:cli": {"读取私有文本":"private_text","环境字节":"env_byte","执行并捕获":"capture","输出字节":"output_byte"},
+    "std:fs": {"打开目录":"open_arg","下一项":"next","类型":"kind","是文件":"is_file",
+               "是目录":"is_directory","是符号链接":"is_symlink","文件大小":"file_size",
+               "打开子目录":"open_child","关闭":"close","新建目录":"mkdir_arg",
+               "复制":"copy_arg","移动":"move_arg"},
     "std:sqlite": DATABASE,
     "std:mysql": {**DATABASE, "创建连接池":"pool_open", "连接池大小":"pool_size", "空闲连接数":"pool_idle", "借出连接":"acquire",
                   "归还连接":"release", "关闭连接池":"pool_close", "加密连接":"open_tls",
@@ -2674,6 +2678,9 @@ def _run_bounded(binary,cwd,service=False,arguments=(),workers=False):
                     except subprocess.TimeoutExpired:kill_owned()
                 else:kill_owned()
 
+SYSTEM_FLAGS = {"directory":"fs.directory", "file-write":"file.write",
+                "env-read":"env.read", "spawn":"process.spawn"}
+
 def load_project(root):
     from moraine_packages import read_json,valid_config,VERSION
     if root.is_symlink():raise ValueError("项目根目录不能是符号链接")
@@ -2682,10 +2689,10 @@ def load_project(root):
     deps=valid_config(config)
     if any(not VERSION.fullmatch(dep["version"]) for dep in deps.values()):
         raise ValueError("中文实验项目要求依赖使用精确版本，不接受版本范围")
-    if "capabilities" not in config or not set(config["capabilities"])<={"stdout","stderr","heap","net.loopback","args","task.parallel","task.worker","db.local","net.loopback.client","db.mysql.local","db.mysql.tls","ui.desktop","file.read","file.private.read","clock.read"}:
-        raise ValueError("中文实验项目必须显式声明 capabilities，只允许 stdout/stderr/heap/net.loopback/args/task.parallel/task.worker/db.local/net.loopback.client/db.mysql.local/db.mysql.tls/ui.desktop/file.read/file.private.read/clock.read")
-    if "file.read" in config["capabilities"] and "file.private.read" not in config["capabilities"]:
-        raise ValueError("中文预览只允许明确 file.private.read 与运行时 --private-read 的私有输入")
+    if "capabilities" not in config or not set(config["capabilities"])<=set(SYSTEM_FLAGS.values()) | {"stdout","stderr","heap","net.loopback","args","task.parallel","task.worker","db.local","net.loopback.client","db.mysql.local","db.mysql.tls","ui.desktop","file.read","file.private.read","clock.read"}:
+        raise ValueError("中文实验项目必须显式声明 capabilities，只允许 stdout/stderr/heap/net.loopback/args/task.parallel/task.worker/db.local/net.loopback.client/db.mysql.local/db.mysql.tls/ui.desktop/file.read/file.private.read/clock.read/fs.directory/file.write/env.read/process.spawn")
+    if "file.read" in config["capabilities"] and not {"file.private.read","fs.directory"}.intersection(config["capabilities"]):
+        raise ValueError("file.read 需要明确 file.private.read 或 fs.directory")
     return root,config
 
 def validate_locked_dependencies(graph):
@@ -3292,7 +3299,7 @@ def main(argv=None):
             for chinese,native in MEMBERS[module].items():
                 print(module,chinese,native)
         return 0
-    parser=argparse.ArgumentParser(epilog="查看中文函数名：moraine zh 词典",prog="moraine zh",description="实验性确定性中文前端；无AI调用。")
+    parser=argparse.ArgumentParser(allow_abbrev=False,epilog="查看中文函数名：moraine zh 词典",prog="moraine zh",description="实验性确定性中文前端；无AI调用。")
     parser.add_argument("command",choices=("check","transpile","map","run","lower","diagnose","prepare"));parser.add_argument("source",type=Path)
     parser.add_argument("--project",type=Path);parser.add_argument("--locked",action="store_true")
     parser.add_argument("--checked-sources",action="store_true",help="diagnose 成功后列出实际检查的项目中文源码（JSON）")
@@ -3302,10 +3309,15 @@ def main(argv=None):
     parser.add_argument("--desktop",action="store_true",help="明确许可一次有限时间桌面窗口运行")
     parser.add_argument("--private-read",action="store_true",help="明确许可本次项目读取调用者选定的私有文件")
     parser.add_argument("--arg",action="append",default=[],help="显式传入一个参数；最多16个，每个最多256 UTF-8字节")
+    for flag,cap in SYSTEM_FLAGS.items():
+        parser.add_argument("--"+flag,action="store_true",help="允许锁定项目本次使用 "+cap)
     args=parser.parse_args(argv)
     source=""
     try:
         root=None;config=None
+        granted={cap for flag,cap in SYSTEM_FLAGS.items() if getattr(args,flag.replace("-","_"))}
+        if granted and (args.command!="run" or not args.project or not args.locked):
+            raise ValueError("系统权限仅适用于显式锁定的中文项目 run")
         if args.checked_sources and args.command!="diagnose":
             raise ValueError("--checked-sources 仅用于 zh diagnose")
         if args.arg and (args.command!="run" or args.serve):
@@ -3327,6 +3339,10 @@ def main(argv=None):
             if args.command=="lower" and args.locked:raise ValueError("lower 仅生成可审阅源码，不读取锁")
             if args.command!="lower" and not args.locked:raise ValueError("中文项目检查与运行必须显式 --locked")
             root,config=load_project(args.project)
+            if args.command=="run":
+                for flag,cap in SYSTEM_FLAGS.items():
+                    if (cap in config["capabilities"]) != (cap in granted):
+                        raise ValueError("项目能力 "+cap+" 与运行授权 --"+flag+" 必须一致")
             private="file.private.read" in config["capabilities"]
             if args.command=="run" and private!=args.private_read:
                 raise ValueError("私有文件读取需要明确 file.private.read 与 --private-read")
@@ -3416,7 +3432,7 @@ def main(argv=None):
                     translate_diagnostic(build,args.source,source,path,out);return 1
                 binary=temporary/".moraine"/config["name"]
                 if not binary.is_file() or binary.is_symlink():raise ValueError("项目生成的原生程序缺失")
-                return run_bounded(binary,temporary,service=args.serve,arguments=args.arg,workers="task.worker" in config["capabilities"])
+                return run_bounded(binary,temporary,service=args.serve,arguments=args.arg,workers="task.worker" in config["capabilities"] or args.spawn)
             path=temporary/"generated.mor";path.write_text(mor,encoding="utf-8")
             check=subprocess.run([sys.executable,"-E","-s","-S","-B","-X","pycache_prefix=/dev/null",str(compiler),"check",str(path)],capture_output=True,text=True,timeout=30)
             if check.returncode:

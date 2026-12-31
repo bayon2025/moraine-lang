@@ -79,7 +79,7 @@ def run_project(argv, native):
         description="Run a locked project. Use --prepare to refresh a changed frontend entry first.")
     parser.add_argument("--project", type=Path, default=Path("."))
     parser.add_argument("--prepare", action="store_true")
-    for flag in ("serve", "connect", "desktop", "private-read", "mysql-tls"):
+    for flag in ("serve", "connect", "desktop", "private-read", "mysql-tls", "directory", "file-write", "env-read", "spawn"):
         parser.add_argument("--" + flag, action="store_true")
     split = argv.index("--") if "--" in argv else len(argv)
     args = parser.parse_args(argv[:split])
