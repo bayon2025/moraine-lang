@@ -56,3 +56,39 @@ class Systems(unittest.TestCase):
         src.write_text(src.read_text().replace('借用 可变 目标','借用 可变 原始'))
         error = self.cmd(CLI,'zh','lower','--project',src.parent,src,code=1)
         self.assertIn('不能使用同一向量',error.stderr.decode())
+
+    def test_buttons(self):
+        from test_desktop import available
+        from unittest.mock import patch
+        import os
+        if not available():
+            self.skipTest('SDL2 unavailable')
+        run = self.locked('buttons',['heap','ui.desktop'])
+        self.assertIn(b'--desktop',self.cmd(*run,code=1).stderr)
+        with patch.dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_RENDER_DRIVER='software',
+                        SDL_MAC_BACKGROUND_APP='1'):
+            self.cmd(*run,'--desktop')
+
+    def test_network(self):
+        import socket
+        import subprocess
+        run = self.locked('network',['stdout','stderr','net.loopback'])
+        self.assertIn(b'--serve',self.cmd(*run,code=1).stderr)
+        with subprocess.Popen([*run,'--serve'],stdout=subprocess.PIPE) as server:
+            with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp:
+                udp.settimeout(5)
+                udp.sendto(b'\x00hello',('127.0.0.1',int(server.stdout.readline())))
+                self.assertEqual(udp.recv(32),b'\x00hello')
+            port = int(server.stdout.readline())
+            with socket.create_connection(('127.0.0.1',port),timeout=5) as client:
+                request = (f'GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\n'
+                           'Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n'
+                           'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n')
+                client.sendall(request.encode())
+                with client.makefile('rb') as stream:
+                    self.assertIn(b' 101 ',stream.readline())
+                    while (line:=stream.readline()) != b'\r\n':
+                        self.assertTrue(line)
+                    client.sendall(b'\x82\x83abcd\x00\x00\x00')
+                    self.assertEqual(stream.read(5),b'\x82\x03abc')
+            self.assertEqual(server.wait(timeout=6),0)

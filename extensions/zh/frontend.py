@@ -21,7 +21,7 @@ VECTORS={"字节向量":"vec_u8","整数向量":"vec_i32","无符号整数向量
 OWNERS={"文本":"string_utf8",**VECTORS}
 # Explicit front-end allowlist, separate from the ordinary compiler's capability audit.
 PURE_STD=frozenset("std:"+n for n in ("core","stats","path","text","bytes","checksum","hash","utf8","json","jsonwrite"))
-HOSTED_STD=frozenset("std:"+n for n in ("fs","cli","sqlite","mysql","net","http","httpclient","time","desktop","desktoptext"))
+HOSTED_STD=frozenset("std:"+n for n in ("ws","fs","cli","sqlite","mysql","net","http","httpclient","time","desktop","desktoptext"))
 PARALLEL={"并行映射":"parallel_map","并行直到":"parallel_until"}
 VECTOR_NATIVE={"vec_"+t for t in ("u8","i8","u16","i16","u32","i32","u64","i64","string_utf8")}
 # Aliases are scoped to the resolved standard module, never to a local identifier.
@@ -43,7 +43,15 @@ MEMBERS = {
                   "归还连接":"release", "关闭连接池":"pool_close", "加密连接":"open_tls",
                   "创建加密连接池":"pool_open_tls", "开始事务":"begin", "提交":"commit", "回滚":"rollback",
                   "绑定无符号长整数":"bind_u64", "读取无符号长整数":"read_u64", "影响行数":"affected"},
-    "std:net": {"监听":"listen", "本机端口":"local_port", "接受连接":"accept",
+    "std:desktop": {"打开":"open","关闭":"close","清屏":"clear","矩形":"rect","呈现":"present",
+                    "像素":"pixel","等待事件":"poll","按键":"key","横坐标":"x","纵坐标":"y",
+                    "按钮组":"button_bar","命中按钮":"bar_hit","点击按钮":"bar_click",
+                    "文本输入":"text_input","读取文本":"read_text","绘制图片":"blit_png"},
+    "std:ws": {"升级":"upgrade"},
+    "std:net": {"绑定数据报":"udp_bind","接收数据报":"udp_receive","发送数据报":"udp_send",
+                "对方端口":"udp_peer","数据字节":"packet_byte","追加字节":"packet_push",
+                "清空数据":"packet_reset","接收二进制帧":"ws_receive","发送二进制帧":"ws_send",
+                "监听":"listen", "本机端口":"local_port", "接受连接":"accept",
                 "轮换工作进程":"worker_rotate", "下一工作请求":"worker_next",
                 "分派请求":"worker_dispatch", "结束工作进程":"worker_finish",
                 "等待工作进程":"worker_drain", "记录请求":"worker_log",

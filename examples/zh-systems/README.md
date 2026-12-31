@@ -42,3 +42,20 @@ cat "$work/dst"
 ```
 
 `并行映射(平方, 借用 原始, 借用 可变 目标, 4u32)` 对两个等长的无符号整数向量操作。输入和输出必须不同，工作函数是无副作用的单参数无符号整数函数。最多 8 个线程、4096 个元素。用 `并行直到` 多传一个保留的输出值即可请求取消。示例在结果等于 25 时取消，核对错误 4 和原末值，再完成全部 128 项。取消会等待已经开始的任务结束。
+
+## 0.178.0 本机通信与桌面按钮组
+
+```sh
+准备项目 network '["stdout","stderr","net.loopback"]'
+./moraine zh run --project "$app" --locked "$app/main.zh" --serve
+```
+
+先输出 UDP 端口，收到一包后原样发回，再输出 TCP 端口，完成 WebSocket 升级并回送一条二进制消息。每次等待 5 秒。仅用于本机非浏览器客户端，路径为 /，不接收 Origin，客户端帧必须掩码且不分片，上限 1200 字节。下面的测试会启动服务并实际发包。
+
+```sh
+PYTHONPATH=tests python3 -B -m unittest test_zh_systems.Systems.test_network
+准备项目 buttons '["heap","ui.desktop"]'
+./moraine zh run --project "$app" --locked "$app/main.zh" --desktop
+```
+
+桌面示例需要 SDL2。它在隐藏窗口中检查按钮命中和选中色，再关闭窗口。可用 `./moraine zh 词典 std:desktop` 查看接口。

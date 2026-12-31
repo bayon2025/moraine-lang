@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.178.0 · 中文系统编程
+
+Intel macOS 源码版运行 `PYTHONPATH=tests python3 -B -m unittest test_zh_systems`，覆盖本机 UDP 和 WebSocket 二进制回送、SDL2 隐藏窗口按钮命中及选中色读回。 详见[示例与运行步骤](examples/zh-systems/README.md)。
+
 ## 0.177.0 · 中文系统编程
 
 Intel macOS 源码版运行 `PYTHONPATH=tests python3 -B -m unittest test_zh_systems`，覆盖并行映射和并行直到，支持取消后保留输出，拒绝同一向量同时充当输入和输出。 详见[示例与运行步骤](examples/zh-systems/README.md)。
