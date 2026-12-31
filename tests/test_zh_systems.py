@@ -92,3 +92,21 @@ class Systems(unittest.TestCase):
                     client.sendall(b'\x82\x83abcd\x00\x00\x00')
                     self.assertEqual(stream.read(5),b'\x82\x03abc')
             self.assertEqual(server.wait(timeout=6),0)
+
+    def test_rules(self):
+        source = EX/'rules.mor'
+        binary = self.root/'rules'
+        self.cmd(CLI,'build',source,'-o',binary)
+        self.cmd(binary)
+        bad = self.root/'bad.mor'
+        for old, new, why in [
+            ('twice=signed_twice;', '', b'missing trait methods'),
+            ('twice=signed_twice;', 'valid=signed_valid;', b'duplicate method implementation'),
+            ('twice=signed_twice;', 'other=signed_twice;', b'unknown trait method'),
+            ('fn twice(', 'fn valid(', b'duplicate trait method'),
+            ('twice=signed_twice;', 'twice=unsigned_twice;', b'signature mismatch'),
+            ('{valid=signed_valid; twice=signed_twice;}', '=signed_valid;', b'named implementations')
+        ]:
+            with self.subTest(why=why):
+                bad.write_text(source.read_text().replace(old,new))
+                self.assertIn(why,self.cmd(CLI,'check',bad,code=1).stderr)

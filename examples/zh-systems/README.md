@@ -59,3 +59,13 @@ PYTHONPATH=tests python3 -B -m unittest test_zh_systems.Systems.test_network
 ```
 
 桌面示例需要 SDL2。它在隐藏窗口中检查按钮命中和选中色，再关闭窗口。可用 `./moraine zh 词典 std:desktop` 查看接口。
+
+## 0.179.0 原生语言的多方法接口
+
+```sh
+work=$(mktemp -d)
+./moraine build examples/zh-systems/rules.mor -o "$work/rules"
+"$work/rules"
+```
+
+`Rule` 同时声明合法性判断和翻倍操作。`impl i32 {valid=signed_valid; twice=signed_twice;}` 为两个方法指定本地函数。绑定顺序不限，缺失、重复、未知方法或签名错误均会被拒绝。单方法接口仍可使用原来的简写。示例对有符号负数保留原值，对无符号正数执行翻倍。

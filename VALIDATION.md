@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.179.0 · 中文系统编程
+
+Intel macOS 源码版运行 `PYTHONPATH=tests python3 -B -m unittest test_zh_systems`，覆盖原生多方法接口的静态分派和逐项签名校验，支持 Self 返回类型。 详见[示例与运行步骤](examples/zh-systems/README.md)。
+
 ## 0.178.0 · 中文系统编程
 
 Intel macOS 源码版运行 `PYTHONPATH=tests python3 -B -m unittest test_zh_systems`，覆盖本机 UDP 和 WebSocket 二进制回送、SDL2 隐藏窗口按钮命中及选中色读回。 详见[示例与运行步骤](examples/zh-systems/README.md)。

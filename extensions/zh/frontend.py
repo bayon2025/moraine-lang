@@ -2746,7 +2746,7 @@ def load_project(root):
     if "capabilities" not in config or not set(config["capabilities"])<=set(SYSTEM_FLAGS.values()) | {"stdout","stderr","heap","net.loopback","args","task.parallel","task.worker","db.local","net.loopback.client","db.mysql.local","db.mysql.tls","ui.desktop","file.read","file.private.read","clock.read"}:
         raise ValueError("中文实验项目必须显式声明 capabilities，只允许 stdout/stderr/heap/net.loopback/args/task.parallel/task.worker/db.local/net.loopback.client/db.mysql.local/db.mysql.tls/ui.desktop/file.read/file.private.read/clock.read/fs.directory/file.write/env.read/process.spawn")
     if "file.read" in config["capabilities"] and not {"file.private.read","fs.directory"}.intersection(config["capabilities"]):
-        raise ValueError("file.read 需要明确 file.private.read 或 fs.directory")
+        raise ValueError("只允许为 file.private.read 或 fs.directory 声明 file.read")
     return root,config
 
 def validate_locked_dependencies(graph):

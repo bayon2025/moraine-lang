@@ -1,5 +1,9 @@
 # 中文编程前端（开发者预览）
 
+## 0.179.0 · 中文系统编程
+
+原生多方法接口的静态分派和逐项签名校验，支持 Self 返回类型。 详见[示例与运行步骤](examples/zh-systems/README.md)。
+
 ## 0.178.0 · 中文系统编程
 
 本机 UDP 和 WebSocket 二进制回送、SDL2 隐藏窗口按钮命中及选中色读回。 详见[示例与运行步骤](examples/zh-systems/README.md)。

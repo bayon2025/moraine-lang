@@ -1,0 +1,19 @@
+trait Rule {
+    fn valid(x:Self)->bool;
+    fn twice(x:Self)->Self;
+    impl i32 {valid=signed_valid; twice=signed_twice;}
+    impl u32 {twice=unsigned_twice; valid=unsigned_valid;}
+}
+fn signed_valid(x:i32)->bool {return x>=0;}
+fn unsigned_valid(x:u32)->bool {return x>0u32;}
+fn signed_twice(x:i32)->i32 {return x+x;}
+fn unsigned_twice(x:u32)->u32 {return x+x;}
+fn apply_rule<T:Rule>(x:T)->T {
+    if T.valid(x) {return T.twice(x);}
+    return x;
+}
+export fn main()->i32 {
+    if apply_rule::<i32>(-3)!=-3 {return 1;}
+    if apply_rule::<u32>(4u32)!=8u32 {return 2;}
+    return 0;
+}

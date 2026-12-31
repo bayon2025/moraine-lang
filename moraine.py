@@ -229,22 +229,40 @@ class Parser:
                 if trait.text in declarations or trait.text in GENERIC_DOMAINS:
                     raise Error(trait,'duplicate trait or reserved domain')
                 declarations.add(trait.text)
-                self.need('{');self.need('fn');method=self.name()
-                self.need('(');self.name();self.need(':');self.need('Self');self.need(')')
-                self.need('->');result=self.take()
-                if result.text not in NUMBERS and result.text not in ('bool','Self'):
-                    raise Error(result,'trait result must be numeric, bool or Self')
-                self.need(';')
+                self.need('{')
+                methods={}
+                while self.accept('fn'):
+                    method=self.name()
+                    if method.text in methods:raise Error(method,'duplicate trait method')
+                    self.need('(');self.name();self.need(':');self.need('Self');self.need(')')
+                    self.need('->');result=self.take()
+                    if result.text not in NUMBERS and result.text not in ('bool','Self'):
+                        raise Error(result,'trait result must be numeric, bool or Self')
+                    self.need(';')
+                    methods[method.text]=result.text
+                if not methods:raise Error(trait,'trait requires at least one method')
                 impls={}
                 while self.accept('impl'):
                     concrete=self.take()
                     if concrete.text not in NUMBERS or concrete.text in impls:
                         raise Error(concrete,'expected a unique numeric trait implementation')
-                    self.need('=');target=self.name();self.need(';')
-                    impls[concrete.text]=target
+                    targets={}
+                    if self.accept('='):
+                        if len(methods)!=1:raise Error(concrete,'multiple trait methods require named implementations')
+                        targets[next(iter(methods))]=self.name();self.need(';')
+                    else:
+                        self.need('{')
+                        while not self.accept('}'):
+                            member=self.name()
+                            if member.text not in methods:raise Error(member,'unknown trait method '+member.text)
+                            if member.text in targets:raise Error(member,'duplicate method implementation')
+                            self.need('=');targets[member.text]=self.name();self.need(';')
+                        missing=methods.keys()-targets.keys()
+                        if missing:raise Error(concrete,'missing trait methods: '+', '.join(sorted(missing)))
+                    impls[concrete.text]=targets
                 self.need('}')
                 if not impls:raise Error(trait,'trait requires implementations')
-                traits[trait.text]=(method.text,result.text,impls)
+                traits[trait.text]=(methods,impls)
                 continue
             public_owned=self.peek().text=='pub' and self.tokens[self.i+1].text=='owned'
             if public_owned:self.take()
@@ -339,7 +357,7 @@ class Parser:
                         raise Error(n,'generic signatures support only type parameters and scalar integer/float/bool types')
                 if set(generic)!=used:
                     raise Error(n,'generic function must use every type parameter in its signature: '+', '.join(k for k in generic if k not in used))
-                domains=[tuple(traits[d][2]) if d in traits else GENERIC_DOMAINS[d] for d in generic.values()]
+                domains=[tuple(traits[d][1]) if d in traits else GENERIC_DOMAINS[d] for d in generic.values()]
                 count=1
                 for domain in domains:count*=len(domain)
                 self.generic_instances+=count;self.generic_work+=count*(self.i-first)
@@ -357,9 +375,9 @@ class Parser:
                             text=value.text
                             base,sep,member=text.partition('.')
                             if sep and generic.get(base) in traits:
-                                method,_,impls=traits[generic[base]]
-                                if member!=method:raise Error(value,'unknown trait method '+member)
-                                text=impls[mapping[base]].text
+                                methods,impls=traits[generic[base]]
+                                if member not in methods:raise Error(value,'unknown trait method '+member)
+                                text=impls[mapping[base]][member].text
                             if '$g$' in text:
                                 base,types=text.split('$g$',1)
                                 text=base+'$g$'+'$'.join(mapping.get(x,x) for x in types.split('$'))
@@ -379,11 +397,13 @@ class Parser:
             self.generic={}
         if traits:
             signatures={n.text:([ty for _,ty in args],ret) for n,args,ret,body,mode in out if body is not None}
-            for _,result,impls in traits.values():
-                for ty,target in impls.items():
-                    expected=([ty],ty if result=='Self' else result)
-                    if signatures.get(target.text)!=expected:
-                        raise Error(target,'trait implementation signature mismatch for '+ty)
+            for methods,impls in traits.values():
+                for ty,targets in impls.items():
+                    for member,target in targets.items():
+                        result=methods[member]
+                        expected=([ty],ty if result=='Self' else result)
+                        if signatures.get(target.text)!=expected:
+                            raise Error(target,'trait implementation signature mismatch for '+ty+'.'+member)
         return out,structs,imports,enums,owned_records
     def block(self):
         self.need('{'); body=[]
