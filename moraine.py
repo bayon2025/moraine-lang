@@ -78,7 +78,7 @@ HOST_TEXT = {
     'write_text': ('moraine_os_text', None, False, False),
     'arg_is': ('moraine_os_arg_equal', None, False, True),
 }
-BUILTINS = {'to_f32','to_f64','to_i32','to_u32','cstr','argv_at','null_ptr','slice','len','widen_u32','widen_u64','narrow_u32','narrow_u8','widen_i32','unsafe_view_i16','ptr_aligned_i16','buffer_ok','vec_u8','vec_i32','vec_u32','map_u32_u32','map_utf8_u32','map_put','map_get','map_remove','map_clear','string_utf8','str_append','str_append_slice','str_scalars','str_clear','vec_contains','vec_remove_at','map_contains','vec_push','vec_pop','vec_take','textvec_push_move','textvec_pop_move','textvec_at_len','textvec_copy_at','textvec_replace_move','textvec_payload_capacity','vec_reserve','vec_clear','vec_capacity','parallel2','parallel_map','task_first','task_second','ok','err'}
+BUILTINS = {'to_f32','to_f64','to_i32','to_u32','cstr','argv_at','null_ptr','slice','len','widen_u32','widen_u64','narrow_u32','narrow_u8','widen_i32','unsafe_view_i16','ptr_aligned_i16','buffer_ok','vec_u8','vec_i32','vec_u32','map_u32_u32','map_utf8_u32','map_put','map_get','map_remove','map_clear','map_next','map_key','set_insert','string_utf8','str_append','str_append_slice','str_scalars','str_clear','vec_contains','vec_remove_at','map_contains','vec_push','vec_pop','vec_take','textvec_push_move','textvec_pop_move','textvec_at_len','textvec_copy_at','textvec_replace_move','textvec_payload_capacity','vec_reserve','vec_clear','vec_capacity','parallel2','parallel_map','task_first','task_second','ok','err'}
 BUILTINS |= VECTOR_OWNERS
 RESERVED = {'fn','extern','export','let','var','if','else','while','break','continue','return','unsafe','true','false','struct','enum','import','pub','defer','using','move','alloc_u8','borrow','mut','match','try',OUTCOME} | set(TYPES) | BUILTINS
 
@@ -1079,7 +1079,7 @@ class Compiler:
                 if name in self.funcs:raise Error(self.funcs[name][0],'reserved vector runtime symbol')
                 heap_declarations.append(f'declare i32 @{name}({signature})')
         if self.mapping:
-            for name,signature in [('moraine_map_put','ptr, i32, i32'),('moraine_map_get','ptr, i32, ptr'),('moraine_map_remove','ptr, i32, ptr'),('moraine_map_clear','ptr')]:
+            for name,signature in [('moraine_map_put','ptr, i32, i32'),('moraine_map_get','ptr, i32, ptr'),('moraine_map_remove','ptr, i32, ptr'),('moraine_map_clear','ptr'),('moraine_map_next','ptr, i32'),('moraine_map_key','ptr, i32, ptr'),('moraine_set_insert','ptr, i32')]:
                 if name in self.funcs:raise Error(self.funcs[name][0],'reserved map runtime symbol')
                 heap_declarations.append(f'declare i32 @{name}({signature})')
         if self.textmapping:
@@ -2084,7 +2084,7 @@ class Compiler:
             fn='moraine_'+('text' if text else '')+t.text
             status=self.result(f'call i32 @{fn}(ptr {owner.pointer}, {args})')
             return 'bool',self.result(f'icmp ne i32 {status}, 0')
-        if t.text in ('map_put','map_get','map_remove','map_clear'):
+        if t.text in ('map_put','map_get','map_remove','map_clear','map_next','map_key','set_insert'):
             return self.map_call(t,x)
         if t.text in ('str_append','str_append_slice','str_scalars','str_clear'):
             return self.string_call(t,x)
@@ -2254,16 +2254,22 @@ class Compiler:
         return ret,self.result(call)
 
     def map_call(self,t,x):
-        count={'map_put':3,'map_get':2,'map_remove':2,'map_clear':1}[t.text]
+        count={'map_put':3,'map_get':2,'map_remove':2,'map_clear':1,'map_next':2,'map_key':2,'set_insert':2}[t.text]
         if not x or self.owner_token(x[0]) is None:raise Error(t,'expected named owned map and key/value arguments')
         owner=self.owned(self.owner_token(x[0]))
         if not owner.mapping:raise Error(t,'expected owned map')
+        if owner.textmap and t.text in ('map_next','map_key','set_insert'):
+            raise Error(t,'expected map_u32_u32')
         if owner.textmap:return self.textmap_call(t,x,owner)
         if len(x)!=count:raise Error(t,'expected named owned map and u32 key/value arguments')
-        self.access(t,owner,t.text!='map_get')
+        self.access(t,owner,t.text not in ('map_get','map_key','map_next'))
         if t.text=='map_clear':
             self.emit(f'call i32 @moraine_map_clear(ptr {owner.pointer})');return 'unit',''
         ty,key=self.expr(x[1]);self.need(x[1][1],ty,'u32')
+        if t.text in ('map_next','set_insert'):
+            result=self.result(f'call i32 @moraine_{t.text}(ptr {owner.pointer}, i32 {key})')
+            if t.text=='map_next':return 'u32',result
+            return 'bool',self.result(f'icmp ne i32 {result}, 0')
         if t.text=='map_put':
             ty,val=self.expr(x[2]);self.need(x[2][1],ty,'u32')
             status=self.result(f'call i32 @moraine_map_put(ptr {owner.pointer}, i32 {key}, i32 {val})')
@@ -2284,7 +2290,7 @@ class Compiler:
         return pointer,n
 
     def textmap_call(self,t,x,owner):
-        self.access(t,owner,t.text!='map_get')
+        self.access(t,owner,t.text not in ('map_get','map_key','map_next'))
         if t.text=='map_clear':
             if len(x)!=1:raise Error(t,'map_clear expects one map')
             self.emit(f'call i32 @moraine_textmap_clear(ptr {owner.pointer})');return 'unit',''

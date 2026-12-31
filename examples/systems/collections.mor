@@ -1,0 +1,20 @@
+import io "std:io";
+export fn moraine_main(argc:i32)->i32 {
+    using seen=map_u32_u32();
+    using keys=vec_u32();
+    if !map_put(seen,0u32,99u32) {return 1;}
+    if !set_insert(seen,0u32) {return 2;}
+    if !set_insert(seen,4294967295u32) {return 3;}
+    var cursor:u32=map_next(seen,0u32);
+    while cursor!=0u32 {
+        match map_key(seen,cursor) {
+            ok(key) {if !vec_push(keys,key) {return 4;}}
+            err(e) {return 5;}
+        }
+        cursor=map_next(seen,cursor);
+    }
+    if len(keys)!=2u32 {return 6;}
+    if !vec_contains(keys,4294967295u32) {return 7;}
+    match map_get(seen,0u32) {ok(n) {if n!=99u32 {return 8;}} err(e) {return 9;}}
+    match map_key(seen,0u32) {ok(k) {return 10;} err(e) {return 0;}}
+}

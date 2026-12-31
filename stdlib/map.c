@@ -72,3 +72,20 @@ int32_t moraine_map_remove(struct moraine_map *m,uint32_t key,uint32_t *out) {
     if(--m->len==0) moraine_map_clear(m);
     return 1;
 }
+
+/* Zero starts/ends traversal. Return one-based cursors, never entry pointers. */
+uint32_t moraine_map_next(const struct moraine_map *m, uint32_t after) {
+    for (uint32_t i=after;i<m->cap;i++)
+        if (m->data[i].state==LIVE) return i+1;
+    return 0;
+}
+int32_t moraine_map_key(const struct moraine_map *m,uint32_t cursor,uint32_t *out) {
+    if (!cursor || cursor>m->cap || m->data[cursor-1].state!=LIVE) return 0;
+    *out=m->data[cursor-1].key;
+    return 1;
+}
+int32_t moraine_set_insert(struct moraine_map *m,uint32_t key) {
+    int found;
+    locate(m,key,&found);
+    return found || moraine_map_put(m,key,1);
+}

@@ -561,3 +561,4 @@ Intel Mac、临时 MySQL、Nginx HTTPS 联测通过。覆盖管理员查询、�
 
 - 0.164.0 · 文件复制、排他移动和建目录。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_files test_atomic_files`。
 - 0.165.0 · 环境变量、子进程与有界输出管道。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_process `。
+- 0.166.0 · 整数集合与映射迭代。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_collections `。

@@ -45,3 +45,10 @@ class Systems(unittest.TestCase):
         self.cmd(self.exe,'FLAG','/bin/sleep','3',env=env,code=3)
         self.cmd(self.exe,'FLAG','/usr/bin/false',env=env,code=1)
         self.assertEqual(self.cmd(self.exe,'FLAG','/usr/bin/env',env=env),b'')
+
+    def test_collections(self):
+        self.build('collections')
+        self.cmd(self.exe)
+        bad = self.work/'bad.mor'
+        bad.write_text('export fn moraine_main(argc:i32)->i32 {using m=map_utf8_u32();let i:u32=map_next(m,0u32);return 0;}')
+        self.cmd(ROOT/'moraine','check',bad,code=1)

@@ -194,6 +194,7 @@ def switch(root,version):
 # Paths introduced after the first managed SDK. This only applies to existing
 # receipts. Newly downloaded archives still require the entire active inventory.
 RECEIPT_ADDITIONS = {
+    (0,166,0): {'examples/systems/collections.mor'},
     (0,165,0): {'examples/systems/process.mor'},
     (0,164,0): {'examples/systems/README.md', 'examples/systems/files.mor', 'tests/test_systems.py'},
     (0,163,0): {"examples/web/responses.zh","tests/test_sdk_responses.py",
