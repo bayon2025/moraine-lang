@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.177.0 · 中文系统编程
+
+Intel macOS 源码版运行 `PYTHONPATH=tests python3 -B -m unittest test_zh_systems`，覆盖并行映射和并行直到，支持取消后保留输出，拒绝同一向量同时充当输入和输出。 详见[示例与运行步骤](examples/zh-systems/README.md)。
+
 ## 0.176.0 · 中文系统编程
 
 Intel macOS 源码版运行 `PYTHONPATH=tests python3 -B -m unittest test_zh_systems`，覆盖可选标量的有值、无值和尝试传播，区分零值与缺失。 详见[示例与运行步骤](examples/zh-systems/README.md)。

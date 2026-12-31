@@ -22,6 +22,7 @@ OWNERS={"文本":"string_utf8",**VECTORS}
 # Explicit front-end allowlist, separate from the ordinary compiler's capability audit.
 PURE_STD=frozenset("std:"+n for n in ("core","stats","path","text","bytes","checksum","hash","utf8","json","jsonwrite"))
 HOSTED_STD=frozenset("std:"+n for n in ("fs","cli","sqlite","mysql","net","http","httpclient","time","desktop","desktoptext"))
+PARALLEL={"并行映射":"parallel_map","并行直到":"parallel_until"}
 VECTOR_NATIVE={"vec_"+t for t in ("u8","i8","u16","i16","u32","i32","u64","i64","string_utf8")}
 # Aliases are scoped to the resolved standard module, never to a local identifier.
 DATABASE = {
@@ -332,6 +333,22 @@ class Line:
             lt=self.need("<");yes,comma,no=self.result_payloads();gt=self.need(">")
             self.need("(")
             out=[("ok" if t.text=="成功" else "err",t),("::",t),("<",lt),yes,(",",comma),no,(">",gt),("(",t)]+self.expr(1,depth+1)+[(")",self.need(")"))]
+        elif t.text in PARALLEL and self.peek().text=="(":
+            start=self.take();worker=self.name()
+            out=[(PARALLEL[t.text],t),("(",start),(encoded(worker.text),worker)]
+            for mutable in (False,True):
+                out.extend([(",",self.need(",")),("borrow",self.need("借用"))])
+                if mutable:out.append(("mut",self.need("可变")))
+                name=self.name()
+                if self.binding_kind(name.text)!="vec_u32":
+                    raise ZhError(name,"并行映射需要无符号整数向量")
+                if mutable and name.text==source.text:
+                    raise ZhError(name,"并行输入和输出不能使用同一向量")
+                if not mutable:source=name
+                out.append((encoded(name.text),name))
+            for _ in range(2 if t.text=="并行直到" else 1):
+                out += [(",",self.need(","))]+self.expr(1,depth+1)
+            out.append((")",self.need(")")))
         elif t.text in ("转入文本","取出文本"):
             self.need("(");queue=self.name();comma=self.need(",");text=self.name();end=self.need(")")
             if self.binding_kind(queue.text)!="vec_string_utf8" or self.is_text(text.text)!="owner":raise ZhError(t,"显式转移需要具名文本向量与拥有文本")
@@ -2457,6 +2474,11 @@ class Frontend:
         self.project_rows()
         self.read_records()
         self.rows = expand_endpoints(self.rows, self.records)
+        parallel=next((tok for _,row,_ in self.rows for i,tok in enumerate(row[:-1])
+                       if tok.text in PARALLEL and row[i+1].text=="(" and (not i or row[i-1].text!=".")),None)
+        if parallel:
+            if self.module_mode or self.dependencies is None:
+                raise ZhError(parallel,"并行任务需要显式中文应用项目与 task.parallel")
         if self.module_mode and self.implicit_io:
             t=next(t for _,tokens,_ in self.rows for t in tokens if t.text in ("输出","参数数量","参数匹配","参数文本有效","追加参数文本"))
             raise ZhError(t,"中文模块不支持宿主输出或运行参数；由调用方负责")
@@ -2532,6 +2554,7 @@ class Frontend:
         self.out.functions=self.functions
         self.emit_transactions()
         self.out.capabilities=(["stdout","stderr"] if self.has_output else [])+(["heap"] if self.has_text or self.has_arg_text else [])+(["args"] if self.has_args else [])
+        if parallel:self.out.capabilities.append("task.parallel")
         return self.out
 
 def decode_message(message):

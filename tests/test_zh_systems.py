@@ -47,3 +47,12 @@ class Systems(unittest.TestCase):
         self.assertIn('无值不能携带参数', self.cmd(CLI,'zh','check',src,code=1).stderr.decode())
         src.write_text(code.replace('可选<无符号整数>', '可选<文本>'))
         self.cmd(CLI,'zh','check',src,code=1)
+
+    def test_tasks(self):
+        self.assertIn(b'task.parallel', self.cmd(CLI,'zh','check',EX/'tasks.zh',code=1).stderr)
+        run = self.locked('tasks', ['heap','task.parallel'])
+        self.cmd(*run)
+        src = run[-1]
+        src.write_text(src.read_text().replace('借用 可变 目标','借用 可变 原始'))
+        error = self.cmd(CLI,'zh','lower','--project',src.parent,src,code=1)
+        self.assertIn('不能使用同一向量',error.stderr.decode())
