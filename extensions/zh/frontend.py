@@ -2241,6 +2241,14 @@ class Frontend:
                     self.has_text=True
                 self.frames[-1][name.text]="result:"+owned_result if owned_result else False
                 parts=[("using" if owned_result else "var" if t.text=="设" else "let",t),(encoded(name.text),name),(":",colon)]+kind+[("=",eq)]+value+[(";",t)]
+            elif t.text in ("延后","调用") and len(tokens)>2 and tokens[2].text=="(":
+                name=line.peek()
+                if [v.text for v in self.signatures.get(name.text,())]!=["无返回"]:
+                    raise ZhError(name,t.text+"需要声明返回无返回的本地函数")
+                value=line.expr();line.done()
+                parts=([("defer",t)] if t.text=="延后" else [])+value+[(";",t)]
+            elif t.text=="返回" and self.return_type[0][0]=="unit":
+                line.done();parts=[("return",t),(";",t)]
             elif t.text in ("跳出","继续"):
                 if not self.loop_depth:raise ZhError(t,t.text+"必须位于当循环中")
                 line.done();parts=[("break" if t.text=="跳出" else "continue",t),(";",t)]
@@ -2534,6 +2542,7 @@ class Frontend:
                 self.list_functions[name.text]=(list_args,ret_ty)
                 self.has_text=True
             elif any(list_args):raise ZhError(name,"列表参数目前需要返回列表")
+            elif line.peek().text=="无返回":kind=[("unit",line.take())]
             else:kind=line.typ()
             self.signatures[name.text]=line.tokens[start:line.i]
             if not any(list_args) and name.row not in self.receivers and name.text!="主":

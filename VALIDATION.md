@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.184.0 · 中文延后释放资源
+
+Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_defer`。中文延后释放资源。验证提前返回、参数快照、逆序清理和禁止延后借用。 [示例与说明](examples/zh-systems/README.md)
+
 ## 0.183.0 · 有界线程流水线
 
 Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_pipe`。有界线程流水线。容量 1 和 13 均验证 512 项输出顺序，拒绝零容量。 [示例与说明](examples/zh-systems/README.md)

@@ -111,3 +111,16 @@ prepare_zh pipe '["heap","task.parallel"]'
 ```
 
 [pipe.zh](pipe.zh) 用 `并行流水线(加一, 翻倍, 借用 原始, 借用 可变 目标, 1u32)` 把两个纯函数串起来。生产线程和调用线程通过容量为 1 的先进先出队列传值，队列满或空时等待，完成后按输入顺序一起写回。容量 1 到 4096，最多 4096 项。长度错误为 1，容量错误为 2，线程资源错误为 3。
+
+## 0.184.0 中文延后清理
+
+```sh
+prepare_zh defer '["args","fs.directory","file.write"]'
+work=$(mktemp -d)
+work=$(cd "$work" && pwd -P)
+echo hello > "$work/first"
+./moraine run --project "$app" --directory --file-write -- "$work" first second last
+cat "$work/last"
+```
+
+[defer.zh](defer.zh) 先登记关闭目录，再登记两次改名。提前返回时逆序执行，先将 first 改为 second，再改为 last，最后关闭。示例为验证顺序而故意忽略清理状态，实际业务中需要报告错误的操作请直接检查返回值。`延后` 仅适合无需返回结果的清理，无法保证进程被强制终止时执行。
