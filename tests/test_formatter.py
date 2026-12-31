@@ -64,6 +64,12 @@ class FormatterTests(unittest.TestCase):
         fmt = load("zh").format_source
         self.assertEqual(fmt("设 项=数据 . make : : < 结果 < 整数,字节 > > (1,2)"),
                          "设 项 = 数据.make::<结果<整数, 字节>>(1, 2)\n")
+        multiline = '返回 JSON.构建({\n    "括号": "}",\n    "列表": [1, 2]\n})\n'
+        self.assertEqual(fmt(multiline),multiline)
+        with self.assertRaises(ValueError):
+            fmt(multiline.replace('})', '])'))
+        self.assertEqual(fmt("函数 处理 < 元素: 规则 > (数: 元素) 返回 可选 < 元素 >"),
+                         "函数 处理<元素: 规则>(数: 元素) 返回 可选<元素>\n")
         for path in (ROOT / "examples").rglob("*.zh"):
             with self.subTest(path=path):
                 formatted = fmt(path.read_text())

@@ -1,20 +1,16 @@
 # Moraine 开发者使用手册
 
-## 0.184.0 · 中文延后释放资源
+## 0.181–0.185 泛型、线程与清理
 
-中文延后释放资源。验证提前返回、参数快照、逆序清理和禁止延后借用。 [示例与说明](examples/zh-systems/README.md)
+先试 `./moraine zh run examples/zh-systems/vector.zh`。更多项目命令见[运行步骤](examples/zh-systems/README.md)。
 
-## 0.183.0 · 有界线程流水线
-
-有界线程流水线。容量 1 和 13 均验证 512 项输出顺序，拒绝零容量。 [示例与说明](examples/zh-systems/README.md)
-
-## 0.182.0 · 跨模块公开特征
-
-跨模块公开特征。检查实现签名、可见性、循环导入及格式化。 [示例与说明](examples/zh-systems/README.md)
-
-## 0.181.0 · 泛型向量的安全读取、查找、交换与反转
-
-泛型向量的安全读取、查找、交换与反转。支持八种整数宽度和符号组合。 [示例与说明](examples/zh-systems/README.md)
+| 版本 | 可以怎样用 | 示例 |
+| --- | --- | --- |
+| 0.181 | 导入 `std:vector`，用 `读取` 区分越界与零值，用可变借用交换或反转整数向量。 | [泛型向量](examples/zh-systems/vector.zh) |
+| 0.182 | 原生模块用 `pub trait` 公开特征和实现函数，在另一个模块用 `T:policy.Rule` 约束泛型。 | [定义](examples/zh-systems/policy.mor) · [调用](examples/zh-systems/consumer.mor) |
+| 0.183 | 项目声明 `heap` 和 `task.parallel`，用 `并行流水线` 连接两个纯函数。容量为 1 到 4096，结果保留输入顺序。 | [流水线](examples/zh-systems/pipe.zh) |
+| 0.184 | 打开资源并确认成功后写 `延后 释放目录(目录)`。参数立即取值，退出当前代码块时逆序清理。 | [目录清理](examples/zh-systems/defer.zh) |
+| 0.185 | 在泛型函数内输入 `元素.` 查看方法，按 F12 跳到同文件声明。 | [中文特征](examples/zh-systems/rules.zh) |
 
 ## 0.175–0.180 中文系统编程与泛型特征
 

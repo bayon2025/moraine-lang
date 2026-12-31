@@ -67,3 +67,25 @@ class Stage(unittest.TestCase):
         self.assertIn(b'borrow',self.cmd(CLI,'zh','check',path,code=1).stderr)
         path.write_text(path.read_text().replace('延后','调用'))
         self.cmd(CLI,'zh','run',path)
+
+    def test_editor(self):
+        from moraine_lsp import Server,position
+        server = Server(None)
+        server.initialize({'rootUri':self.root.as_uri()})
+        path = self.root/'main.zh'
+        server.uris[path] = path.as_uri()
+        def query(method,source,needle):
+            server.documents[path] = {'text':source,'version':1}
+            offset = source.index(needle)+len(needle)
+            return server.language('textDocument/'+method,{
+                'textDocument':{'uri':path.as_uri()},'position':position(source,offset)})
+        code = (EX/'rules.zh').read_text()
+        self.assertEqual({x['label'] for x in query('completion',code,'若 元素.')},{'合法','翻倍'})
+        self.assertEqual(query('definition',code,'若 元素.合')['range']['start']['line'],1)
+        self.assertIn('布尔',query('hover',code,'若 元素.合')['contents']['value'])
+        self.assertIn('数值规则',query('signatureHelp',code,'处理::<整数>(')['signatures'][0]['label'])
+        vec = (EX/'vector.zh').read_text()
+        self.assertEqual(query('signatureHelp',vec,'序列.交换::<长整数>(借用 可变 数据, ')['activeParameter'],1)
+        pipe = (EX/'pipe.zh').read_text()
+        self.assertIn('并行流水线',[x['label'] for x in query('completion',pipe,'匹配 并行流')])
+        self.assertEqual(query('signatureHelp',pipe,'并行流水线(加一, ')['activeParameter'],1)

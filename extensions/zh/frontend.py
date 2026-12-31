@@ -148,14 +148,14 @@ def scan(source):
         elif comment:rows.append((None,[],comment))
     return rows
 
-def format_line(raw,items):
+def format_line(raw,items,stack):
     # Copy the original spelling, including full-width punctuation and JSON escapes.
-    generic={"结果","向量","列表","字典","成功","失败","解析为","严格解析为","反序列化"}
+    generic={"可选","有值","无值","结果","向量","列表","字典","成功","失败","解析为","严格解析为","反序列化"}
     prefix={"若","当","返回","输出","且","或","匹配","否则","尝试"}
-    pieces=[];stack=[];prev="";tight=False;was_angle=False
+    pieces=[];prev="";tight=False;was_angle=False
     for i,t in enumerate(items):
         word=t.text
-        angle=word=="<" and (prev in generic or prev==":")
+        angle=word=="<" and (prev in generic or prev==":" or (i>=2 and items[i-2].text=="函数"))
         closing=word==">" and bool(stack) and stack[-1].text=="<"
         scope=word==":" and prev==":"
         unary=word=="!" or (word=="-" and (not prev or prev in prefix or
@@ -165,13 +165,12 @@ def format_line(raw,items):
         if i and not (tight or call or angle or closing or word in {",",":",".",")","]"}):
             pieces.append(" ")
         pieces.append(raw[t.col-1:t.end-1])
-        if word in ("(","[") or angle:stack.append(t)
-        elif word in (")","]") or closing:
-            if not stack or stack.pop().text!={")":"(","]":"[",">":"<"}[word]:
+        if word in ("(","[","{") or angle:stack.append(t)
+        elif word in (")","]","}") or closing:
+            if not stack or stack.pop().text!={")":"(","]":"[","}":"{",">":"<"}[word]:
                 raise ZhError(t,"括号不匹配")
         tight=unary or scope or angle or word in (".","(","[")
         prev=word;was_angle=closing
-    if stack:raise ZhError(stack[-1],"括号未闭合")
     return "".join(pieces)
 
 
@@ -185,15 +184,17 @@ def format_source(source):
         rows=scan(source)
         lines=source.split("\n")
         output=[""]*len(lines)
+        stack=[]
         for depth,items,comment in rows:
             index=(items[0] if items else comment).row-1
             raw=lines[index].removesuffix("\r")
             if not items:
                 output[index]=raw
                 continue
-            line="    "*depth+format_line(raw,items)
+            line="    "*depth+format_line(raw,items,stack)
             if comment:line+="  "+raw[comment.col-1:]
             output[index]=line
+        if stack:raise ZhError(stack[-1],"括号未闭合")
         newline="\r\n" if "\r\n" in source else "\n"
         result=newline.join(output).rstrip("\r\n")
         if result:result+=newline
@@ -3057,23 +3058,42 @@ def draft_type(words,records):
     if len(words)==1 and words[0].isdigit():return "整数"
     return ""
 
+SYSTEM_HINTS={
+    "并行映射":"并行映射(函数, 借用 输入, 借用 可变 输出, 线程数) 返回 结果<无符号整数, 字节>",
+    "并行直到":"并行直到(函数, 借用 输入, 借用 可变 输出, 线程数, 取消值) 返回 结果<无符号整数, 字节>",
+    "并行流水线":"并行流水线(生产函数, 消费函数, 借用 输入, 借用 可变 输出, 容量) 返回 结果<无符号整数, 字节>",
+    "延后":"延后 清理函数(参数) · 离开当前块时逆序执行",
+    "调用":"调用 函数名(参数) · 立即执行无返回函数",
+}
+VECTOR_HINTS={
+    "读取":"读取::<元素>(借用 向量, 下标: 无符号整数) 返回 可选<元素>",
+    "查找":"查找::<元素>(借用 向量, 目标: 元素) 返回 可选<无符号整数>",
+    "交换":"交换::<元素>(借用 可变 向量, 左下标, 右下标) 返回 布尔",
+    "反转":"反转::<元素>(借用 可变 向量) 返回 无符号整数",
+}
+
 def draft_symbols(rows,depth,cut):
     # Keep declarations independent of the validity of a partially typed body.
     records={};models=set();functions={};imports={};owner=None
-    declarations={}
+    declarations={};traits={};trait=None
     for level,words,raw,start,tokens in rows:
         def declare(index,owner=None):
             declarations[(owner,words[index])]=start+tokens[index].col-1
         if level==0:
-            owner=None
+            owner=None;trait=None
+            if words[0]=="特征" and len(words)>=2:
+                trait=words[1];traits[trait]={};declare(1)
             if words[0]=="导入" and len(words)==3 and words[2].startswith('"'):
                 imports[words[1]]=json.loads(words[2]);declare(1)
             if words[0]=="结构" and len(words)>=2:
                 owner=words[1];records[owner]={};declare(1)
                 if len(words)>=6 and words[2]=="映射" and words[4]==".":models.add(owner)
             head=words[1:] if words[0]=="公开" else words
-            if len(head)>=3 and head[0]=="函数" and head[2]=="(" and head[1]!="主":
+            if len(head)>=3 and head[0]=="函数" and head[2] in ("(","<") and head[1]!="主":
                 functions[head[1]]=raw.strip();declare(2 if words[0]=="公开" else 1)
+        elif trait and level==1 and len(words)>=4 and words[0]=="方法" and words[2]=="返回":
+            traits[trait][words[1]]=(2,f"{words[1]}(值: 自身) 返回 {words[3]}")
+            declare(1,trait)
         elif owner and level==1 and len(words)>=3:
             if words[1]==":":records[owner][words[0]]=(5,words[2]);declare(0,owner)
             elif words[0]=="函数":records[owner][words[1]]=(2,raw.strip());declare(1,owner)
@@ -3086,7 +3106,11 @@ def draft_symbols(rows,depth,cut):
         if head[:1]==["函数"]:
             frame=scopes[level+1]={}
             if owner:frame["自己"]=(owner,None)
-            for i in range(3,len(head)-1):
+            first=3
+            if len(head)>=8 and head[2]=="<" and head[4]==":" and head[6:8]==[">","("]:
+                frame[head[3]]=("特征 "+head[5],start+tokens[3].col-1)
+                first=8
+            for i in range(first,len(head)-1):
                 if head[i]==")":break
                 if head[i]==":" and ident(head[i-1]):
                     end=i+1
@@ -3112,7 +3136,7 @@ def draft_symbols(rows,depth,cut):
             for name,(ty,location) in frame.items():
                 visible[name]=ty
                 declarations[(None,name)]=location
-    return imports,functions,records,models,visible,declarations
+    return imports,functions,records,models,visible,declarations,traits
 
 def draft_context(text,caret):
     """Read the unsaved buffer only. A lexical error on another line is local."""
@@ -3163,7 +3187,7 @@ def public_api(spec,resolve):
 def complete(text,caret,span=None,resolve=None):
     context=draft_context(text,caret)
     if not context:return []
-    current,depth,words,(imports,functions,records,models,visible,_)=context
+    current,depth,words,(imports,functions,records,models,visible,_,traits)=context
     prefix=""
     if words and ident(words[-1]) and current.endswith(words[-1]):prefix=words.pop()
     end=caret
@@ -3183,12 +3207,14 @@ def complete(text,caret,span=None,resolve=None):
             module=imports[name]
             if module.startswith("pkg:"):
                 return items({k:(3,v[0]) for k,v in public_api(module,resolve).items()})
+            if module=="std:vector":return items({k:(3,v) for k,v in VECTOR_HINTS.items()})
             return items({k:(3,module+"."+v) for k,v in MEMBERS.get(module,{}).items()})
         if name in models:
             if words[0]=="返回":
                 return items({k:(2,v) for k,v in WRITE_HINTS.items()})
             return items({k:(2,v) for k,v in MODEL_HINTS.items()})
         ty=visible.get(name)
+        if ty and ty.startswith("特征 "):return items(traits.get(ty[3:],{}))
         members=dict(records.get(ty,{}))
         if ty in models:members["关联查询"]=(2,"关联查询(子模型)")
         return items(members)
@@ -3217,7 +3243,8 @@ def complete(text,caret,span=None,resolve=None):
                     return items({k:(14,"排序方向") for k in ("升序","降序")})
     if not depth or (not words and not prefix) or words[-1:] in (["设"],["常量"],["."]):return []
     if words and words[-1].startswith('"'):return []
-    options={k:(3,v) for k,v in functions.items()}
+    options={k:(3,v) for k,v in SYSTEM_HINTS.items() if prefix}
+    options.update({k:(3,v) for k,v in functions.items()})
     options.update({k:(22,"ORM 模型" if k in models else "结构") for k in records})
     options.update({k:(9,v) for k,v in imports.items()})
     options.update({k:(6,v or "局部变量") for k,v in visible.items()})
@@ -3225,11 +3252,14 @@ def complete(text,caret,span=None,resolve=None):
 
 
 def draft_lookup(words,name,symbols,resolve=None):
-    imports,functions,records,models,visible,locations=symbols
+    imports,functions,records,models,visible,locations,traits=symbols
     if words[-1:]==["."]:
         if len(words)<2:return None,None
         receiver=words[-2]
         owner=visible.get(receiver)
+        if owner and owner.startswith("特征 "):
+            trait=owner[3:]
+            return traits.get(trait,{}).get(name,(None,None))[1],locations.get((trait,name))
         member=records.get(owner,{}).get(name)
         if member:
             kind,detail=member
@@ -3241,6 +3271,7 @@ def draft_lookup(words,name,symbols,resolve=None):
         if owner in models and name=="关联查询":return "关联查询(子模型)",None
         module=imports.get(receiver)
         if module and module.startswith("pkg:"):return public_api(module,resolve).get(name,(None,None))
+        if module=="std:vector":return VECTOR_HINTS.get(name),None
         if module and name in MEMBERS.get(module,{}):return module+"."+MEMBERS[module][name],None
         if receiver==")" and ("查询" in words or "关联查询" in words):
             return CHAIN_HINTS.get(name),None
@@ -3255,6 +3286,8 @@ def draft_lookup(words,name,symbols,resolve=None):
     target=locations.get((None,name))
     if name in visible:return name+": "+(visible[name] or "局部变量"),target
     if name in functions:return functions[name],target
+    if name in traits:return "特征 "+name,target
+    if name in SYSTEM_HINTS:return SYSTEM_HINTS[name],None
     if name in records:return ("ORM 模型 " if name in models else "结构 ")+name,target
     if name in imports:return "导入 "+name+" "+imports[name],target
     return None,None
@@ -3383,6 +3416,9 @@ def inspect_draft(method,text,caret,uri,span,resolve=None):
             if token==")":depth+=1
             elif token=="(":
                 if depth:depth-=1
+                elif i>=6 and words[i-5:i-2]==[":",":","<"] and words[i-1]==">":
+                    detail,_=draft_lookup(words[:i-6],words[i-6],symbols,resolve)
+                    return signature(detail,active)
                 elif i and ident(words[i-1]):
                     detail,_=draft_lookup(words[:i-1],words[i-1],symbols,resolve)
                     transaction=i>=5 and words[i-5:i-3]==["事务","("] and words[i-2]=="," and "事务" not in symbols[1]

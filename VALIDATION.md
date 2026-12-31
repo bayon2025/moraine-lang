@@ -1,5 +1,19 @@
 # Validation ledger / 验证记录
 
+## 0.185.0 · 中文泛型与系统接口编辑器提示
+
+Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_editor`。中文泛型与系统接口编辑器提示。验证方法补全、悬停、定义跳转和调用参数提示。 [示例与说明](examples/zh-systems/README.md)
+
+本阶段在 Intel macOS 分组通过 90 项测试。格式化器已修复跨行 JSON 括号匹配，另验证公共响应的 HTTP 输出。编辑器测试直接调用语言服务器。其他平台独立包和远端 CI 未验收。
+
+```sh
+export PYTHONPATH=tests
+python3 -B -m unittest test_task_group test_generic_vector test_generics test_multi_generic
+python3 -B -m unittest test_language_stage test_zh_systems
+python3 -B -m unittest test_lsp test_formatter
+python3 -B -m unittest test_release test_skill test_sdk_online.HistoricalSDKTests test_sdk_responses.SDKResponses.test_custom_json_and_hooks
+```
+
 ## 0.184.0 · 中文延后释放资源
 
 Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_defer`。中文延后释放资源。验证提前返回、参数快照、逆序清理和禁止延后借用。 [示例与说明](examples/zh-systems/README.md)
