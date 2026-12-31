@@ -37,3 +37,14 @@ cat "$work/dst"
 ## 本机 UDP 与 TCP 上的 WebSocket 二进制帧
 
 0.170.0 示例见 network.mor。运行 `PYTHONPATH=tests python3 -m unittest test_systems.Systems.test_network` 自动连接临时端口。std:net 使用 udp_bind 和 local_port，udp_receive 接收最多 1200 字节，udp_peer 返回源端口。packet_byte 读取，packet_reset 和 packet_push 重建载荷，udp_send 发送。ws_receive 仅解析带掩码的最终二进制短帧，ws_send 发送至多 125 字节的服务端帧。解析失败应关闭连接。示例直测帧层，不含 HTTP Upgrade、控制帧、分片或公网监听。
+
+## Python、C 与 Node.js 调用动态库
+
+0.171.0 将纯标量 C ABI 工程打包为本机动态库，随附头文件及 abi.json 摘要，沿用静态库的包名前缀、空能力和整数签名检查。支持 macOS 与 Linux，后者待平台复验。native.c 同时提供普通 C 调用和 Node-API 加载示例，完整链接命令见 test_systems.py 的 test_ffi。
+
+```sh
+./moraine project init --template c-library --project "$work/demo"
+./moraine project lock --project "$work/demo"
+lib=$(./moraine project build --project "$work/demo" --shared --locked)
+python3 examples/systems/native.py "$lib"
+```

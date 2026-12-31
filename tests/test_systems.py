@@ -93,3 +93,23 @@ class Systems(unittest.TestCase):
                     if not code:
                         self.assertEqual(client.recv(5,socket.MSG_WAITALL),b'\x82\x03abc')
                 self.assertEqual(server.wait(timeout=6),code)
+
+    def test_ffi(self):
+        import shutil
+        import sys
+        cli = ROOT/'moraine'
+        self.cmd(cli,'project','init','--template','c-library','--project','demo')
+        self.cmd(cli,'project','lock','--project','demo')
+        self.cmd(cli,'project','build','--shared','--project','demo',code=2)
+        lib = Path(self.cmd(cli,'project','build','--locked','--shared','--project','demo').decode().strip())
+        self.assertEqual(self.cmd(sys.executable,EX/'native.py',lib),b'42\n')
+        link = ['clang','-I',lib.parent,EX/'native.c',lib,'-Wl,-rpath,'+str(lib.parent)]
+        self.cmd(*link,'-o',self.exe)
+        self.assertEqual(self.cmd(self.exe),b'42\n')
+        node = shutil.which('node')
+        if node:
+            headers = Path(node).resolve().parents[1]/'include/node'
+            if (headers/'node_api.h').is_file():
+                flags = ['-bundle','-undefined','dynamic_lookup'] if sys.platform=='darwin' else ['-fPIC','-shared']
+                self.cmd(*link,*flags,'-DMORAINE_NODE','-I',headers,'-o','demo.node')
+                self.assertEqual(self.cmd(node,'-p',"require('./demo.node')"),b'42\n')

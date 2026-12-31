@@ -4,6 +4,8 @@
 
 [分版教程与可运行示例](examples/systems/README.md)。下列能力仅在对应版本及后续开发版中可用。
 
+- 0.171.0 · Python、C 与 Node.js 调用动态库
+
 - 0.170.0 · 本机 UDP 与 TCP 上的 WebSocket 二进制帧
 
 - 0.169.0 · 有界线程任务与协作取消

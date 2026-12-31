@@ -2614,8 +2614,8 @@ def init_project(path,name,template):
     return 0
 
 
-def build_c_library(root,source,config,package_graph):
-    """Pure, prefix-namespaced C ABI static archive; no runtime or external symbols."""
+def build_c_library(root,source,config,package_graph,shared=False):
+    """Pure, prefix-namespaced C ABI archive or shared library; no runtime or external symbols."""
     from moraine_packages import canonical,digest,safe_read,VERSION as PACKAGE_VERSION
     from moraine_capabilities import enforce
     if config.get('capabilities')!=[]:
@@ -2655,8 +2655,14 @@ def build_c_library(root,source,config,package_graph):
             result=subprocess.run(['clang','-target',target,'-ffreestanding','-fPIC','-c',str(module),'-o',str(obj)])
             if result.returncode:return result.returncode
         bundle=work/'bundle';bundle.mkdir()
-        library=bundle/('lib'+prefix+'.a');header_path=bundle/(prefix+'.h')
-        result=subprocess.run(['ar','rcs',str(library),str(obj)],env={**os.environ,'ZERO_AR_DATE':'1'})
+        darwin='-apple-' in target
+        suffix=('.dylib' if darwin else '.so') if shared else '.a'
+        library=bundle/('lib'+prefix+suffix);header_path=bundle/(prefix+'.h')
+        if shared:
+            flags=['-dynamiclib','-Wl,-install_name,@rpath/'+library.name] if darwin else ['-shared','-Wl,-soname,'+library.name]
+            result=subprocess.run(['clang','-target',target,*flags,str(obj),'-o',str(library)])
+        else:
+            result=subprocess.run(['ar','rcs',str(library),str(obj)],env={**os.environ,'ZERO_AR_DATE':'1'})
         if result.returncode:return result.returncode
         header_path.write_bytes(header)
         metadata={'format':1,'abi':'moraine-c-scalar-preview','sdk_version':VERSION,'package':name,'package_version':version,
@@ -2690,7 +2696,9 @@ def project(argv):
     ap.add_argument('--debug-frontend',help='build with source locations from a locked frontend entry')
     ap.add_argument('--project',type=Path,default=Path('.'),help='project directory; run preserves the caller working directory for program arguments')
     ap.add_argument('--locked',action='store_true')
-    ap.add_argument('--library',action='store_true',help='build a locked pure scalar C ABI static library bundle')
+    libraries=ap.add_mutually_exclusive_group()
+    libraries.add_argument('--shared',action='store_true',help='build a locked scalar ABI dynamic library with header and abi.json')
+    libraries.add_argument('--library',action='store_true',help='build a locked pure scalar C ABI static library bundle')
     ap.add_argument('--name')
     ap.add_argument('--template',choices=('app','library','starter','c-library'))
     ap.add_argument('--profile',choices=('hosted','user'),default='hosted')
@@ -2702,7 +2710,7 @@ def project(argv):
         if args.action!='build' or not args.locked or args.profile!='hosted':
             ap.error('--debug-frontend requires project build --locked')
         args.debug=True
-    if args.library and (args.action!='build' or not args.locked or args.debug or args.target or args.profile!='hosted'):
+    if (args.library or args.shared) and (args.action!='build' or not args.locked or args.debug or args.target or args.profile!='hosted'):
         ap.error('--library requires project build --locked, native host, without --debug/--target')
     if (passthrough and args.action!='run') or (args.action in ('run','test') and args.target):
         ap.error('program arguments after -- are only for run; run/test always target this host')
@@ -2742,7 +2750,7 @@ def project(argv):
             hook=getattr(load(args.debug_frontend),'debug_map',None)
             if not hook:raise ValueError('frontend does not support debug locations')
             source_map=hook(root,graph)
-        if args.library:return build_c_library(root,source,config,graph)
+        if args.library or args.shared:return build_c_library(root,source,config,graph,args.shared)
         if args.action=='capabilities':
             from moraine_capabilities import report
             inspection=Modules(source,profile=args.profile,package_graph=graph)

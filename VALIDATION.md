@@ -566,3 +566,4 @@ Intel Mac、临时 MySQL、Nginx HTTPS 联测通过。覆盖管理员查询、�
 - 0.168.0 · 可选标量与结果传播。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_options test_typed_outcome`。
 - 0.169.0 · 有界任务通道与协作取消。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_tasks `。
 - 0.170.0 · 回环 UDP 和 WebSocket 二进制短帧。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_network `。
+- 0.171.0 · 带 ABI 清单的动态库及三语言调用。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_ffi test_cabi_library`。
