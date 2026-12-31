@@ -2,7 +2,7 @@
 
 在源码仓库根目录使用本地 SDK。每次在全新临时目录生成锁定工程，保留生成的 main.mor 供检查。
 
-0.186–0.190 的通道和跨包示例可用 `./moraine skill read zh-systems --start 136` 查看。
+0.186–0.195 的通道、跨包和工程工具示例可用 `./moraine skill read zh-systems --start 136` 查看。
 
 0.181–0.185 的泛型、流水线、延后清理和编辑器例子可用 `./moraine skill read zh-systems --start 97` 查看。
 
@@ -208,3 +208,12 @@ prepare_zh cancel '["task.parallel"]'
 ## 0.194.0 跨包特征导航
 
 按 0.189 的步骤安装并锁定 rules 包。把临时目录下的 app 作为工作区，打开 [consumer.zh](consumer.zh) 对应的 main.zh。在约束中输入 `规则.` 补全公开特征，在泛型函数内输入 `元素.` 补全特征方法。F12 跳到已验证安装包的 main.mor 声明。若包源码已被改动或者存在不一致的未保存草稿，则不返回导航结果。
+
+## 0.195.0 工程只读检查
+
+```sh
+prepare_zh cancel '["task.parallel"]'
+./moraine project audit --project "$app" --locked
+```
+
+成功时输出 JSON，包括入口、前端、宿主目标、锁定依赖图摘要、依赖清单、测试用例数量、声明与实际使用的能力。中文入口重新生成的内容必须与锁定原生入口一致。命令执行编译检查，不生成可执行文件、不运行项目或测试、不更新锁。没有显式权限声明的原生工程会显示 strict 为 false。摘要仅指锁定原生图，不能替代发行签名。

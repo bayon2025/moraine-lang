@@ -283,3 +283,22 @@ int main(void) {
         target.write_text(target.read_text()+'\n')
         self.assertFalse(query('completion','若 元素.'))
         self.assertIsNone(query('definition','若 元素.合'))
+
+    def test_audit(self):
+        import json
+        app,path = self.project('audit',(EX/'async.zh').read_text(),['task.parallel'])
+        run = [CLI,'project','audit','--project',app]
+        before = {p:p.read_bytes() for p in app.rglob('*') if p.is_file()}
+        self.cmd(*run,code=2)
+        result = json.loads(self.cmd(*run,'--locked').stdout)
+        self.assertEqual(result['frontend'],'zh')
+        self.assertEqual(result['capabilities']['required'],['task.parallel'])
+        self.assertEqual(len(result['graph_sha256']),64)
+        self.assertFalse((app/'.moraine').exists())
+        self.assertEqual(before,{p:p.read_bytes() for p in app.rglob('*') if p.is_file()})
+        path.write_text(path.read_text().replace('25u32','99u32'))
+        self.assertIn(b'prepare',self.cmd(*run,'--locked',code=1).stderr)
+        path.unlink()
+        self.assertEqual(json.loads(self.cmd(*run,'--locked').stdout)['frontend'],'native')
+        (app/'main.mor').write_text('invalid')
+        self.cmd(*run,'--locked',code=1)

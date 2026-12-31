@@ -1,20 +1,16 @@
 # Moraine 开发者使用手册
 
-## 0.194.0 · 锁定包的特征导航
+## 0.191–0.195 任务生命周期与工程检查
 
-语言服务器支持补全、悬停、参数提示和定义跳转，拒绝读取被改动的依赖。 [示例与说明](examples/zh-systems/README.md)
+从仓库根目录运行 `./moraine zh run examples/zh-systems/box.zh` 即可试用独占盒。通道和离线包示例需要先[准备锁定工程](examples/zh-systems/README.md)。
 
-## 0.193.0 · 局部独占盒与所有权转移
-
-验证覆盖写入、取空、移动后拒绝访问和类型检查。 [示例与说明](examples/zh-systems/README.md)
-
-## 0.192.0 · 独立整数优先队列
-
-编译器阻止普通向量写入、下标和可变借用破坏堆序。 [示例与说明](examples/zh-systems/README.md)
-
-## 0.191.0 · 异步限时等待与协作取消
-
-区分超时、取消完成和普通关闭。 [示例与说明](examples/zh-systems/README.md)
+| 版本 | 用法 | 示例 |
+| --- | --- | --- |
+| 0.191 | `限时等待(信箱, 10u32)` 超时返回错误 5，任务仍在执行。如果决定停止，取消整个通道并等待错误 6 后再释放。 | [协作取消](examples/zh-systems/cancel.zh) |
+| 0.192 | 用 `优先队列<整数>` 保持堆序。编译器会拒绝普通追加、下标访问和缓冲区借用。 | [独立队列](examples/zh-systems/queue.zh) |
+| 0.193 | 独占盒持有一个可选整数。读取保留原值，取出后为空，移动后旧变量失效。 | [所有权转移](examples/zh-systems/box.zh) |
+| 0.194 | 在泛型约束处补全公开特征，在函数体内按 F12 跳到安装包的原生方法声明。 | [消费方](examples/zh-systems/consumer.zh) |
+| 0.195 | 在工程目录运行 `moraine project audit --locked`，读取依赖图摘要、实际能力和测试用例数量。命令不启动程序，也不执行测试。 | [工程检查](PACKAGES.md) |
 
 ## 0.186–0.190 通道、任务与跨包特征
 

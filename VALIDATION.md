@@ -1,5 +1,19 @@
 # Validation ledger / 验证记录
 
+## 0.195.0 · 锁定工程只读检查
+
+Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_audit`。核对中文生成入口、依赖、权限与测试用例数量，不运行程序。 [示例与说明](examples/zh-systems/README.md)
+
+本阶段 Intel macOS 源码版分组通过 107 项测试。另用离线安装的 rules 包实测 audit，核对依赖记录和未创建构建目录。C 运行库通过 C11 严格警告检查。跨包导航通过语言服务器测试，未在图形编辑器中手动操作。其他平台与远程 CI 尚未验收。
+
+```sh
+export PYTHONPATH=tests
+python3 -B -m unittest test_language_stage test_project_init
+python3 -B -m unittest test_parallel test_task_group test_generic_vector test_vectors test_vector_outcomes test_ownership_flow
+python3 -B -m unittest test_release test_skill test_sdk_online.HistoricalSDKTests test_lsp test_formatter
+cc -std=c11 -Wall -Wextra -Werror -fsyntax-only stdlib/task.c stdlib/vector.c
+```
+
 ## 0.194.0 · 锁定包的特征导航
 
 Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_navigation`。语言服务器支持补全、悬停、参数提示和定义跳转，拒绝读取被改动的依赖。 [示例与说明](examples/zh-systems/README.md)

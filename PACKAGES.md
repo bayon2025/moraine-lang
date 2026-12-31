@@ -276,3 +276,7 @@ descriptor布局相同，改变返回/参数载荷元素类型也判定 breaking
 ## 0.190.0 公开特征兼容性
 
 接口清单的 traits 记录入口公开特征、各方法的结果类型和每种数值类型绑定的公开函数。方法的唯一参数固定为 Self。删除特征、方法、已有实现类型或改变返回类型属于破坏性变更。更换实现绑定以及增加实现类型列入 review，后者会扩展下游泛型函数需要检查的类型范围。新增特征、方法列为新增项。受限数值特化集合以 closed-numeric 及具体类型记录。不含公开特征的原有常规包保留原指纹结构。详见[示例](examples/zh-systems/README.md)。
+
+## 0.195.0 工程检查报告
+
+`moraine project audit --project . --locked` 校验本机锁定工程，成功时以 JSON 输出 graph_sha256、dependencies、capabilities、test_cases 等字段。依赖中的 archive_verified 指已安装归档的内容摘要校验，不证明发布者身份。源码、生成入口、锁定依赖或权限校验失败时以非零状态退出。报告不执行测试或检查数据库可用性。

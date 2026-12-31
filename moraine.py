@@ -451,7 +451,7 @@ class Parser:
             elif self.accept('move'):payload=(True,self.name())
             else:
                 marker=self.take() if self.peek().text in OWNER_KINDS-{'alloc_u8'} else None
-                if self.peek().text in ('priority','box') and self.tokens[self.i+1].text==':':
+                if self.peek().text in ('priority','box') and [v.text for v in self.tokens[self.i+1:self.i+4]]==[':',':','<'] and [v.text for v in self.tokens[self.i+5:self.i+8]]==['>','(',')']:
                     ctor=self.take();self.need(':');self.need(':');self.need('<')
                     item=self.take();self.need('>')
                     if item.text not in INTEGERS:raise Error(item,'expected fixed-width integer')
@@ -2824,9 +2824,15 @@ def build_c_library(root,source,config,package_graph,shared=False):
     return 0
 
 
+def check_hosted_entry(compiler):
+    entry=compiler.funcs.get('moraine_main')
+    if not entry or entry[4]!='export' or entry[2]!='i32' or [ty for _,ty in entry[1]]!=['i32']:
+        raise ValueError('using hosted standard modules requires export fn moraine_main(argc: i32) -> i32')
+    if 'main' in compiler.funcs:raise ValueError('hosted standard modules supply the native main; use moraine_main')
+
 def project(argv):
     ap=argparse.ArgumentParser(prog='moraine project',description='Build an offline package project without network access or hooks.')
-    ap.add_argument('action',choices=['init','lock','check','build','run','test','capabilities'])
+    ap.add_argument('action',choices=['init','lock','check','build','run','test','capabilities','audit'])
     ap.add_argument('--debug',action='store_true')
     ap.add_argument('--debug-frontend',help='build with source locations from a locked frontend entry')
     ap.add_argument('--project',type=Path,default=Path('.'),help='project directory; run preserves the caller working directory for program arguments')
@@ -2841,6 +2847,8 @@ def project(argv):
     split=argv.index('--') if '--' in argv else len(argv)
     args=ap.parse_args(argv[:split])
     passthrough=argv[split+1:]
+    if args.action=='audit' and (not args.locked or args.debug or args.target):
+        ap.error('audit requires --locked and uses the native host without --debug')
     if args.debug_frontend is not None:
         if args.action!='build' or not args.locked or args.profile!='hosted':
             ap.error('--debug-frontend requires project build --locked')
@@ -2886,6 +2894,31 @@ def project(argv):
             if not hook:raise ValueError('frontend does not support debug locations')
             source_map=hook(root,graph)
         if args.library or args.shared:return build_c_library(root,source,config,graph,args.shared)
+        if args.action=='audit':
+            from moraine_capabilities import report,enforce
+            from moraine_frontends import FRONTENDS,load
+            frontend='native'
+            for key,suffix in FRONTENDS.items():
+                candidate=source.with_suffix(suffix)
+                if candidate.exists() or candidate.is_symlink():
+                    load(key).debug_map(root,graph)
+                    frontend=key
+                    break
+            inspection=Modules(source,profile='hosted',package_graph=graph)
+            parsed=inspection.parse(source)
+            compiler=Compiler(parsed,host_triple())
+            compiler.compile()
+            enforce(inspection,parsed,graph)
+            check_profile(compiler,'hosted')
+            if inspection.hosted:check_hosted_entry(compiler)
+            dependencies=[{'path':path.relative_to(root).as_posix(),'name':pkg.config['name'],
+                           'graph_sha256':pkg.digest,'archive_verified':bool(pkg.content_digest)}
+                          for path,pkg in sorted(graph.packages.items()) if path!=root]
+            print(json.dumps({'format':1,'name':name,'entry':entry,'frontend':frontend,
+                              'target':host_triple(),'graph_sha256':graph.project.digest,
+                              'dependencies':dependencies,'test_cases':len(cases),
+                              'capabilities':report(inspection,parsed,graph)},ensure_ascii=False,sort_keys=True))
+            return 0
         if args.action=='capabilities':
             from moraine_capabilities import report
             inspection=Modules(source,profile=args.profile,package_graph=graph)
@@ -3108,7 +3141,7 @@ def main(argv=None,package_graph=None,source_map=None):
   moraine doctor
   moraine new DIR [--template NAME | --zh]
   moraine quickstart {list,create,export}
-  moraine project {check,lock,build,run,test}
+  moraine project {check,lock,build,run,test,capabilities,audit}
   moraine run, moraine dev, moraine zh {lower,prepare,run}
   moraine web {demo,admin-demo,office-demo,account-token,routes,openapi,serve}
   moraine orm {demo,generate}
@@ -3142,10 +3175,8 @@ Run 'moraine COMMAND --help' for command options.""")
         check_profile(compiler,args.profile)
         if graph.hosted and args.command=='shared':ap.error('hosted standard modules are supported only by hosted executables, not shared libraries')
         if graph.hosted and args.command in ('check','build'):
-            entry=compiler.funcs.get('moraine_main')
-            if not entry or entry[4]!='export' or entry[2]!='i32' or [ty for _,ty in entry[1]]!=['i32']:
-                ap.error('using hosted standard modules requires export fn moraine_main(argc: i32) -> i32')
-            if 'main' in compiler.funcs:ap.error('hosted standard modules supply the native main; use moraine_main')
+            try:check_hosted_entry(compiler)
+            except ValueError as err:ap.error(str(err))
         if compiler.parallel and args.command in ('shared','obj'):ap.error('parallel2/parallel_map currently support hosted executable builds only')
         if (compiler.vector or compiler.mapping) and args.command in ('shared','obj'):ap.error('owned collections currently support hosted executable builds only')
         if args.command=='check':return 0
