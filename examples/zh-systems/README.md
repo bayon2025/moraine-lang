@@ -152,3 +152,21 @@ prepare_zh async '["task.parallel"]'
 ## 0.188.0 整数最小优先队列
 
 运行 `./moraine zh run examples/zh-systems/priority.zh`，依次输出 -2、8、30。用空整数向量作存储，只通过优先入队与取最小改变内容。允许重复值，取空队列返回错误 1。普通追加、下标写入、反转等操作会破坏堆序。
+
+## 0.189.0 中文模块导出特征
+
+[provider.zh](provider.zh) 导出数值规则和实现函数。[consumer.zh](consumer.zh) 用 `元素: 规则.数值规则` 约束本地函数。以下命令在仓库根目录执行，全部使用临时目录和本地包。
+
+```sh
+work=$(mktemp -d)
+mkdir "$work/provider" "$work/app"
+echo '{"version":1,"name":"rules","package_version":"1.0.0","entry":"main.mor","capabilities":[]}' > "$work/provider/moraine.json"
+./moraine zh transpile examples/zh-systems/provider.zh > "$work/provider/main.mor"
+./moraine package pack --project "$work/provider" -o "$work/rules.morpkg"
+echo '{"version":1,"name":"demo","entry":"main.mor","capabilities":[],"dependencies":{"rules":{"path":"vendor/rules","version":"1.0.0"}}}' > "$work/app/moraine.json"
+cp examples/zh-systems/consumer.zh "$work/app/main.zh"
+./moraine zh lower --project "$work/app" "$work/app/main.zh" > "$work/app/main.mor"
+./moraine package install --project "$work/app" --alias rules "$work/rules.morpkg"
+./moraine project lock --project "$work/app"
+./moraine run --project "$work/app"
+```

@@ -216,6 +216,7 @@ def local_record(records,kind):
 
 class Line:
     generic=None
+    native_trait=False
     def __init__(self,tokens,aliases=(),is_text=None,in_main=False):
         self.tokens=tokens;self.i=0;self.aliases=aliases;self.binding_kind=is_text or (lambda name:False);self.is_text=lambda name:self.binding_kind(name) if self.binding_kind(name) in ("owner","borrow") else False;self.in_main=in_main
         self.records={}
@@ -471,7 +472,7 @@ class Line:
             if t.text==self.generic and self.accept("."):
                 method=self.name()
                 if self.peek().text!="(":raise ZhError(method,"特征方法需要参数列表")
-                out=[("T",t),(".",method),(encoded(method.text),method)]
+                out=[("T",t),(".",method),(method.text if self.native_trait else encoded(method.text),method)]
             elif local and self.accept("."):
                 member=self.name()
                 if self.peek().text=="(":
@@ -2083,6 +2084,7 @@ class Frontend:
             self.i+=1;line=Line(tokens,self.aliases,self.binding_kind,self.in_main);t=line.take()
             line.records=self.records
             line.generic=self.generic
+            line.native_trait=self.native_trait
             line.auto_borrow=self.auto_borrow
             line.byte_argument=lambda literal:self.byte_argument(depth,literal)
             line.object_arg=lambda:self.json_value(depth,line)
@@ -2432,12 +2434,13 @@ class Frontend:
         self.frames[-1][name.text]="local:"+ctor.text
         self.out.emit(depth,parts+([(comment.text,comment)] if comment else []))
 
-    def read_trait(self,line,comment):
+    def read_trait(self,line,comment,public):
         head=line.need("特征");name=line.name();line.done(True)
         if name.text in self.traits or name.text in self.aliases or name.text in self.records:
             raise ZhError(name,"特征与已有声明重名")
         methods=set();types=set()
-        self.out.emit(0,[("trait",head),(encoded(name.text),name),("{",head)]+([(comment.text,comment)] if comment else []))
+        if public and name.text.isascii():raise ZhError(name,"中文公开特征名至少包含一个汉字")
+        self.out.emit(0,([("pub",public)] if public else [])+[("trait",head),(encoded(name.text),name),("{",head)]+([(comment.text,comment)] if comment else []))
         while self.i<len(self.rows):
             self.comments(1)
             if self.i==len(self.rows) or self.rows[self.i][0]==0:break
@@ -2496,6 +2499,7 @@ class Frontend:
                 self.json_modules[spec]=alias
         for depth,tokens,_ in self.rows:
             if depth or not tokens or tokens[0].text not in ("公开","函数"):continue
+            if tokens[0].text=="公开" and len(tokens)>1 and tokens[1].text=="特征":continue
             line=Line(tokens,self.aliases)
             line.accept("公开");line.need("函数")
             name=line.take() if tokens[0].row in self.receivers else line.name()
@@ -2503,11 +2507,20 @@ class Frontend:
             if line.accept("<"):
                 if name.text=="主" or name.row in self.receivers or tokens[0].text=="公开":
                     raise ZhError(name,"特征约束只支持本地普通函数")
-                param=line.name();colon=line.need(":");trait=line.name();end=line.need(">")
-                if trait.text not in self.traits:raise ZhError(trait,"需要已声明的特征")
+                param=line.name();colon=line.need(":");trait=line.name()
+                domain=[(encoded(trait.text),trait)]
+                dot=line.accept(".")
+                if dot:
+                    if not self.aliases.get(trait.text,"").startswith("pkg:"):
+                        raise ZhError(trait,"跨模块特征需要导入项目声明的软件包")
+                    member=line.name()
+                    line.native_trait=member.text.isascii()
+                    domain.extend([(".",dot),(member.text if line.native_trait else encoded(member.text),member)])
+                elif trait.text not in self.traits:raise ZhError(trait,"需要已声明的特征")
+                end=line.need(">")
                 if param.text in self.aliases:raise ZhError(param,"类型参数与导入别名重名")
                 line.generic=param.text
-                generic=[("<",name),("T",param),(":",colon),(encoded(trait.text),trait),(">",end)]
+                generic=[("<",name),("T",param),(":",colon)]+domain+[(">",end)]
             params=[];bindings={};line.need("(")
             arg_types=[]
             tx_types=[]
@@ -2564,7 +2577,7 @@ class Frontend:
                 self.tx_callbacks[name.text]=(tx_types,kind)
             line.done(True)
             self.parameters[None,encoded(name.text)]=arg_types
-            headers[name.row]=(params,bindings,ret,kind,generic,line.generic)
+            headers[name.row]=(params,bindings,ret,kind,generic,line.generic,line.native_trait)
         return headers
 
     def compile(self):
@@ -2613,12 +2626,12 @@ class Frontend:
                 self.aliases[alias.text]=spec;self.imported_packages.add(spec)
                 self.out.emit(0,[("import",head),(encoded(alias.text),alias),(literal.text,literal),(";",head)]+([(comment.text,comment)] if comment else []))
                 self.comments(0);continue
+            public=line.accept("公开")
+            if public and not self.module_mode:raise ZhError(public,"公开函数或特征仅支持 模块 源码")
             if line.peek().text=="特征":
                 if depth or self.functions:raise ZhError(line.peek(),"特征必须顶格，位于函数之前")
-                self.read_trait(line,comment)
+                self.read_trait(line,comment,public)
                 continue
-            public=line.accept("公开")
-            if public and not self.module_mode:raise ZhError(public,"公开函数仅支持 模块 源码")
             head=line.need("函数")
             if depth!=0:raise ZhError(head,"函数声明必须顶格")
             name=line.take() if head.row in self.receivers else line.name()
@@ -2631,7 +2644,7 @@ class Frontend:
             if not self.functions:headers=self.read_headers()
             self.functions.add(name.text)
             main=name.text=="主";self.in_main=main
-            params,bindings,ret,kind,generic,self.generic=headers[name.row]
+            params,bindings,ret,kind,generic,self.generic,self.native_trait=headers[name.row]
             if result_owner(kind):self.has_text=True
             if main and (params or "".join(x[0] for x in kind)!="i32"):raise ZhError(name,"主函数必须无参数且返回整数")
             if main:

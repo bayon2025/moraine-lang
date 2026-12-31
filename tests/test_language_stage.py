@@ -127,3 +127,39 @@ class Stage(unittest.TestCase):
         src.write_text('\n'.join(body+['return 0;}']))
         self.cmd(CLI,'build',src,'-o',self.root/'priority')
         self.cmd(self.root/'priority')
+
+    def rules_archive(self,source,version):
+        import json
+        root = self.root/('rules-'+version)
+        root.mkdir()
+        config = {'version':1,'name':'rules','package_version':version,'entry':'main.mor','capabilities':[]}
+        (root/'moraine.json').write_text(json.dumps(config))
+        (root/'main.mor').write_bytes(source)
+        archive = self.root/(version+'.morpkg')
+        self.cmd(CLI,'package','pack','--project',root,'-o',archive)
+        return archive
+
+    def test_trait_package(self):
+        import json
+        for native in (False,True):
+            src = (EX/'consumer.zh').read_text()
+            if native:
+                body = (EX/'policy.mor').read_bytes()
+                src = src.replace('数值规则','Rule').replace('合法','valid').replace('翻倍','twice')
+            else:
+                body = self.cmd(CLI,'zh','transpile',EX/'provider.zh').stdout
+            version = '1.0.'+str(int(native))
+            archive = self.rules_archive(body,version)
+            app = self.root/('app'+str(int(native)))
+            app.mkdir()
+            cfg = {'version':1,'name':'demo','entry':'main.mor','capabilities':[],
+                   'dependencies':{'rules':{'path':'vendor/rules','version':version}}}
+            (app/'moraine.json').write_text(json.dumps(cfg))
+            path = app/'main.zh'
+            path.write_text(src)
+            (app/'main.mor').write_bytes(self.cmd(CLI,'zh','lower','--project',app,path).stdout)
+            self.cmd(CLI,'package','install','--project',app,'--alias','rules',archive)
+            self.cmd(CLI,'project','lock','--project',app)
+            self.cmd(CLI,'run','--project',app)
+            path.write_text(src.replace('规则.', '未导入.'))
+            self.cmd(CLI,'zh','lower','--project',app,path,code=1)

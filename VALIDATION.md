@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.189.0 · 中文项目跨包特征约束
+
+Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_trait_package`。使用锁定的离线包，分别验证中文和原生提供方。 [示例与说明](examples/zh-systems/README.md)
+
 ## 0.188.0 · 泛型最小优先队列
 
 Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_priority`。按元素类型排序，覆盖八种整数的极值、重复值和空队列。 [示例与说明](examples/zh-systems/README.md)
