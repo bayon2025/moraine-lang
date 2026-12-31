@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.186.0 · 独立有界消息通道
+
+Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_channel`。关闭后可取完剩余消息，释放后旧句柄失效。 [示例与说明](examples/zh-systems/README.md)
+
 ## 0.185.0 · 中文泛型与系统接口编辑器提示
 
 Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_editor`。中文泛型与系统接口编辑器提示。验证方法补全、悬停、定义跳转和调用参数提示。 [示例与说明](examples/zh-systems/README.md)

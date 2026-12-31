@@ -173,3 +173,70 @@ drop_lock:
     pthread_mutex_destroy(&q.lock);
     return status;
 }
+
+/* Handles are never recycled. The lock protects identity as well as contents. */
+enum { CHANNEL_COUNT=32, CHANNEL_LIMIT=4096 };
+struct channel {
+    uint32_t handle, size, head, capacity;
+    int closed;
+    uint32_t values[CHANNEL_LIMIT];
+};
+static struct channel channels[CHANNEL_COUNT];
+static pthread_mutex_t channel_lock=PTHREAD_MUTEX_INITIALIZER;
+static uint32_t next_handle=1;
+static struct channel *lookup_channel(uint32_t id) {
+    if(id)for(unsigned i=0;i<CHANNEL_COUNT;i++)
+        if(channels[i].handle==id)return &channels[i];
+    return NULL;
+}
+uint32_t moraine_task_channel_open(uint32_t capacity) {
+    if(!capacity || capacity>CHANNEL_LIMIT)return 0;
+    uint32_t id=0;
+    pthread_mutex_lock(&channel_lock);
+    for(unsigned i=0;i<CHANNEL_COUNT && next_handle;i++) {
+        if(channels[i].handle)continue;
+        id=next_handle++;
+        channels[i]=(struct channel){.handle=id,.capacity=capacity};
+        break;
+    }
+    pthread_mutex_unlock(&channel_lock);
+    return id;
+}
+static void push_channel(struct channel *q,uint32_t value) {
+    q->values[(q->head+q->size)%q->capacity]=value;
+    q->size++;
+}
+int32_t moraine_task_channel_send(uint32_t id,uint32_t value) {
+    pthread_mutex_lock(&channel_lock);
+    struct channel *q=lookup_channel(id);
+    int32_t status=!q?1:q->closed?3:q->size==q->capacity?2:0;
+    if(!status)push_channel(q,value);
+    pthread_mutex_unlock(&channel_lock);
+    return status;
+}
+int32_t moraine_task_channel_receive(uint32_t id,uint32_t *value) {
+    pthread_mutex_lock(&channel_lock);
+    struct channel *q=lookup_channel(id);
+    int32_t status=!q?1:q->size?0:q->closed?3:2;
+    if(!status) {
+        *value=q->values[q->head];
+        q->head=(q->head+1)%q->capacity;
+        q->size--;
+    }
+    pthread_mutex_unlock(&channel_lock);
+    return status;
+}
+int32_t moraine_task_channel_close(uint32_t id) {
+    pthread_mutex_lock(&channel_lock);
+    struct channel *q=lookup_channel(id);
+    if(q)q->closed=1;
+    pthread_mutex_unlock(&channel_lock);
+    return q?0:1;
+}
+int32_t moraine_task_channel_drop(uint32_t id) {
+    pthread_mutex_lock(&channel_lock);
+    struct channel *q=lookup_channel(id);
+    if(q)q->handle=0;
+    pthread_mutex_unlock(&channel_lock);
+    return q?0:1;
+}

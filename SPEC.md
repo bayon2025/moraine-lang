@@ -991,3 +991,7 @@ policy and prepared statements are preserved. No new network/DDL permissions.
 ## 0.183.0 parallel_pipe
 
 `parallel_pipe(produce,consume,borrow src,borrow mut dst,capacity)` 由一个生产线程和调用线程分别执行两个纯 u32 到 u32 的函数。通道随本次调用创建和销毁，没有可逃逸的端点。沿用 parallel_map 的目标限制、task.parallel、借用检查与返回类型，容量 1..4096。失败不提交输出，工作函数须自行保证终止。
+
+## 0.186.0 消息通道
+
+64 位宿主项目声明 task.parallel。channel_open(capacity) 接受 u32，返回进程内 u32 句柄。channel_send(handle,value)、channel_close(handle)、channel_drop(handle) 返回 i32 状态，成功为 0。channel_receive(handle) 返回 outcome<u32,u8>。容量、生命周期和错误码见[示例](examples/zh-systems/README.md)。

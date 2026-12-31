@@ -89,3 +89,9 @@ class Stage(unittest.TestCase):
         pipe = (EX/'pipe.zh').read_text()
         self.assertIn('并行流水线',[x['label'] for x in query('completion',pipe,'匹配 并行流')])
         self.assertEqual(query('signatureHelp',pipe,'并行流水线(加一, ')['activeParameter'],1)
+
+    def test_channel(self):
+        src = EX/'channel.zh'
+        self.assertIn(b'task.parallel',self.cmd(CLI,'zh','run',src,code=1).stderr)
+        app,path = self.project('channel',src.read_text(),['task.parallel'])
+        self.cmd(CLI,'run','--project',app)

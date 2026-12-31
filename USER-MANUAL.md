@@ -1,5 +1,9 @@
 # Moraine 开发者使用手册
 
+## 0.186.0 · 独立有界消息通道
+
+关闭后可取完剩余消息，释放后旧句柄失效。 [示例与说明](examples/zh-systems/README.md)
+
 ## 0.181–0.185 泛型、线程与清理
 
 先试 `./moraine zh run examples/zh-systems/vector.zh`。更多项目命令见[运行步骤](examples/zh-systems/README.md)。
