@@ -20,7 +20,7 @@ TYPES={"字节":"u8","有符号字节":"i8","短整数":"i16","无符号短整�
 VECTORS={"字节向量":"vec_u8","整数向量":"vec_i32","无符号整数向量":"vec_u32"}
 OWNERS={"文本":"string_utf8",**VECTORS}
 # Explicit front-end allowlist, separate from the ordinary compiler's capability audit.
-PURE_STD=frozenset("std:"+n for n in ("core","stats","path","text","bytes","checksum","hash","utf8","json","jsonwrite"))
+PURE_STD=frozenset("std:"+n for n in ("vector","core","stats","path","text","bytes","checksum","hash","utf8","json","jsonwrite"))
 HOSTED_STD=frozenset("std:"+n for n in ("ws","fs","cli","sqlite","mysql","net","http","httpclient","time","desktop","desktoptext"))
 PARALLEL={"并行映射":"parallel_map","并行直到":"parallel_until"}
 VECTOR_NATIVE={"vec_"+t for t in ("u8","i8","u16","i16","u32","i32","u64","i64","string_utf8")}
@@ -32,6 +32,7 @@ DATABASE = {
     "读取长整数":"read_i64", "读取文本":"read_text", "列类型":"kind",
 }
 MEMBERS = {
+    "std:vector": {"读取":"get","查找":"find","交换":"swap","反转":"reverse"},
     "std:bytes": {"解码Base64":"base64_decode"},
     "std:cli": {"读取私有文本":"private_text","环境字节":"env_byte","执行并捕获":"capture","输出字节":"output_byte"},
     "std:fs": {"打开目录":"open_arg","下一项":"next","类型":"kind","是文件":"is_file",

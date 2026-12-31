@@ -69,7 +69,7 @@ def possible_owned_outcome(typ,generic=()):
                 (parts[0] in RESULT_OWNER_KINDS or nominal_candidate(parts[0],generic)))
 
 STDLIB = Path(__file__).resolve().parent/'stdlib'
-STD_MODULES = {'std:ws':STDLIB/'ws.mor','std:core':STDLIB/'core.mor','std:io':STDLIB/'io.mor','std:stats':STDLIB/'stats.mor','std:text':STDLIB/'text.mor','std:fs':STDLIB/'fs.mor','std:net':STDLIB/'net.mor','std:http':STDLIB/'http.mor','std:httpclient':STDLIB/'httpclient.mor','std:utf8':STDLIB/'utf8.mor','std:json':STDLIB/'json.mor','std:jsonwrite':STDLIB/'jsonwrite.mor','std:cli':STDLIB/'cli.mor','std:path':STDLIB/'path.mor','std:time':STDLIB/'time.mor','std:sqlite':STDLIB/'sqlite.mor','std:mysql':STDLIB/'mysql.mor','std:desktop':STDLIB/'desktop.mor','std:desktoptext':STDLIB/'desktoptext.mor','std:bytes':STDLIB/'bytes.mor','std:checksum':STDLIB/'checksum.mor','std:hash':STDLIB/'hash.mor'}
+STD_MODULES = {'std:vector':STDLIB/'vector.mor','std:ws':STDLIB/'ws.mor','std:core':STDLIB/'core.mor','std:io':STDLIB/'io.mor','std:stats':STDLIB/'stats.mor','std:text':STDLIB/'text.mor','std:fs':STDLIB/'fs.mor','std:net':STDLIB/'net.mor','std:http':STDLIB/'http.mor','std:httpclient':STDLIB/'httpclient.mor','std:utf8':STDLIB/'utf8.mor','std:json':STDLIB/'json.mor','std:jsonwrite':STDLIB/'jsonwrite.mor','std:cli':STDLIB/'cli.mor','std:path':STDLIB/'path.mor','std:time':STDLIB/'time.mor','std:sqlite':STDLIB/'sqlite.mor','std:mysql':STDLIB/'mysql.mor','std:desktop':STDLIB/'desktop.mor','std:desktoptext':STDLIB/'desktoptext.mor','std:bytes':STDLIB/'bytes.mor','std:checksum':STDLIB/'checksum.mor','std:hash':STDLIB/'hash.mor'}
 # Literal-only hosted calls never expose a C pointer as a Moraine value.
 HOST_TEXT = {
     'print': ('moraine_os_text', '1', False, False),

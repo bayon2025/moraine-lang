@@ -319,3 +319,7 @@ std:json.member_utf8(borrow input, at, end, borrow key) 是显式的UTF-8成员�
 `std:http.status_class(code)` 返回 HTTP 状态类别 1 到 5，超出 100–599 返回 0。`is_success(code)` 仅对 200–299 返回真。中文前端可写 `协议.状态类别(503)` 和 `协议.响应成功(201)`。
 
 `rest_query_path_u32` 用于经过 request_rest_query 校验的请求，读取查询串之前的单段数字编号。Web 0.11 的 GET 路由使用该接口。原有 `rest_path_u32` 保留严格语义，拒绝带查询串的路径。
+
+## 0.181.0 std:vector
+
+整数借用视图提供 get、find、swap、reverse。前两者返回可选元素与可选 u32 下标，后两者使用独占借用。示例见 [中文向量](examples/zh-systems/vector.zh)。

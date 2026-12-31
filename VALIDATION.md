@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.181.0 · 泛型向量的安全读取、查找、交换与反转
+
+Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_vector`。泛型向量的安全读取、查找、交换与反转。支持八种整数宽度和符号组合。 [示例与说明](examples/zh-systems/README.md)
+
 ## 0.175–0.180 中文系统编程与泛型特征
 
 Intel macOS 源码版。用 `PYTHONPATH=tests python3 -B -m unittest test_zh_systems` 复测。网络使用本机回环，桌面使用 SDL2 虚拟显示。未验收其他平台独立安装包。

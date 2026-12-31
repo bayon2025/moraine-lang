@@ -1,0 +1,31 @@
+// Integer views never retain their caller's storage.
+pub fn get<T:integer>(items:borrow [T],index:u32)->option<T> {
+    if index>=len(items) {return none::<T>();}
+    return some::<T>(items[index]);
+}
+pub fn find<T:integer>(items:borrow [T],value:T)->option<u32> {
+    var i:u32=0u32;
+    while i<len(items) {
+        if items[i]==value {return some::<u32>(i);}
+        i=i+1u32;
+    }
+    return none::<u32>();
+}
+pub fn swap<T:integer>(items:borrow mut [T],a:u32,b:u32)->bool {
+    if a>=len(items) || b>=len(items) {return false;}
+    let saved:T=items[a];
+    items[a]=items[b];
+    items[b]=saved;
+    return true;
+}
+pub fn reverse<T:integer>(items:borrow mut [T])->u32 {
+    var i:u32=0u32;
+    while i<len(items)/2u32 {
+        let j:u32=len(items)-1u32-i;
+        let saved:T=items[i];
+        items[i]=items[j];
+        items[j]=saved;
+        i=i+1u32;
+    }
+    return len(items);
+}

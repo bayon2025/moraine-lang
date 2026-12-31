@@ -1,5 +1,9 @@
 # Moraine 开发者使用手册
 
+## 0.181.0 · 泛型向量的安全读取、查找、交换与反转
+
+泛型向量的安全读取、查找、交换与反转。支持八种整数宽度和符号组合。 [示例与说明](examples/zh-systems/README.md)
+
 ## 0.175–0.180 中文系统编程与泛型特征
 
 在源码仓库运行 `./moraine skill read zh-systems` 查看[运行步骤](examples/zh-systems/README.md)。直接试用 `./moraine zh run examples/zh-systems/rules.zh`，无需工坊。
