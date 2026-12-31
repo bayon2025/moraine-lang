@@ -40,3 +40,9 @@ class Stage(unittest.TestCase):
             self.assertIn(why,self.cmd(CLI,'check',main,code=1).stderr)
         lib.write_text('import consumer "consumer.mor";\n'+source)
         self.assertIn(b'import cycle',self.cmd(CLI,'check',main,code=1).stderr)
+
+    def test_pipe(self):
+        code = (EX/'pipe.zh').read_text()
+        for name,capacity,expected in [('single',1,0),('wrap',13,0),('invalid',0,3)]:
+            app,path = self.project(name,code.replace('目标, 1u32)',f'目标, {capacity}u32)'),['heap','task.parallel'])
+            self.cmd(CLI,'zh','run','--project',app,'--locked',path,code=expected)

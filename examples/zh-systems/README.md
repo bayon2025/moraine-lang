@@ -102,3 +102,12 @@ work=$(mktemp -d)
 ## 0.182.0 跨模块特征
 
 [policy.mor](policy.mor) 用 `pub trait Rule` 公开特征和全部实现函数。[consumer.mor](consumer.mor) 先导入 policy，再用 `T:policy.Rule` 约束本地泛型函数。运行 `./moraine build examples/zh-systems/consumer.mor -o "$work/consumer" && "$work/consumer"`，其中 work 为临时目录。原生源码模块静态绑定，不支持在消费端追加实现。
+
+## 0.183.0 有界线程流水线
+
+```sh
+prepare_zh pipe '["heap","task.parallel"]'
+./moraine run --project "$app"
+```
+
+[pipe.zh](pipe.zh) 用 `并行流水线(加一, 翻倍, 借用 原始, 借用 可变 目标, 1u32)` 把两个纯函数串起来。生产线程和调用线程通过容量为 1 的先进先出队列传值，队列满或空时等待，完成后按输入顺序一起写回。容量 1 到 4096，最多 4096 项。长度错误为 1，容量错误为 2，线程资源错误为 3。

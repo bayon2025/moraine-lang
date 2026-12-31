@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.183.0 · 有界线程流水线
+
+Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_pipe`。有界线程流水线。容量 1 和 13 均验证 512 项输出顺序，拒绝零容量。 [示例与说明](examples/zh-systems/README.md)
+
 ## 0.182.0 · 跨模块公开特征
 
 Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_import`。跨模块公开特征。检查实现签名、可见性、循环导入及格式化。 [示例与说明](examples/zh-systems/README.md)

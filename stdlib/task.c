@@ -113,3 +113,63 @@ int32_t moraine_task_parallel_until(uint32_t (*worker)(uint32_t),
     memcpy(output,scratch,count*sizeof *output);
     return 0;
 }
+
+/* One producer thread and the calling consumer share a bounded FIFO.
+ * Both run exactly count steps, so neither needs a reserved sentinel. */
+struct pipe_job {
+    pthread_mutex_t lock;
+    pthread_cond_t readable, writable;
+    uint32_t (*produce)(uint32_t);
+    const uint32_t *input;
+    uint32_t count, capacity, used;
+    uint32_t slots[GROUP_MAX_TASKS];
+};
+static void *produce_items(void *arg) {
+    struct pipe_job *q=arg;
+    for(uint32_t i=0;i<q->count;i++) {
+        uint32_t item=q->produce(q->input[i]);
+        pthread_mutex_lock(&q->lock);
+        while(q->used==q->capacity)pthread_cond_wait(&q->writable,&q->lock);
+        q->slots[i%q->capacity]=item;
+        ++q->used;
+        pthread_cond_signal(&q->readable);
+        pthread_mutex_unlock(&q->lock);
+    }
+    return NULL;
+}
+int32_t moraine_task_parallel_pipe(uint32_t (*produce)(uint32_t),
+                                uint32_t (*consume)(uint32_t),
+                                const uint32_t *input,uint32_t count,
+                                uint32_t *output,uint32_t out_count,
+                                uint32_t capacity) {
+    if(count!=out_count || count>GROUP_MAX_TASKS || (count && (!input || !output)))return 1;
+    if(!capacity || capacity>GROUP_MAX_TASKS)return 2;
+    if(!count)return 0;
+    struct pipe_job q={.produce=produce,.input=input,.count=count,.capacity=capacity};
+    uint32_t scratch[GROUP_MAX_TASKS];
+    int32_t status=3;
+    pthread_t thread;
+    if(pthread_mutex_init(&q.lock,NULL))return status;
+    if(pthread_cond_init(&q.readable,NULL))goto drop_lock;
+    if(pthread_cond_init(&q.writable,NULL))goto drop_reader;
+    if(!pthread_create(&thread,NULL,produce_items,&q)) {
+        for(uint32_t i=0;i<count;i++) {
+            pthread_mutex_lock(&q.lock);
+            while(!q.used)pthread_cond_wait(&q.readable,&q.lock);
+            uint32_t item=q.slots[i%capacity];
+            --q.used;
+            pthread_cond_signal(&q.writable);
+            pthread_mutex_unlock(&q.lock);
+            scratch[i]=consume(item);
+        }
+        if(pthread_join(thread,NULL))abort();
+        memcpy(output,scratch,count*sizeof *output);
+        status=0;
+    }
+    pthread_cond_destroy(&q.writable);
+drop_reader:
+    pthread_cond_destroy(&q.readable);
+drop_lock:
+    pthread_mutex_destroy(&q.lock);
+    return status;
+}

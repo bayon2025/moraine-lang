@@ -63,7 +63,7 @@ def report(graph, parsed, project):
             caps={'print':('stdout',),'println':('stdout',),'eprintln':('stderr',),'arg_is':('args',)}.get(key)
             if caps is None: caps=stream_caps(args)
             for cap in caps:mark(cap,t)
-        elif name in ('parallel2','parallel_map','parallel_until'):
+        elif name in ('parallel2','parallel_map','parallel_until','parallel_pipe'):
             mark('task.parallel',t)
         elif name=='$net.write_text':
             mark('net.loopback',t)

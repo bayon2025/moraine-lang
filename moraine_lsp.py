@@ -45,6 +45,7 @@ DOCS = {
     'outcome':'A tagged result: legacy i32 or explicit outcome<Success, Error> scalar payloads; owned string_utf8, vec_u8/vec_i32/vec_u32 or named owned struct success with u8 or a non-owning enum error (unit or one integer/bool payload per variant) is affine: using, explicit move and exhaustive match move. Handle both branches in match.',
     'defer':'Capture arguments now; run the cleanup on ordinary block exit in reverse order.',
     'len':'Return the length of an array, slice, owned buffer or borrowed view as u32.',
+    'parallel_pipe':'Two pure u32 stages with a bounded FIFO, shared input, exclusive output and capacity 1..4096.',
     'parallel_until':'Bounded parallel_map with a fifth u32 cancellation value. Error 4 leaves the output unchanged.',
     'parallel_map':'Run a bounded native task group on up to 8 threads: pure u32 worker, shared input and exclusive equal-length output (max 4096). Join all before publishing ordered results; failure leaves output unchanged.',
     'parallel2':'Run two independent u32 workers on native threads and join; returns outcome<u64,u8>.',

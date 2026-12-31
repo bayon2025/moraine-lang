@@ -26,6 +26,7 @@ VERSION_RE=re.compile(r'[0-9]{1,4}\.[0-9]{1,4}(?:\.[0-9]{1,4})?\Z')
 # Deliberate source-only release contents; no directory walk, caches, vendor installs,
 # generated images, lockfiles, local user documents, or historical dist artifacts.
 REQUIRED=frozenset("""
+examples/zh-systems/pipe.zh
 examples/zh-systems/policy.mor
 examples/zh-systems/consumer.mor
 stdlib/vector.mor

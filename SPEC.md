@@ -987,3 +987,7 @@ policy and prepared statements are preserved. No new network/DDL permissions.
 ## 0.182.0 跨模块静态约束
 
 `pub trait` 的每个实现函数都必须公开，声明模块检查签名。消费模块先导入，再以 `别名.特征名` 限定类型参数。实例集合由声明模块确定，调用经普通模块可见性检查并计入泛型展开限制。当前仅原生语法，不承诺包接口清单的特征兼容性检查。
+
+## 0.183.0 parallel_pipe
+
+`parallel_pipe(produce,consume,borrow src,borrow mut dst,capacity)` 由一个生产线程和调用线程分别执行两个纯 u32 到 u32 的函数。通道随本次调用创建和销毁，没有可逃逸的端点。沿用 parallel_map 的目标限制、task.parallel、借用检查与返回类型，容量 1..4096。失败不提交输出，工作函数须自行保证终止。

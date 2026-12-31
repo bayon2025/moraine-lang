@@ -22,7 +22,7 @@ OWNERS={"文本":"string_utf8",**VECTORS}
 # Explicit front-end allowlist, separate from the ordinary compiler's capability audit.
 PURE_STD=frozenset("std:"+n for n in ("vector","core","stats","path","text","bytes","checksum","hash","utf8","json","jsonwrite"))
 HOSTED_STD=frozenset("std:"+n for n in ("ws","fs","cli","sqlite","mysql","net","http","httpclient","time","desktop","desktoptext"))
-PARALLEL={"并行映射":"parallel_map","并行直到":"parallel_until"}
+PARALLEL={"并行流水线":"parallel_pipe","并行映射":"parallel_map","并行直到":"parallel_until"}
 VECTOR_NATIVE={"vec_"+t for t in ("u8","i8","u16","i16","u32","i32","u64","i64","string_utf8")}
 # Aliases are scoped to the resolved standard module, never to a local identifier.
 DATABASE = {
@@ -347,6 +347,9 @@ class Line:
         elif t.text in PARALLEL and self.peek().text=="(":
             start=self.take();worker=self.name()
             out=[(PARALLEL[t.text],t),("(",start),(encoded(worker.text),worker)]
+            if t.text=="并行流水线":
+                comma=self.need(",");consumer=self.name()
+                out.extend([(",",comma),(encoded(consumer.text),consumer)])
             for mutable in (False,True):
                 out.extend([(",",self.need(",")),("borrow",self.need("借用"))])
                 if mutable:out.append(("mut",self.need("可变")))

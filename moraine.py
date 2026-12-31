@@ -78,7 +78,7 @@ HOST_TEXT = {
     'write_text': ('moraine_os_text', None, False, False),
     'arg_is': ('moraine_os_arg_equal', None, False, True),
 }
-BUILTINS = {'to_f32','to_f64','to_i32','to_u32','cstr','argv_at','null_ptr','slice','len','widen_u32','widen_u64','narrow_u32','narrow_u8','widen_i32','unsafe_view_i16','ptr_aligned_i16','buffer_ok','vec_u8','vec_i32','vec_u32','map_u32_u32','map_utf8_u32','map_put','map_get','map_remove','map_clear','map_next','map_key','set_insert','string_utf8','str_append','str_append_slice','str_scalars','str_clear','vec_contains','vec_remove_at','map_contains','vec_push','vec_pop','vec_take','textvec_push_move','textvec_pop_move','textvec_at_len','textvec_copy_at','textvec_replace_move','textvec_payload_capacity','vec_reserve','vec_clear','vec_capacity','parallel2','parallel_map','parallel_until','task_first','task_second','ok','err'}
+BUILTINS = {'to_f32','to_f64','to_i32','to_u32','cstr','argv_at','null_ptr','slice','len','widen_u32','widen_u64','narrow_u32','narrow_u8','widen_i32','unsafe_view_i16','ptr_aligned_i16','buffer_ok','vec_u8','vec_i32','vec_u32','map_u32_u32','map_utf8_u32','map_put','map_get','map_remove','map_clear','map_next','map_key','set_insert','string_utf8','str_append','str_append_slice','str_scalars','str_clear','vec_contains','vec_remove_at','map_contains','vec_push','vec_pop','vec_take','textvec_push_move','textvec_pop_move','textvec_at_len','textvec_copy_at','textvec_replace_move','textvec_payload_capacity','vec_reserve','vec_clear','vec_capacity','parallel2','parallel_map','parallel_until','parallel_pipe','task_first','task_second','ok','err'}
 BUILTINS |= VECTOR_OWNERS
 RESERVED = {'fn','extern','export','let','var','if','else','while','break','continue','return','unsafe','true','false','struct','enum','import','pub','defer','using','move','alloc_u8','borrow','mut','match','try',OUTCOME} | set(TYPES) | BUILTINS
 
@@ -831,17 +831,21 @@ class Modules:
                         generic_diagnostic(t,t.text,names)
                         raise Error(t,'unknown function '+(t.text.split('$g$',1)[0]+'::<'+t.text.split('$g$',1)[1].replace('$',', ')+'>' if '$g$' in t.text else t.text))
                     name=names.get(t.text,t.text)
-                if name in ('parallel2','parallel_map','parallel_until') and x:
-                    worker=x[0]
-                    if worker[0]=='field' and worker[2][0]=='name':
-                        alias=worker[2][1].text; member=worker[1].text
-                        if alias not in aliases or member not in aliases[alias]:
-                            raise Error(worker[1],'parallel worker is missing or private')
-                        token=rename(worker[1],aliases[alias][member])
-                    elif worker[0]=='name' and worker[1].text in names:
-                        token=rename(worker[1],names[worker[1].text])
-                    else:raise Error(worker[1],'parallel worker must be a named function')
-                    return k,rename(t,name),[('name',token,None)]+[expr(a) for a in x[1:]]
+                if name in ('parallel2','parallel_map','parallel_until','parallel_pipe'):
+                    count=2 if name=='parallel_pipe' else 1
+                    if len(x)<count:raise Error(t,'expected named parallel workers')
+                    workers=[]
+                    for worker in x[:count]:
+                        if worker[0]=='field' and worker[2][0]=='name':
+                            alias=worker[2][1].text; member=worker[1].text
+                            if alias not in aliases or member not in aliases[alias]:
+                                raise Error(worker[1],'parallel worker is missing or private')
+                            token=rename(worker[1],aliases[alias][member])
+                        elif worker[0]=='name' and worker[1].text in names:
+                            token=rename(worker[1],names[worker[1].text])
+                        else:raise Error(worker[1],'parallel worker must be a named function')
+                        workers.append(('name',token,None))
+                    return k,rename(t,name),workers+[expr(a) for a in x[count:]]
                 return k,rename(t,name),[expr(a) for a in x]
             if k=='array':return k,t,[expr(a) for a in x]
             if k in ('index','bin'):return k,t,tuple(expr(a) for a in x)
@@ -1178,7 +1182,7 @@ class Compiler:
                 elif existing[4]!='extern' or existing[2]!=ret or [t for _,t in existing[1]]!=signature:
                     raise Error(existing[0],'owned buffers require the standard C signature for '+name)
         if self.parallel:
-            for name,signature in [('moraine_task_parallel2','ptr, i32, i32, ptr'),('moraine_task_parallel_map','ptr, ptr, i32, ptr, i32, i32'),('moraine_task_parallel_until','ptr, ptr, i32, ptr, i32, i32, i32')]:
+            for name,signature in [('moraine_task_parallel_pipe','ptr, ptr, ptr, i32, ptr, i32, i32'),('moraine_task_parallel2','ptr, i32, i32, ptr'),('moraine_task_parallel_map','ptr, ptr, i32, ptr, i32, i32'),('moraine_task_parallel_until','ptr, ptr, i32, ptr, i32, i32, i32')]:
                 if name in self.funcs:raise Error(self.funcs[name][0],'reserved task runtime symbol')
                 heap_declarations.append(f'declare i32 @{name}({signature})')
         if self.vector:
@@ -2120,7 +2124,13 @@ class Compiler:
             if len(x)!=1:raise Error(t,'widen_u32 expects one u8 value')
             ty,val=self.expr(x[0]);self.need(x[0][1],ty,'u8')
             return 'u32',self.result(f'zext i8 {val} to i32')
-        if t.text in ('parallel_map','parallel_until'):
+        if t.text in ('parallel_map','parallel_until','parallel_pipe'):
+            first=''
+            if t.text=='parallel_pipe':
+                if len(x)!=5 or x[0][0]!='name':raise Error(t,'parallel_pipe expects two workers, input, output and capacity')
+                self.verify_worker(x[0][1])
+                first=f'ptr @{x[0][1].text}, '
+                x=x[1:]
             cancel=t.text=='parallel_until'
             if len(x)!=(5 if cancel else 4) or x[0][0]!='name':
                 raise Error(t,t.text+' expects a named worker, shared u32 input, exclusive u32 output and worker count'+(', then a u32 cancellation value' if cancel else ''))
@@ -2140,7 +2150,7 @@ class Compiler:
                 if cancel:
                     ty,sentinel=self.expr(x[4]);self.need(x[4][1],ty,'u32')
                     extra=f', i32 {sentinel}'
-                status=self.result(f'call i32 @moraine_task_{t.text}(ptr @{x[0][1].text}, ptr {ip}, i32 {count}, ptr {op}, i32 {length}, i32 {workers}{extra})')
+                status=self.result(f'call i32 @moraine_task_{t.text}({first}ptr @{x[0][1].text}, ptr {ip}, i32 {count}, ptr {op}, i32 {length}, i32 {workers}{extra})')
             finally:
                 for key in reversed(keys):
                     self.loans[key].pop()
