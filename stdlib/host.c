@@ -509,7 +509,7 @@ int32_t moraine_fs_atomic_commit(int32_t token) {
 
 /* Hosted TCP is intentionally limited to IPv4 loopback, including client peers. */
 enum {
-    NET_SLOTS = 8, NET_LISTENER = 1, NET_STREAM = 2, NET_MAX_MS = 30000,
+    NET_SLOTS = 8, NET_LISTENER = 1, NET_STREAM = 2, NET_DATAGRAM = 3, NET_MAX_MS = 30000,
     NET_IO = -1, NET_INVALID = -2, NET_LIMIT = -3, NET_TIMEOUT = -4
 };
 static struct net_slot {
@@ -702,6 +702,7 @@ int32_t moraine_net_listen(int32_t port) {
 
 int32_t moraine_net_port(int32_t token) {
     struct net_slot *s = net_lookup(token, NET_LISTENER);
+    if (!s) s=net_lookup(token,NET_DATAGRAM);
     if (!s) return NET_INVALID;
     struct sockaddr_in addr;
     socklen_t size = sizeof(addr);
@@ -1464,4 +1465,97 @@ int32_t moraine_os_capture(int32_t first,int32_t ms) {
     kill(child,SIGKILL);
     while (waitpid(child,NULL,0)<0 && errno==EINTR) {}
     return result;
+}
+
+/* Per-handle datagrams, separate from the TCP read-ahead buffer. */
+enum { PACKET_LIMIT=1200 };
+static struct packet {
+    int32_t token,port;
+    uint32_t size;
+    unsigned char data[PACKET_LIMIT+1];
+} packets[NET_SLOTS];
+static struct packet *packet_for(int32_t token) {
+    if (!net_lookup(token,NET_DATAGRAM) && !net_lookup(token,NET_STREAM)) return NULL;
+    struct packet *p=&packets[token%NET_SLOTS];
+    if (p->token!=token) {p->token=token;p->size=0;p->port=0;}
+    return p;
+}
+int32_t moraine_net_udp_bind(int32_t port) {
+    if (port<0 || port>65535) return NET_INVALID;
+    int fd=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
+    if (fd<0) return NET_IO;
+    struct sockaddr_in addr=loopback(port);
+    if (socket_flags(fd) || bind(fd,(struct sockaddr *)&addr,sizeof addr)) {
+        close(fd);return NET_IO;
+    }
+    return net_adopt(fd,NET_DATAGRAM);
+}
+int32_t moraine_net_packet_reset(int32_t t) {
+    struct packet *p=packet_for(t);
+    if (!p) return NET_INVALID;
+    p->size=0;
+    return 0;
+}
+int32_t moraine_net_packet_push(int32_t t,uint64_t byte) {
+    struct packet *p=packet_for(t);
+    if (!p || byte>255) return NET_INVALID;
+    if (p->size==PACKET_LIMIT) return NET_LIMIT;
+    p->data[p->size++]=(unsigned char)byte;
+    return 0;
+}
+uint64_t moraine_net_packet_byte(int32_t t,uint32_t pos) {
+    struct packet *p=packet_for(t);
+    return p && pos<p->size ? p->data[pos] : 256;
+}
+int32_t moraine_net_udp_peer(int32_t t) {
+    struct packet *p=packet_for(t);
+    return p && p->port ? p->port : NET_INVALID;
+}
+int32_t moraine_net_udp_receive(int32_t t,uint64_t until) {
+    struct net_slot *s=net_lookup(t,NET_DATAGRAM);
+    if (!s) return NET_INVALID;
+    struct packet *p=packet_for(t);
+    p->size=0;p->port=0;
+    int rc=wait_socket(s->fd,POLLIN,until);
+    if (rc<0) return rc;
+    struct sockaddr_in addr={0};
+    socklen_t n=sizeof addr;
+    ssize_t len=recvfrom(s->fd,p->data,sizeof p->data,0,(struct sockaddr *)&addr,&n);
+    if (len<0 || addr.sin_addr.s_addr!=htonl(INADDR_LOOPBACK)) return NET_IO;
+    if (len>PACKET_LIMIT) return NET_LIMIT;
+    p->port=ntohs(addr.sin_port);p->size=(uint32_t)len;
+    return (int32_t)len;
+}
+int32_t moraine_net_udp_send(int32_t t,int32_t port) {
+    struct net_slot *s=net_lookup(t,NET_DATAGRAM);
+    if (!s || port<=0 || port>65535) return NET_INVALID;
+    struct packet *p=packet_for(t);
+    struct sockaddr_in addr=loopback(port);
+    return sendto(s->fd,p->data,p->size,0,(struct sockaddr *)&addr,sizeof addr)==p->size ? 0 : NET_IO;
+}
+/* One complete, short client binary frame on an upgraded connection. */
+int32_t moraine_net_ws_receive(int32_t t,uint64_t until) {
+    if (!net_lookup(t,NET_STREAM)) return NET_INVALID;
+    struct packet *p=packet_for(t);
+    p->size=0;
+    if (moraine_net_read_byte(t,until)!=130) return NET_INVALID;
+    uint64_t header=moraine_net_read_byte(t,until);
+    if (header<128 || header>253) return NET_INVALID;
+    uint32_t n=(uint32_t)header-128;
+    unsigned char mask[4];
+    for (uint32_t i=0;i<n+4;i++) {
+        uint64_t b=moraine_net_read_byte(t,until);
+        if (b>255) return NET_IO;
+        if (i<4) mask[i]=(unsigned char)b;
+        else p->data[i-4]=(unsigned char)b^mask[i%4];
+    }
+    p->size=n;
+    return (int32_t)n;
+}
+int32_t moraine_net_ws_send(int32_t t,uint64_t until) {
+    struct packet *p=packet_for(t);
+    if (!p || !net_lookup(t,NET_STREAM) || p->size>125) return NET_INVALID;
+    unsigned char frame[127]={130,(unsigned char)p->size};
+    memcpy(frame+2,p->data,p->size);
+    return net_write(t,frame,p->size+2,until);
 }

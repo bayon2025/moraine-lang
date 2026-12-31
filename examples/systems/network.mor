@@ -1,0 +1,21 @@
+import net "std:net";
+import io "std:io";
+fn announce(handle:i32)->i32 {
+    if io.write_i32(1,net.local_port(handle))!=0 {return 1;}
+    if io.println("")!=0 {return 1;}
+    return io.flush(1);
+}
+export fn moraine_main(argc:i32)->i32 {
+    let udp:i32=net.udp_bind(0);
+    if announce(udp)!=0 {return 1;}
+    if net.udp_receive(udp,net.deadline(5000))<0 {return 2;}
+    if net.udp_send(udp,net.udp_peer(udp))!=0 {return 3;}
+    if net.close(udp)!=0 {return 4;}
+    let listener:i32=net.listen(0);
+    if announce(listener)!=0 {return 5;}
+    let client:i32=net.accept(listener,net.deadline(5000));
+    if net.ws_receive(client,net.deadline(5000))<0 {return 6;}
+    if net.ws_send(client,net.deadline(5000))!=0 {return 7;}
+    if net.close(client)!=0 {return 8;}
+    return net.close(listener);
+}

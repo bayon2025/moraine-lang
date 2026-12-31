@@ -33,3 +33,7 @@ cat "$work/dst"
 ## 有界线程任务与协作取消
 
 0.169.0 运行 `./moraine build examples/systems/tasks.mor -o "$work/tasks" && "$work/tasks"`。parallel_until 比 parallel_map 多一个 u32 取消标记。最多八个线程通过内部任务队列领取最多 4096 个输入。纯函数返回该标记时停止分发，等待在途任务结束，返回错误 4 并保留原输出。适合可保留一个结果值的批处理。没有跨调用的收发端或强制中断。
+
+## 本机 UDP 与 TCP 上的 WebSocket 二进制帧
+
+0.170.0 示例见 network.mor。运行 `PYTHONPATH=tests python3 -m unittest test_systems.Systems.test_network` 自动连接临时端口。std:net 使用 udp_bind 和 local_port，udp_receive 接收最多 1200 字节，udp_peer 返回源端口。packet_byte 读取，packet_reset 和 packet_push 重建载荷，udp_send 发送。ws_receive 仅解析带掩码的最终二进制短帧，ws_send 发送至多 125 字节的服务端帧。解析失败应关闭连接。示例直测帧层，不含 HTTP Upgrade、控制帧、分片或公网监听。

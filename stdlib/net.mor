@@ -231,3 +231,30 @@ extern "C" fn moraine_net_worker_rotate()->i32;
 extern "C" fn moraine_net_worker_next(method:i32,status:i32)->i32;
 pub fn worker_rotate()->i32 {unsafe {return moraine_net_worker_rotate();}}
 pub fn worker_next(method:i32,status:i32)->i32 {unsafe {return moraine_net_worker_next(method,status);}}
+
+extern "C" fn moraine_net_udp_bind(port:i32)->i32;
+pub fn udp_bind(port:i32)->i32 {unsafe {return moraine_net_udp_bind(port);}}
+
+extern "C" fn moraine_net_udp_receive(socket:i32,before:u64)->i32;
+pub fn udp_receive(socket:i32,before:u64)->i32 {unsafe {return moraine_net_udp_receive(socket,before);}}
+
+extern "C" fn moraine_net_udp_send(socket:i32,port:i32)->i32;
+pub fn udp_send(socket:i32,port:i32)->i32 {unsafe {return moraine_net_udp_send(socket,port);}}
+
+extern "C" fn moraine_net_udp_peer(socket:i32)->i32;
+pub fn udp_peer(socket:i32)->i32 {unsafe {return moraine_net_udp_peer(socket);}}
+
+extern "C" fn moraine_net_packet_byte(socket:i32,pos:u32)->u64;
+pub fn packet_byte(socket:i32,pos:u32)->u64 {unsafe {return moraine_net_packet_byte(socket,pos);}}
+
+extern "C" fn moraine_net_packet_push(socket:i32,byte_value:u64)->i32;
+pub fn packet_push(socket:i32,byte_value:u64)->i32 {unsafe {return moraine_net_packet_push(socket,byte_value);}}
+
+extern "C" fn moraine_net_packet_reset(socket:i32)->i32;
+pub fn packet_reset(socket:i32)->i32 {unsafe {return moraine_net_packet_reset(socket);}}
+
+extern "C" fn moraine_net_ws_receive(socket:i32,before:u64)->i32;
+pub fn ws_receive(socket:i32,before:u64)->i32 {unsafe {return moraine_net_ws_receive(socket,before);}}
+
+extern "C" fn moraine_net_ws_send(socket:i32,before:u64)->i32;
+pub fn ws_send(socket:i32,before:u64)->i32 {unsafe {return moraine_net_ws_send(socket,before);}}

@@ -78,3 +78,18 @@ class Systems(unittest.TestCase):
         bad = self.work/'bad.mor'
         bad.write_text((EX/'tasks.mor').read_text().replace('borrow mut b','borrow mut a'))
         self.cmd(ROOT/'moraine','check',bad,code=1)
+
+    def test_network(self):
+        import socket
+        self.build('network')
+        for frame,code in [(b'\x82\x83abcd\x00\x00\x00',0),(b'\x82\x00',6)]:
+            with subprocess.Popen([self.exe],stdout=subprocess.PIPE) as server:
+                with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
+                    sock.settimeout(5)
+                    sock.sendto(b'\x00hello',('127.0.0.1',int(server.stdout.readline())))
+                    self.assertEqual(sock.recv(32),b'\x00hello')
+                with socket.create_connection(('127.0.0.1',int(server.stdout.readline())),5) as client:
+                    client.sendall(frame)
+                    if not code:
+                        self.assertEqual(client.recv(5,socket.MSG_WAITALL),b'\x82\x03abc')
+                self.assertEqual(server.wait(timeout=6),code)
