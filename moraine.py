@@ -69,7 +69,7 @@ def possible_owned_outcome(typ,generic=()):
                 (parts[0] in RESULT_OWNER_KINDS or nominal_candidate(parts[0],generic)))
 
 STDLIB = Path(__file__).resolve().parent/'stdlib'
-STD_MODULES = {'std:core':STDLIB/'core.mor','std:io':STDLIB/'io.mor','std:stats':STDLIB/'stats.mor','std:text':STDLIB/'text.mor','std:fs':STDLIB/'fs.mor','std:net':STDLIB/'net.mor','std:http':STDLIB/'http.mor','std:httpclient':STDLIB/'httpclient.mor','std:utf8':STDLIB/'utf8.mor','std:json':STDLIB/'json.mor','std:jsonwrite':STDLIB/'jsonwrite.mor','std:cli':STDLIB/'cli.mor','std:path':STDLIB/'path.mor','std:time':STDLIB/'time.mor','std:sqlite':STDLIB/'sqlite.mor','std:mysql':STDLIB/'mysql.mor','std:desktop':STDLIB/'desktop.mor','std:desktoptext':STDLIB/'desktoptext.mor','std:bytes':STDLIB/'bytes.mor','std:checksum':STDLIB/'checksum.mor','std:hash':STDLIB/'hash.mor'}
+STD_MODULES = {'std:ws':STDLIB/'ws.mor','std:core':STDLIB/'core.mor','std:io':STDLIB/'io.mor','std:stats':STDLIB/'stats.mor','std:text':STDLIB/'text.mor','std:fs':STDLIB/'fs.mor','std:net':STDLIB/'net.mor','std:http':STDLIB/'http.mor','std:httpclient':STDLIB/'httpclient.mor','std:utf8':STDLIB/'utf8.mor','std:json':STDLIB/'json.mor','std:jsonwrite':STDLIB/'jsonwrite.mor','std:cli':STDLIB/'cli.mor','std:path':STDLIB/'path.mor','std:time':STDLIB/'time.mor','std:sqlite':STDLIB/'sqlite.mor','std:mysql':STDLIB/'mysql.mor','std:desktop':STDLIB/'desktop.mor','std:desktoptext':STDLIB/'desktoptext.mor','std:bytes':STDLIB/'bytes.mor','std:checksum':STDLIB/'checksum.mor','std:hash':STDLIB/'hash.mor'}
 # Literal-only hosted calls never expose a C pointer as a Moraine value.
 HOST_TEXT = {
     'print': ('moraine_os_text', '1', False, False),
@@ -568,7 +568,7 @@ class Modules:
         try:value=json.loads(t.text)
         except ValueError:raise Error(t,'invalid module path') from None
         if value in STD_MODULES:
-            if value in ('std:io','std:fs','std:net','std:http','std:cli','std:time','std:sqlite','std:httpclient','std:mysql','std:desktop','std:desktoptext'):
+            if value in ('std:ws','std:io','std:fs','std:net','std:http','std:cli','std:time','std:sqlite','std:httpclient','std:mysql','std:desktop','std:desktoptext'):
                 if self.profile in ('core','kernel','user'):
                     raise Error(t,f'profile {self.profile} forbids hosted {value}')
                 self.hosted=True
@@ -602,6 +602,15 @@ class Modules:
         if self.package_graph is not None and not bundled:
             try:return self.package_graph.read_source(path)
             except ValueError as err:raise OSError(str(err)) from None
+        if sys.platform=='win32':
+            # Windows lacks the POSIX directory-fd API. Only the explicit,
+            # standalone core entry may be read, never an imported path.
+            if self.profile!='core' or bundled or len(self.pending)!=1 or path!=self.pending[0]:
+                raise OSError('Windows preview accepts only a standalone core entry')
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise OSError('core entry must be a regular file')
+            with path.open('rb') as source:
+                return source.read(1048577)
         parts=path.relative_to(root).parts
         directory=os.open(root,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
         try:
@@ -2065,7 +2074,8 @@ class Compiler:
             return 'u32',self.result(f'zext i8 {val} to i32')
         if t.text in ('parallel_map','parallel_until'):
             cancel=t.text=='parallel_until'
-            if len(x)!=(5 if cancel else 4) or x[0][0]!='name':raise Error(t,'parallel_map expects a named worker, shared u32 input, exclusive u32 output and worker count')
+            if len(x)!=(5 if cancel else 4) or x[0][0]!='name':
+                raise Error(t,t.text+' expects a named worker, shared u32 input, exclusive u32 output and worker count'+(', then a u32 cancellation value' if cancel else ''))
             self.verify_worker(x[0][1])
             if self.target.split('-')[0] not in ('x86_64','aarch64','arm64'):
                 raise Error(t,'parallel_map supports 64-bit hosted targets only')
@@ -2711,7 +2721,7 @@ def project(argv):
             ap.error('--debug-frontend requires project build --locked')
         args.debug=True
     if (args.library or args.shared) and (args.action!='build' or not args.locked or args.debug or args.target or args.profile!='hosted'):
-        ap.error('--library requires project build --locked, native host, without --debug/--target')
+        ap.error(('--shared' if args.shared else '--library')+' requires project build --locked, native host, without --debug/--target')
     if (passthrough and args.action!='run') or (args.action in ('run','test') and args.target):
         ap.error('program arguments after -- are only for run; run/test always target this host')
     if (args.debug or args.target) and args.action in ('init','lock'):ap.error('init/lock do not accept --debug or --target')
@@ -3053,6 +3063,9 @@ Run 'moraine COMMAND --help' for command options.""")
                     obj=Path(d)/'module.o'
                     subprocess.run([*native,*debug_flags,*(['-fPIC'] if args.command=='shared' else []),'-c',str(llvm),'-o',str(obj)],check=True)
             flags=[]; trailing=[str(STDLIB/'host.c')] if graph.hosted else []
+            if STD_MODULES['std:ws'] in graph.modules:
+                trailing.append(str(STDLIB/'ws.c'))
+                if not darwin:trailing.append('-lcrypto')
             if compiler.vector:trailing.append(str(STDLIB/'vector.c'))
             if compiler.mapping:trailing.append(str(STDLIB/'map.c'))
             if compiler.textmapping:trailing.append(str(STDLIB/'textmap.c'))

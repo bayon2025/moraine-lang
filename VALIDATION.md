@@ -560,12 +560,27 @@ Intel Mac、临时 MySQL、Nginx HTTPS 联测通过。覆盖管理员查询、�
 示例和边界见 [通用编程手册](examples/systems/README.md)，测试从项目根目录执行。
 
 - 0.164.0 · 文件复制、排他移动和建目录。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_files test_atomic_files`。
-- 0.165.0 · 环境变量、子进程与有界输出管道。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_process `。
-- 0.166.0 · 整数集合与映射迭代。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_collections `。
+- 0.165.0 · 环境变量、子进程与有界输出管道。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_process`。
+- 0.166.0 · 整数集合与映射迭代。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_collections`。
 - 0.167.0 · 数值泛型静态接口和签名检查。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_traits test_multi_generic`。
 - 0.168.0 · 可选标量与结果传播。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_options test_typed_outcome`。
-- 0.169.0 · 有界任务通道与协作取消。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_tasks `。
-- 0.170.0 · 回环 UDP 和 WebSocket 二进制短帧。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_network `。
+- 0.169.0 · 有界任务通道与协作取消。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_tasks`。
+- 0.170.0 · 回环 UDP 和 WebSocket 二进制短帧。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_network`。
 - 0.171.0 · 带 ABI 清单的动态库及三语言调用。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_ffi test_cabi_library`。
 - 0.172.0 · 桌面按钮组、事件和自动布局。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_buttons test_desktop.DesktopNative.test_real_sdl_event_queue_pixels_and_lifetime`。
 - 0.173.0 · 四平台 core 对象包与架构核验。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_matrix test_sdk_profiles`。
+- 0.174.0 · 三语言基准、系统示例和 WebSocket 本机工具握手。通过 `PYTHONPATH=tests python3 -B -m unittest -v test_systems`。测试依赖 Rust、Go、SDL2、Clang、Node.js 及 Node-API 头文件。
+
+### 0.174.0 同机基准及跨目标链接
+
+Intel Mac，macOS 13.7.2，Apple Clang 14.0.3，Rust 1.85.1，Go 1.16.4。三个程序每次执行 800 万次模递推，结果均为 42038。九轮毫秒数包含进程启动和输出。[运行说明](examples/systems/README.md)列出编译优化选项。
+
+| 程序 | 中位数 ms | 原始样本 ms |
+|---|---:|---|
+| Moraine | 37.95 | 35.773, 37.95, 36.826, 39.839, 36.192, 38.851, 36.035, 38.575, 38.691 |
+| Rust | 37.232 | 37.766, 36.407, 36.492, 35.888, 37.655, 37.275, 37.654, 37.232, 37.054 |
+| Go | 32.785 | 32.952, 32.785, 33.224, 31.244, 30.719, 31.263, 33.006, 33.61, 31.506 |
+
+该结果只适用于本机这一段整数运算。四目标对象包中，Intel Mac 链接运行 C 调用方，Linux x86_64 与 Windows x64 另用 LLD 交叉链接为 ELF 共享库和 PE DLL。Apple Silicon 仅核对对象格式。Windows 原生 CI 已配置，尚未运行。
+
+本批次四组定向回归按测试名称去重后共 95 项通过，包括系统示例、原有文件工具、并发、网络、Web 公共响应、MySQL、语言能力、SDK 归档和历史收据。分组执行，未跑全仓测试。额外使用 Node.js 22.23.2 WebSocket 客户端向本机服务发送 00 03 FF，收到相同字节。二进制握手参考 [RFC 6455 第 4 节](https://www.rfc-editor.org/rfc/rfc6455.html#section-4)。不是浏览器兼容性认证。

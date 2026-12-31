@@ -1,0 +1,18 @@
+import net "std:net";
+import ws "std:ws";
+import io "std:io";
+fn release(handle:i32)->unit {let unused:i32=net.close(handle);}
+export fn moraine_main(argc:i32)->i32 {
+    let server:i32=net.listen(0);
+    if server<0 {return 1;}
+    defer release(server);
+    let port:i32=net.local_port(server);
+    if io.write_i32(1,port)!=0 || io.println("")!=0 || io.flush(1)!=0 {return 2;}
+    let client:i32=net.accept(server,net.deadline(5000));
+    if client<0 {return 3;}
+    defer release(client);
+    if ws.upgrade(client,port,net.deadline(5000))!=0 {return 4;}
+    if net.ws_receive(client,net.deadline(5000))<0 {return 5;}
+    if net.ws_send(client,net.deadline(5000))!=0 {return 6;}
+    return 0;
+}

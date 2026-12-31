@@ -16,7 +16,7 @@ cat "$work/dst"
 
 ## 环境变量、子进程和输出管道
 
-0.165.0 运行 `./moraine build examples/systems/process.mor -o "$work/proc"`，然后 `FLAG=yes "$work/proc" FLAG /bin/echo 你好`。std:cli.env_byte 读取参数指定的环境变量，256 表示结尾，257 表示缺失。capture 从指定参数开始执行绝对路径及其参数，不解释 shell，不传环境变量，丢弃标准错误，关闭子进程输入。output_byte 读取最近一次捕获的标准输出。限单线程 CLI、64 KiB、1 至 60000 毫秒。返回退出码，执行失败 127，超时 -2，超量 -3，仅回收直接子进程。需要 args、env.read、process.spawn，子进程可使用当前用户权限，勿执行不可信参数。
+0.165.0 运行 `./moraine build examples/systems/process.mor -o "$work/proc"`，然后 `FLAG=yes "$work/proc" FLAG /bin/echo 你好`。std:cli.env_byte 读取参数指定的环境变量，256 表示结尾，257 表示缺失。capture 从指定参数开始执行绝对路径及其参数，不解释 shell，不传环境变量，丢弃标准错误，关闭子进程输入。output_byte 读取最近一次捕获的标准输出。限单线程 CLI、64 KiB、1 至 60000 毫秒。返回退出码，执行失败 127，超时 -2，超量 -3，仅回收直接子进程。示例工程需要 args、stdout、stderr、env.read、process.spawn，子进程可使用当前用户权限，勿执行不可信参数。
 
 ## 整数集合和映射游标
 
@@ -36,7 +36,7 @@ cat "$work/dst"
 
 ## 本机 UDP 与 TCP 上的 WebSocket 二进制帧
 
-0.170.0 示例见 network.mor。运行 `PYTHONPATH=tests python3 -m unittest test_systems.Systems.test_network` 自动连接临时端口。std:net 使用 udp_bind 和 local_port，udp_receive 接收最多 1200 字节，udp_peer 返回源端口。packet_byte 读取，packet_reset 和 packet_push 重建载荷，udp_send 发送。ws_receive 仅解析带掩码的最终二进制短帧，ws_send 发送至多 125 字节的服务端帧。解析失败应关闭连接。示例直测帧层，不含 HTTP Upgrade、控制帧、分片或公网监听。
+0.170.0 示例见 network.mor。运行 `PYTHONPATH=tests python3 -m unittest test_systems.Systems.test_network` 自动连接临时端口。std:net 使用 udp_bind 和 local_port，udp_receive 接收最多 1200 字节，udp_peer 返回源端口。packet_byte 读取，packet_reset 和 packet_push 重建载荷，udp_send 发送。0.170.0 的 ws_receive 和 ws_send 处理短二进制帧。network.mor 直接测试帧层。解析失败应关闭连接。
 
 ## Python、C 与 Node.js 调用动态库
 
@@ -56,3 +56,23 @@ python3 examples/systems/native.py "$lib"
 ## 四目标原生对象包
 
 0.173.0 使用支持跨目标的 Clang，运行 `./moraine sdk matrix examples/systems/targets.json -o "$work/objects"`。生成 Intel Mac 和 Apple Silicon 的 Mach-O、Linux x86_64 的 ELF、Windows x64 的 COFF。输出目录必须不存在。查看 targets.json 获取目标三元组、文件名和 SHA-256。仅接受不依赖宿主运行库的 core 入口，链接完整应用仍需要对应系统的工具链。交叉编译通过不代表在目标机器上运行过。
+
+## 同机 Rust、Go 与 Moraine 验收
+
+0.174.0 运行 `python3 -B examples/systems/compare.py`，需要 PATH 中的 clang、rustc 和 go。三个程序以实参数量为种子做 800 万次整数模递推。先由 Python 求独立参考值，每个程序预热一次，再按轮次轮换顺序采样九次，每轮核对结果，输出环境、原始耗时及中位数。Moraine 导出 IR 后使用 Clang -O2，Rust opt-level=2，Go 默认优化。测量含进程启动与输出，不含编译。不能据此比较 Web 吞吐、内存安全、生态或其他负载。
+
+在仓库根目录用 `PYTHONPATH=tests python3 -B -m unittest -v test_systems` 运行所有示例的验收。桌面、Node-API 和跨语言测试需要相应依赖。源码 SDK 的这组示例使用英文核心语法，未同步增加中文前端语法。
+
+Windows x64 的单文件 core 验收可在配有 Python 3.12、Clang 和 C 链接环境的终端执行。Windows 入口仅接受直接指定的单文件 core 源码，不支持导入、工程锁或宿主标准库。
+
+```powershell
+python -B moraine.py obj --profile core --target x86_64-pc-windows-msvc examples/systems/portable.mor -o clamp.obj
+clang examples/systems/consumer.c clamp.obj -o consumer.exe
+.\consumer.exe
+```
+
+### 0.174.0 本机 WebSocket 工具握手
+
+`./moraine build examples/systems/websocket.mor -o "$work/ws" && "$work/ws"` 输出监听端口，在五秒内连接 `ws://127.0.0.1:端口/`。示例接收一个二进制消息并回送。用 `PYTHONPATH=tests python3 -m unittest test_systems.Systems.test_websocket` 可自动测试握手、分片及 Ping。std:ws.upgrade 仅接受本机工具客户端、精确匹配的 Host、Connection: Upgrade 和版本 13，拒绝 Origin、请求体和重复必需头。没有鉴权，不用于敏感操作。macOS 使用 CommonCrypto，Linux 需 OpenSSL 开发库。
+
+本版 ws_receive 合并带掩码的二进制分片，回应 Ping、忽略 Pong，收到关闭帧回复空关闭帧并返回 -5。一次调用最多 64 帧、总载荷最多 1200 字节。错误后关闭连接。未支持浏览器来源、文本消息、压缩、TLS 或完整关闭码验证。

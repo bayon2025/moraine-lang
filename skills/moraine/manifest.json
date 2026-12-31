@@ -222,6 +222,27 @@
         "spec"
       ],
       "default": false
+    },
+    {
+      "id": "systems",
+      "path": "examples/systems/README.md",
+      "terms": [
+        "动态库",
+        "进程",
+        "集合",
+        "泛型",
+        "trait",
+        "option",
+        "文件系统",
+        "UDP",
+        "WebSocket",
+        "桌面",
+        "跨平台",
+        "Rust",
+        "并发",
+        "系统编程"
+      ],
+      "default": false
     }
   ],
   "checks": {

@@ -209,3 +209,24 @@ jobs:
           export TEST_PORTABLE="$work/moraine-$version-${{ matrix.host }}-portable.tar.gz"
           python3.12 -B tools/portable_macos.py --python-root "$PYTHON_ROOT" --zig-root "$ZIG_ROOT" --openssl-root "$OPENSSL_ROOT" -o "$TEST_PORTABLE"
           PYTHONPATH=tests python3.12 -B -m unittest test_online_site
+
+  windows-core:
+    name: Windows x64 core ABI
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Compile core COFF, link and execute native C consumer
+        shell: pwsh
+        run: |
+          python -B moraine.py obj --profile core --target x86_64-pc-windows-msvc examples/systems/portable.mor -o clamp.obj
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          clang examples/systems/consumer.c clamp.obj -o consumer.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\consumer.exe
+          exit $LASTEXITCODE

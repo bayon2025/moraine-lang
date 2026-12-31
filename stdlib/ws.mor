@@ -1,0 +1,5 @@
+// Upgrade only a loopback tool client without an Origin header.
+extern "C" fn moraine_ws_upgrade(socket:i32,port:i32,before:u64)->i32;
+pub fn upgrade(socket:i32,port:i32,before:u64)->i32 {
+    unsafe {return moraine_ws_upgrade(socket,port,before);}
+}

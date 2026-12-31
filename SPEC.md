@@ -1,5 +1,13 @@
 # Moraine v0.78 语言规范
 
+## 0.167–0.169 静态接口、可选标量及任务取消
+
+单模块闭合接口写成 `trait Accepted { fn accept(value:Self)->bool; impl i32=nonnegative; }`。实现列表非空，同一个数值类型只能声明一次，映射到具有精确签名的本地函数。方法只有一个 Self 参数，结果为 Self、数值或 bool。泛型函数以 `T:Accepted` 约束，调用 `T.accept(value)`。每个实现生成独立特化，沿用泛型展开限制。当前不支持动态分派。
+
+`option<T>` 为标量 `outcome<T,u8>` 简写。`some::<T>(v)` 和 `none::<T>()` 分别降为成功值和错误 1。允许现有的 try 与穷尽匹配。示例见 [options.mor](examples/systems/options.mor)。
+
+`parallel_until` 的前四个实参与 parallel_map 一致，第五个 u32 是取消值。任一纯工作函数返回该值时，停止派发新任务，等待在途工作结束，保留原输出并返回错误 4。
+
 ## 0.163.0 · Web 项目格式化入口
 
 应用入口可声明一个普通函数 `fn moraine_http_response(status:i32,data:borrow [u8])->outcome<string_utf8,u8>`。模块解析时将 std:http 公开的 format_response 静态绑定到它。只有入口可注册，导入包不能替换绑定。未注册时默认返回 err(0u8)，Web 沿用旧响应。处理函数返回拥有文本，不持有请求或套接字。中文前端用 `注册响应 函数名` 生成该入口。

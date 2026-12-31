@@ -1,0 +1,11 @@
+import io "std:io";
+export fn moraine_main(argc:i32)->i32 {
+    var state:i32=argc;
+    var i:i32=0;
+    while i<8000000 {
+        state=(state*251+17)%65521;
+        i=i+1;
+    }
+    if io.write_i32(1,state)!=0 {return 1;}
+    return io.println("");
+}

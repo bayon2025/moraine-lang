@@ -1533,29 +1533,64 @@ int32_t moraine_net_udp_send(int32_t t,int32_t port) {
     struct sockaddr_in addr=loopback(port);
     return sendto(s->fd,p->data,p->size,0,(struct sockaddr *)&addr,sizeof addr)==p->size ? 0 : NET_IO;
 }
-/* One complete, short client binary frame on an upgraded connection. */
+/* Binary messages on a server-side, upgraded stream. Validate the entire
+ * message before publishing any bytes, including across control frames. */
 int32_t moraine_net_ws_receive(int32_t t,uint64_t until) {
     if (!net_lookup(t,NET_STREAM)) return NET_INVALID;
     struct packet *p=packet_for(t);
     p->size=0;
-    if (moraine_net_read_byte(t,until)!=130) return NET_INVALID;
-    uint64_t header=moraine_net_read_byte(t,until);
-    if (header<128 || header>253) return NET_INVALID;
-    uint32_t n=(uint32_t)header-128;
-    unsigned char mask[4];
-    for (uint32_t i=0;i<n+4;i++) {
-        uint64_t b=moraine_net_read_byte(t,until);
-        if (b>255) return NET_IO;
-        if (i<4) mask[i]=(unsigned char)b;
-        else p->data[i-4]=(unsigned char)b^mask[i%4];
+    uint32_t used=0;
+    int fragmented=0;
+    for (int frames=0;frames<64;frames++) {
+        uint64_t first=moraine_net_read_byte(t,until);
+        if (first>255 || (first&112)) return NET_INVALID;
+        int final=(first&128)!=0, op=(int)(first&15);
+        int control=op>=8;
+        if (control ? (!final || op>10) : (op!=(fragmented ? 0 : 2))) return NET_INVALID;
+        uint64_t header=moraine_net_read_byte(t,until);
+        if (header<128 || header>254) return NET_INVALID;
+        uint32_t n=(uint32_t)header-128;
+        if (n==126) {
+            if (control) return NET_INVALID;
+            uint64_t hi=moraine_net_read_byte(t,until);
+            uint64_t lo=moraine_net_read_byte(t,until);
+            if (hi>255 || lo>255) return NET_IO;
+            n=(uint32_t)(hi*256+lo);
+            if (n<126) return NET_INVALID;
+        }
+        if (!control && n>PACKET_LIMIT-used) return NET_LIMIT;
+        unsigned char mask[4],reply[127]={138,(unsigned char)n};
+        unsigned char *out=control ? reply+2 : p->data+used;
+        for (uint32_t i=0;i<n+4;i++) {
+            uint64_t b=moraine_net_read_byte(t,until);
+            if (b>255) return NET_IO;
+            if (i<4) mask[i]=(unsigned char)b;
+            else out[i-4]=(unsigned char)b^mask[i%4];
+        }
+        if (op==8) {
+            if (n==1) return NET_INVALID;
+            const unsigned char close_frame[2]={136,0};
+            return net_write(t,close_frame,2,until) ? NET_IO : -5;
+        }
+        if (control) {
+            if (op==9 && net_write(t,reply,n+2,until)) return NET_IO;
+            continue;
+        }
+        used+=n;
+        if (final) {p->size=used;return (int32_t)used;}
+        fragmented=1;
     }
-    p->size=n;
-    return (int32_t)n;
+    return NET_LIMIT;
 }
 int32_t moraine_net_ws_send(int32_t t,uint64_t until) {
     struct packet *p=packet_for(t);
-    if (!p || !net_lookup(t,NET_STREAM) || p->size>125) return NET_INVALID;
-    unsigned char frame[127]={130,(unsigned char)p->size};
-    memcpy(frame+2,p->data,p->size);
-    return net_write(t,frame,p->size+2,until);
+    if (!p || !net_lookup(t,NET_STREAM)) return NET_INVALID;
+    unsigned char frame[PACKET_LIMIT+4]={130,(unsigned char)p->size};
+    uint32_t prefix=2;
+    if (p->size>125) {
+        frame[1]=126;frame[2]=(unsigned char)(p->size>>8);frame[3]=(unsigned char)p->size;
+        prefix=4;
+    }
+    memcpy(frame+prefix,p->data,p->size);
+    return net_write(t,frame,p->size+prefix,until);
 }

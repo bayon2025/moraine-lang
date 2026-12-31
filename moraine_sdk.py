@@ -194,6 +194,7 @@ def switch(root,version):
 # Paths introduced after the first managed SDK. This only applies to existing
 # receipts. Newly downloaded archives still require the entire active inventory.
 RECEIPT_ADDITIONS = {
+    (0,174,0): {'stdlib/ws.mor','stdlib/ws.c','examples/systems/websocket.mor', 'examples/systems/consumer.c', 'examples/systems/bench.go', 'examples/systems/bench.mor', 'examples/systems/bench.rs', 'examples/systems/compare.py'},
     (0,173,0): {'examples/systems/portable.mor', 'examples/systems/targets.json'},
     (0,172,0): {'examples/systems/buttons.mor'},
     (0,171,0): {'examples/systems/native.c', 'examples/systems/native.py'},

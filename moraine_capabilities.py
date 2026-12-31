@@ -85,6 +85,8 @@ def report(graph, parsed, project):
                     if name.startswith('moraine_fs_atomic_'):mark('file.write',t)
                     if name in ('moraine_fs_atomic_begin','moraine_fs_atomic_update_begin'):mark('args',t)
                     if name=='moraine_fs_atomic_update_begin':mark('file.read',t)
+                elif name=='moraine_ws_upgrade' and t.origin==STD_MODULES['std:ws']:
+                    mark('net.loopback',t)
                 elif name.startswith('moraine_net_') and t.origin==STD_MODULES['std:net']:
                     mark('net.loopback',t)
                     if name.startswith('moraine_net_worker_'):mark('task.worker',t)

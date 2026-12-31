@@ -26,6 +26,11 @@ VERSION_RE=re.compile(r'[0-9]{1,4}\.[0-9]{1,4}(?:\.[0-9]{1,4})?\Z')
 # Deliberate source-only release contents; no directory walk, caches, vendor installs,
 # generated images, lockfiles, local user documents, or historical dist artifacts.
 REQUIRED=frozenset("""
+examples/systems/bench.go
+examples/systems/bench.mor
+examples/systems/bench.rs
+examples/systems/compare.py
+examples/systems/consumer.c
 examples/systems/portable.mor
 examples/systems/targets.json
 examples/systems/buttons.mor
@@ -159,6 +164,9 @@ bare/user-app.S
 bare/user-app.ld
 stdlib/core.mor
 stdlib/fs.mor
+stdlib/ws.mor
+stdlib/ws.c
+examples/systems/websocket.mor
 stdlib/host.c
 stdlib/http.mor
 stdlib/io.mor

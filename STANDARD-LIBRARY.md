@@ -1,5 +1,18 @@
 # Moraine 标准库与应用生态（0.44 预览）
 
+## 0.164–0.174 通用编程开发版
+
+[系统编程手册](examples/systems/README.md)附可运行命令和错误边界。文件和网络句柄沿用既有生命周期。
+
+| 接口 | 使用范围 |
+|---|---|
+| std:fs.mkdir_arg、copy_arg、move_arg | 目录内单层名称，目标必须不存在 |
+| std:cli.env_byte、capture、output_byte | 环境查询及同步子进程管道，分别需要 env.read 和 process.spawn |
+| map_next、map_key、set_insert | u32 键值映射上的迭代与集合插入 |
+| std:net.udp_bind、udp_receive、udp_peer、udp_send | IPv4 回环、单包 1200 字节上限 |
+| std:ws.upgrade、std:net.ws_receive、ws_send | 本机工具握手及二进制消息，支持分片，最多 1200 字节 |
+| std:desktop.button_bar、bar_hit、bar_click | SDL2 主线程的等宽按钮组 |
+
 ## 0.163.0 · HTTP JSON 状态与项目响应处理
 
 `http.respond_json_status` 先验证长度和 JSON，再写固定状态行和响应头。可用 200、201、400、401、403、404、409、413、415、417、422、429、500、503。401 保留 WWW-Authenticate，429 和 503 保留 Retry-After。返回 0 表示成功，-2 表示发送前拒绝，-1 表示传输失败且可能已发送部分内容。405 由 Web 的 reject_method 写 Allow 后完成正文。Web 0.14.0 的 json_response 发送原始 JSON，respond 经项目处理函数包装。
