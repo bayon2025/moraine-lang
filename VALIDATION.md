@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.188.0 · 泛型最小优先队列
+
+Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_priority`。按元素类型排序，覆盖八种整数的极值、重复值和空队列。 [示例与说明](examples/zh-systems/README.md)
+
 ## 0.187.0 · 异步任务与结果等待
 
 Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_async`。验证预留容量、关闭后投递、纯函数限制和连续运行。 [示例与说明](examples/zh-systems/README.md)

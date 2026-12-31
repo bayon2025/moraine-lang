@@ -79,7 +79,7 @@ HOST_TEXT = {
     'arg_is': ('moraine_os_arg_equal', None, False, True),
 }
 CHANNELS={'channel_wait':1,'channel_open':1,'channel_send':2,'channel_receive':1,'channel_close':1,'channel_drop':1}
-BUILTINS = set(CHANNELS) | {'to_f32','to_f64','to_i32','to_u32','cstr','argv_at','null_ptr','slice','len','widen_u32','widen_u64','narrow_u32','narrow_u8','widen_i32','unsafe_view_i16','ptr_aligned_i16','buffer_ok','vec_u8','vec_i32','vec_u32','map_u32_u32','map_utf8_u32','map_put','map_get','map_remove','map_clear','map_next','map_key','set_insert','string_utf8','str_append','str_append_slice','str_scalars','str_clear','vec_contains','vec_remove_at','map_contains','vec_push','vec_pop','vec_take','textvec_push_move','textvec_pop_move','textvec_at_len','textvec_copy_at','textvec_replace_move','textvec_payload_capacity','vec_reserve','vec_clear','vec_capacity','parallel2','parallel_map','parallel_until','parallel_pipe','task_submit','task_first','task_second','ok','err'}
+BUILTINS = set(CHANNELS) | {'to_f32','to_f64','to_i32','to_u32','cstr','argv_at','null_ptr','slice','len','widen_u32','widen_u64','narrow_u32','narrow_u8','widen_i32','unsafe_view_i16','ptr_aligned_i16','buffer_ok','vec_u8','vec_i32','vec_u32','map_u32_u32','map_utf8_u32','map_put','map_get','map_remove','map_clear','map_next','map_key','set_insert','string_utf8','str_append','str_append_slice','str_scalars','str_clear','vec_contains','vec_remove_at','map_contains','heap_push','heap_take','vec_push','vec_pop','vec_take','textvec_push_move','textvec_pop_move','textvec_at_len','textvec_copy_at','textvec_replace_move','textvec_payload_capacity','vec_reserve','vec_clear','vec_capacity','parallel2','parallel_map','parallel_until','parallel_pipe','task_submit','task_first','task_second','ok','err'}
 BUILTINS |= VECTOR_OWNERS
 RESERVED = {'fn','extern','export','let','var','if','else','while','break','continue','return','unsafe','true','false','struct','enum','import','pub','defer','using','move','alloc_u8','borrow','mut','match','try',OUTCOME} | set(TYPES) | BUILTINS
 
@@ -1192,7 +1192,7 @@ class Compiler:
                 if name in self.funcs:raise Error(self.funcs[name][0],'reserved task runtime symbol')
                 heap_declarations.append(f'declare i32 @{name}({signature})')
         if self.vector:
-            for name,signature in [('moraine_vec_remove_at','ptr, i32, i32'),('moraine_vec_contains','ptr, ptr, i32'),('moraine_textvec_contains','ptr, ptr, i32'),('moraine_textvec_remove_at','ptr, i32'),('moraine_vec_push','ptr, i32'),('moraine_vec_reserve','ptr, i32'),('moraine_vec_pop','ptr'),('moraine_vec32_reserve','ptr, i32'),('moraine_vec32_push','ptr, i32'),('moraine_vec32_pop','ptr, ptr'),('moraine_vec_reserve_t','ptr, i32, i32'),('moraine_vec_push_t','ptr, ptr, i32'),('moraine_vec_pop_t','ptr, ptr, i32'),('moraine_textvec_reserve','ptr, i32'),('moraine_textvec_push_move','ptr, ptr'),('moraine_textvec_pop_move','ptr, ptr'),('moraine_textvec_at_len','ptr, i32, ptr'),('moraine_textvec_copy_at','ptr, i32, ptr'),('moraine_textvec_replace_move','ptr, i32, ptr'),('moraine_textvec_clear','ptr'),('moraine_textvec_drop','ptr'),('moraine_str_append','ptr, ptr, i32'),('moraine_str_append_slice','ptr, ptr, i32, i32, i32'),('moraine_str_scalars','ptr, i32')]:
+            for name,signature in [('moraine_heap_push','ptr, ptr, i32, i32'),('moraine_heap_take','ptr, ptr, i32, i32'),('moraine_vec_remove_at','ptr, i32, i32'),('moraine_vec_contains','ptr, ptr, i32'),('moraine_textvec_contains','ptr, ptr, i32'),('moraine_textvec_remove_at','ptr, i32'),('moraine_vec_push','ptr, i32'),('moraine_vec_reserve','ptr, i32'),('moraine_vec_pop','ptr'),('moraine_vec32_reserve','ptr, i32'),('moraine_vec32_push','ptr, i32'),('moraine_vec32_pop','ptr, ptr'),('moraine_vec_reserve_t','ptr, i32, i32'),('moraine_vec_push_t','ptr, ptr, i32'),('moraine_vec_pop_t','ptr, ptr, i32'),('moraine_textvec_reserve','ptr, i32'),('moraine_textvec_push_move','ptr, ptr'),('moraine_textvec_pop_move','ptr, ptr'),('moraine_textvec_at_len','ptr, i32, ptr'),('moraine_textvec_copy_at','ptr, i32, ptr'),('moraine_textvec_replace_move','ptr, i32, ptr'),('moraine_textvec_clear','ptr'),('moraine_textvec_drop','ptr'),('moraine_str_append','ptr, ptr, i32'),('moraine_str_append_slice','ptr, ptr, i32, i32, i32'),('moraine_str_scalars','ptr, i32')]:
                 if name in self.funcs:raise Error(self.funcs[name][0],'reserved vector runtime symbol')
                 heap_declarations.append(f'declare i32 @{name}({signature})')
         if self.mapping:
@@ -2273,8 +2273,8 @@ class Compiler:
             tag=self.result(f'icmp ne i32 {status}, 0');value=self.result(f'load i32, ptr {output}')
             error=self.result(f'select i1 {tag}, i8 0, i8 1')
             typ='outcome<u32,u8>';return typ,self.pack(typ,[('bool',tag),('u32',value),('u8',error)])
-        if t.text in ('vec_push','vec_pop','vec_take','vec_reserve','vec_clear','vec_capacity'):
-            binary=t.text in ('vec_push','vec_reserve')
+        if t.text in ('heap_push','heap_take','vec_push','vec_pop','vec_take','vec_reserve','vec_clear','vec_capacity'):
+            binary=t.text in ('heap_push','vec_push','vec_reserve')
             if len(x)!=(2 if binary else 1) or self.owner_token(x[0]) is None:raise Error(t,'expected a named owned vector')
             owner=self.owned(self.owner_token(x[0]))
             if not owner.vector or owner.text or owner.mapping:raise Error(t,'expected vector, not fixed owned buffer or UTF-8 text')
@@ -2294,14 +2294,22 @@ class Compiler:
                 address=self.result(f'getelementptr {{ ptr, i32, i32 }}, ptr {slot}, i32 0, i32 1')
                 self.emit(f'store i32 0, ptr {address}');return 'unit',''
             width=INTEGERS[owner.item]//8
-            if t.text in ('vec_pop','vec_take'):
+            sign=int(owner.item.startswith('i'))
+            if t.text=='heap_push':
+                ty,val=self.expr(x[1]);self.need(x[1][1],ty,owner.item)
+                value=self.spill(owner.item,val)
+                status=self.result(f'call i32 @moraine_heap_push(ptr {slot}, ptr {value}, i32 {width}, i32 {sign})')
+                return 'bool',self.result(f'icmp ne i32 {status}, 0')
+            if t.text in ('vec_pop','vec_take','heap_take'):
                 if t.text=='vec_pop' and owner.item=='u8':
                     value=self.result(f'call i32 @moraine_vec_pop(ptr {slot})')
                     tag=self.result(f'icmp sge i32 {value}, 0')
                     payload=self.result(f'select i1 {tag}, i32 {value}, i32 1')
                     return OUTCOME,self.pack(OUTCOME,[('bool',tag),('i32',payload)])
                 llvm=self.llvm(owner.item);output=self.spill(owner.item,'0')
-                if t.text=='vec_pop' and owner.item in ('i32','u32'):
+                if t.text=='heap_take':
+                    status=self.result(f'call i32 @moraine_heap_take(ptr {slot}, ptr {output}, i32 {width}, i32 {sign})')
+                elif t.text=='vec_pop' and owner.item in ('i32','u32'):
                     status=self.result(f'call i32 @moraine_vec32_pop(ptr {slot}, ptr {output})')
                 else:status=self.result(f'call i32 @moraine_vec_pop_t(ptr {slot}, ptr {output}, i32 {width})')
                 tag=self.result(f'icmp ne i32 {status}, 0')

@@ -22,6 +22,7 @@ OWNERS={"文本":"string_utf8",**VECTORS}
 # Explicit front-end allowlist, separate from the ordinary compiler's capability audit.
 PURE_STD=frozenset("std:"+n for n in ("vector","core","stats","path","text","bytes","checksum","hash","utf8","json","jsonwrite"))
 HOSTED_STD=frozenset("std:"+n for n in ("ws","fs","cli","sqlite","mysql","net","http","httpclient","time","desktop","desktoptext"))
+VECTOR_OPS={"元素数":"len","追加元素":"vec_push","取末元素":"vec_take","优先入队":"heap_push","取最小":"heap_take"}
 CHANNELS={"等待消息":"channel_wait","创建通道":"channel_open","发送消息":"channel_send","接收消息":"channel_receive",
           "关闭通道":"channel_close","释放通道":"channel_drop"}
 PARALLEL={"提交任务":"task_submit","并行流水线":"parallel_pipe","并行映射":"parallel_map","并行直到":"parallel_until"}
@@ -381,11 +382,11 @@ class Line:
             self.need("(");queue=self.name();comma=self.need(",");text=self.name();end=self.need(")")
             if self.binding_kind(queue.text)!="vec_string_utf8" or self.is_text(text.text)!="owner":raise ZhError(t,"显式转移需要具名文本向量与拥有文本")
             out=[("textvec_push_move" if t.text=="转入文本" else "textvec_pop_move",t),("(",t),(encoded(queue.text),queue),(",",comma),(encoded(text.text),text),(")",end)]
-        elif t.text in ("元素数","追加元素","取末元素"):
+        elif t.text in VECTOR_OPS and self.peek().text=="(":
             self.need("(");name=self.name()
             if self.binding_kind(name.text) not in VECTOR_NATIVE:raise ZhError(name,"需要具名拥有向量")
-            out=[("len" if t.text=="元素数" else "vec_take" if t.text=="取末元素" else "vec_push",t),("(",t),(encoded(name.text),name)]
-            if t.text=="追加元素":
+            out=[(VECTOR_OPS[t.text],t),("(",t),(encoded(name.text),name)]
+            if t.text in ("追加元素","优先入队"):
                 comma=self.need(",");out += [(",",comma)]+self.expr(1,depth+1)
             out.append((")",self.need(")")))
         elif t.text in ("有值","无值") and self.peek().text=="<":
@@ -3072,6 +3073,8 @@ def draft_type(words,records):
     return ""
 
 SYSTEM_HINTS={
+    "优先入队":"优先入队(整数向量, 数值) 返回 布尔",
+    "取最小":"取最小(整数向量) 返回 结果<元素, 字节>",
     "提交任务":"提交任务(纯函数, 输入, 通道) 返回 整数",
     "等待消息":"等待消息(通道) 返回 结果<无符号整数, 字节>",
     "创建通道":"创建通道(容量: 无符号整数) 返回 无符号整数",

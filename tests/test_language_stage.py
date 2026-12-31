@@ -106,3 +106,24 @@ class Stage(unittest.TestCase):
             self.cmd(binary)
         path.write_text(code.replace('    返回 数 * 数','    设 句柄: 无符号整数 = 创建通道(1u32)\n    返回 数 * 数'))
         self.assertIn(b'pure',self.cmd(CLI,'zh','diagnose','--project',app,'--locked',path,code=1).stderr)
+
+    def test_priority(self):
+        self.assertEqual(self.cmd(CLI,'zh','run',EX/'priority.zh').stdout,b'-2\n8\n30\n')
+        src = self.root/'priority.mor'
+        body = ['export fn main()->i32 {']
+        for sign in 'iu':
+            for bits in (8,16,32,64):
+                ty = sign+str(bits)
+                low = -(1<<(bits-1)) if sign=='i' else 0
+                high = (1<<(bits-(sign=='i')))-1
+                q = 'queue_'+ty
+                body.append(f'using {q}=vec::<{ty}>();')
+                values = [high,1,low,0,low,3,4,2,high]
+                for v in values:
+                    body.append(f'if !heap_push({q},{v}{ty}) {{return 1;}}')
+                for v in sorted(values):
+                    body.append(f'match heap_take({q}) {{ok(n) {{if n!={v}{ty} {{return 2;}}}} err(e) {{return 3;}}}}')
+                body.append(f'match heap_take({q}) {{ok(n) {{return 4;}} err(e) {{}}}}')
+        src.write_text('\n'.join(body+['return 0;}']))
+        self.cmd(CLI,'build',src,'-o',self.root/'priority')
+        self.cmd(self.root/'priority')

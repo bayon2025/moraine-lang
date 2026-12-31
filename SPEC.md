@@ -999,3 +999,7 @@ policy and prepared statements are preserved. No new network/DDL permissions.
 ## 0.187.0 异步投递
 
 task_submit(worker,input,handle) 只接受纯 u32 到 u32 的命名函数，最多八个在途任务，返回 i32。channel_wait(handle) 在通道空且仍有在途任务时等待，返回 outcome<u32,u8>。投递成功的任务持有槽位直到结果入队。关闭只阻止新投递。线程安全不保证任务自行终止。
+
+## 0.188.0 整数最小堆
+
+heap_push(queue,value) 和 heap_take(queue) 复用整数向量的独占访问检查、元素类型与容量上限。前者返回布尔，后者返回 outcome<T,u8>。从空向量起按最小堆操作维护堆序，类型系统不阻止混用其他向量操作。比较按元素的有符号性进行，调整堆序需要 O(log n) 次比较。

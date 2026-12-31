@@ -172,3 +172,44 @@ int32_t moraine_textvec_contains(const struct moraine_textvec *v,const unsigned 
         if(v->data[i].len==n && (!n || !memcmp(v->data[i].data,src,n)))return 1;
     return 0;
 }
+
+/* A min-heap over integer vector storage. Compare native-width values without
+ * alignment assumptions, widening, or signed subtraction. */
+static int heap_less(const void *a,const void *b,uint32_t width,int sign) {
+#define LESS(T) do { T x,y; memcpy(&x,a,sizeof x); memcpy(&y,b,sizeof y); return x<y; } while(0)
+    switch(width) {
+    case 1: if(sign)LESS(int8_t); LESS(uint8_t);
+    case 2: if(sign)LESS(int16_t); LESS(uint16_t);
+    case 4: if(sign)LESS(int32_t); LESS(uint32_t);
+    default: if(sign)LESS(int64_t); LESS(uint64_t);
+    }
+#undef LESS
+}
+int32_t moraine_heap_push(struct moraine_vec *v,const void *value,uint32_t w,int32_t sign) {
+    if(!moraine_vec_push_t(v,value,w))return 0;
+    uint32_t i=v->len-1;
+    while(i) {
+        uint32_t parent=(i-1)/2;
+        if(!heap_less(value,v->data+parent*w,w,sign))break;
+        memcpy(v->data+i*w,v->data+parent*w,w);
+        i=parent;
+    }
+    memcpy(v->data+i*w,value,w);
+    return 1;
+}
+int32_t moraine_heap_take(struct moraine_vec *v,void *out,uint32_t w,int32_t sign) {
+    if(!v->len || v->len>v->cap || v->cap>max_elements(w))return 0;
+    memcpy(out,v->data,w);
+    if(!--v->len)return 1;
+    unsigned char *last=v->data+v->len*w;
+    uint32_t i=0;
+    while(i<v->len/2) {
+        uint32_t child=2*i+1;
+        if(child+1<v->len && heap_less(v->data+(child+1)*w,v->data+child*w,w,sign))child++;
+        if(!heap_less(v->data+child*w,last,w,sign))break;
+        memcpy(v->data+i*w,v->data+child*w,w);
+        i=child;
+    }
+    memcpy(v->data+i*w,last,w);
+    return 1;
+}
