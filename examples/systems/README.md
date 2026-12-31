@@ -29,3 +29,7 @@ cat "$work/dst"
 ## 可选标量与错误传播
 
 0.168.0 示例 `./moraine build examples/systems/options.mor -o "$work/options" && "$work/options"`。option<T> 是 outcome<T,u8> 的简写，共用 ok、err 匹配分支。some::<u32>(0u32) 表示存在且值为零，none::<u32>() 使用错误码 1。try 可将缺失传播给错误类型相同的结果函数。该简写没有独立类型身份，其他错误码仍可传入。
+
+## 有界线程任务与协作取消
+
+0.169.0 运行 `./moraine build examples/systems/tasks.mor -o "$work/tasks" && "$work/tasks"`。parallel_until 比 parallel_map 多一个 u32 取消标记。最多八个线程通过内部任务队列领取最多 4096 个输入。纯函数返回该标记时停止分发，等待在途任务结束，返回错误 4 并保留原输出。适合可保留一个结果值的批处理。没有跨调用的收发端或强制中断。

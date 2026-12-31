@@ -1,0 +1,24 @@
+import io "std:io";
+fn square(x:u32)->u32 {return x*x;}
+export fn moraine_main(argc:i32)->i32 {
+    using a=vec_u32();
+    using b=vec_u32();
+    var i:u32=0u32;
+    while i<128u32 {
+        if !vec_push(a,i) {return 1;}
+        if !vec_push(b,77u32) {return 2;}
+        i=i+1u32;
+    }
+    match parallel_until(square,borrow a,borrow mut b,4u32,25u32) {
+        ok(n) {return 3;}
+        err(e) {if e!=4u8 {return 4;}}
+    }
+    i=0u32;
+    while i<len(b) {if b[i]!=77u32 {return 5;} i=i+1u32;}
+    match parallel_until(square,borrow a,borrow mut b,4u32,3u32) {
+        ok(n) {if n!=128u32 {return 6;}}
+        err(e) {return 7;}
+    }
+    if b[10u32]!=100u32 {return 8;}
+    return 0;
+}

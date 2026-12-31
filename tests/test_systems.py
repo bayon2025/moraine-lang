@@ -70,3 +70,11 @@ class Systems(unittest.TestCase):
         for wrong in ['none::<u32>(1u32)','some::<bool>(true)','some::<u32>()']:
             bad.write_text((EX/'options.mor').read_text().replace('none::<u32>()',wrong))
             self.cmd(ROOT/'moraine','check',bad,code=1)
+
+    def test_tasks(self):
+        self.build('tasks')
+        for _ in range(10):
+            self.cmd(self.exe)
+        bad = self.work/'bad.mor'
+        bad.write_text((EX/'tasks.mor').read_text().replace('borrow mut b','borrow mut a'))
+        self.cmd(ROOT/'moraine','check',bad,code=1)

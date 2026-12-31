@@ -64,3 +64,52 @@ int32_t moraine_task_parallel_map(uint32_t (*worker)(uint32_t),
     memcpy(output,scratch,(size_t)count*sizeof *output);
     return 0;
 }
+
+/* A closed, bounded work channel. A cancelled batch never publishes scratch. */
+struct work_channel {
+    pthread_mutex_t lock;
+    uint32_t (*worker)(uint32_t);
+    const uint32_t *input;
+    uint32_t *scratch;
+    uint32_t next,count,sentinel;
+    int cancelled;
+};
+static void *receive_work(void *arg) {
+    struct work_channel *q=arg;
+    for (;;) {
+        pthread_mutex_lock(&q->lock);
+        if (q->cancelled || q->next==q->count) {
+            pthread_mutex_unlock(&q->lock);
+            return NULL;
+        }
+        uint32_t index=q->next++;
+        pthread_mutex_unlock(&q->lock);
+        uint32_t result=q->worker(q->input[index]);
+        if (result==q->sentinel) {
+            pthread_mutex_lock(&q->lock);
+            q->cancelled=1;
+            pthread_mutex_unlock(&q->lock);
+            return NULL;
+        }
+        q->scratch[index]=result;
+    }
+}
+int32_t moraine_task_parallel_until(uint32_t (*worker)(uint32_t),
+        const uint32_t *input,uint32_t count,uint32_t *output,uint32_t out_count,
+        uint32_t requested,uint32_t sentinel) {
+    if (count!=out_count || count>GROUP_MAX_TASKS || (count && (!input || !output))) return 1;
+    if (!requested || requested>GROUP_MAX_THREADS) return 2;
+    if (!count) return 0;
+    uint32_t scratch[GROUP_MAX_TASKS];
+    struct work_channel q={.worker=worker,.input=input,.scratch=scratch,.count=count,.sentinel=sentinel};
+    if (pthread_mutex_init(&q.lock,NULL)) return 3;
+    pthread_t threads[GROUP_MAX_THREADS];
+    uint32_t n=requested<count?requested:count, started=0;
+    while (started<n && !pthread_create(&threads[started],NULL,receive_work,&q)) started++;
+    for (uint32_t i=0;i<started;i++) if (pthread_join(threads[i],NULL)) abort();
+    pthread_mutex_destroy(&q.lock);
+    if (started!=n) return 3;
+    if (q.cancelled) return 4;
+    memcpy(output,scratch,count*sizeof *output);
+    return 0;
+}
