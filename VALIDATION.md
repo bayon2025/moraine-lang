@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.192.0 · 独立整数优先队列
+
+Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_queue`。编译器阻止普通向量写入、下标和可变借用破坏堆序。 [示例与说明](examples/zh-systems/README.md)
+
 ## 0.191.0 · 异步限时等待与协作取消
 
 Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_cancel`。区分超时、取消完成和普通关闭。 [示例与说明](examples/zh-systems/README.md)

@@ -99,6 +99,7 @@ class Owned:
     text: bool = False
     mapping: bool = False
     textmap: bool = False
+    special: str = ""
 
 @dataclass
 class OwnedRecord:
@@ -446,7 +447,12 @@ class Parser:
             elif self.accept('move'):payload=(True,self.name())
             else:
                 marker=self.take() if self.peek().text in OWNER_KINDS-{'alloc_u8'} else None
-                if self.peek().text=='vec' and [token.text for token in self.tokens[self.i+1:self.i+8]][:3]==[':',':','<'] and [token.text for token in self.tokens[self.i+5:self.i+8]]==['>','(',')']:
+                if self.peek().text in ('priority',) and self.tokens[self.i+1].text==':':
+                    ctor=self.take();self.need(':');self.need(':');self.need('<')
+                    item=self.take();self.need('>')
+                    if item.text not in INTEGERS:raise Error(item,'expected fixed-width integer')
+                    marker=Token(ctor.text+'_'+item.text,ctor.pos,ctor.origin)
+                elif self.peek().text=='vec' and [token.text for token in self.tokens[self.i+1:self.i+8]][:3]==[':',':','<'] and [token.text for token in self.tokens[self.i+5:self.i+8]]==['>','(',')']:
                     tvec=self.take();self.need(':');self.need(':');kind=self.vector_kind(tvec);marker=Token('$vec$'+kind[4:] if kind[4:] in self.generic else kind,tvec.pos,tvec.origin)
                 if marker:
                     self.need('(');self.need(')');payload=(False,('vec',marker,None))
@@ -1134,7 +1140,7 @@ class Compiler:
             _,entry=self.binding_entry(name)
             if isinstance(entry,(OwnedRecord,BorrowRecord,OwnedOutcome)):raise Error(name,'owned aggregate is not a buffer')
             if isinstance(entry,(Owned,Borrow)):
-                if isinstance(entry,Owned) and entry.mapping:raise Error(expr[1],'map is not a byte buffer or indexed collection')
+                if isinstance(entry,Owned) and (entry.mapping or entry.special):raise Error(expr[1],'map is not a byte buffer or indexed collection')
                 if isinstance(entry,Owned) and entry.item=='string_utf8':raise Error(expr[1],'owning text vector cannot be indexed or borrowed as a buffer')
                 if not with_owned:raise Error(expr[1],'owned buffers cannot be borrowed via slice; borrowed views cannot escape their call')
                 if isinstance(entry,Owned):self.live_owned(expr[1],entry)
@@ -1276,6 +1282,7 @@ class Compiler:
     def owner_kind(owner):
         if isinstance(owner,OwnedRecord):return owner.kind
         if isinstance(owner,OwnedOutcome):return owner.kind
+        if owner.special:return owner.special+"_"+owner.item
         if owner.mapping:return 'map_utf8_u32' if owner.textmap else 'map_u32_u32'
         if owner.text:return 'string_utf8'
         return 'vec_'+owner.item if owner.vector else 'alloc_u8'
@@ -1285,7 +1292,7 @@ class Compiler:
         owner.state='moved'
         if isinstance(owner,OwnedRecord):return OwnedRecord(owner.members,kind=owner.kind)
         if isinstance(owner,OwnedOutcome):return OwnedOutcome(owner.value,owner.kind)
-        return Owned(owner.pointer,owner.length,vector=owner.vector,item=owner.item,text=owner.text,mapping=owner.mapping,textmap=owner.textmap)
+        return Owned(owner.pointer,owner.length,vector=owner.vector,item=owner.item,text=owner.text,mapping=owner.mapping,textmap=owner.textmap,special=owner.special)
 
     def record_owner(self,n,arg):
         _,record,args=arg;fields=self.owned_records[record.text]
@@ -1432,7 +1439,7 @@ class Compiler:
         if isinstance(owner,Owned):self.live_owned(name,owner)
         elif not isinstance(owner,Borrow):raise Error(name,'borrow requires an owned buffer or borrowed parameter')
         elif mut and not owner.mutable:raise Error(name,'cannot mutably reborrow a read-only view')
-        if isinstance(owner,Owned) and (owner.mapping or owner.item=='string_utf8'):raise Error(name,'owned maps and resource vectors cannot be borrowed as buffers')
+        if isinstance(owner,Owned) and (owner.mapping or owner.special or owner.item=='string_utf8'):raise Error(name,'owned maps and resource vectors cannot be borrowed as buffers')
         if isinstance(owner,Owned) and owner.text and mut:raise Error(name,'owned UTF-8 text cannot be mutably borrowed as bytes')
         if borrow_type(owner.item,mut)!=expected:raise Error(t,'borrow element type must match parameter: expected '+expected)
         self.access(name,owner,mut)
@@ -1480,6 +1487,11 @@ class Compiler:
                 self.emit(f'store {{ ptr, i32, i32, i32 }} zeroinitializer, ptr {slot}')
                 return Owned(slot,'0',vector=True,mapping=True)
             self.heap=True;self.vector=True;self.heap_token=n
+            if arg[1].text.startswith(('priority_',)):
+                special,item=arg[1].text.split('_')
+                slot=self.temp();self.alloc.append(f'  {slot} = alloca {{ ptr, i32, i32 }}')
+                self.emit(f'store {{ ptr, i32, i32 }} zeroinitializer, ptr {slot}')
+                return Owned(slot,'0',vector=True,item=item,special=special)
             layout=self.owner_layout(arg[1].text)
             slot=self.temp();self.alloc.append(f'  {slot} = alloca {layout}')
             self.emit(f'store {layout} zeroinitializer, ptr {slot}')
@@ -1691,6 +1703,7 @@ class Compiler:
             if isinstance(target,(Owned,Borrow)):
                 if isinstance(target,Owned):
                     self.live_owned(base[1],target)
+                    if target.special:raise Error(base[1],"container cannot be indexed")
                     if target.mapping:raise Error(base[1],'map cannot be indexed; use map_put/map_get')
                     if target.item=='string_utf8':raise Error(base[1],'owning text vector cannot be indexed; use explicit textvec_pop_move')
                     if target.text:raise Error(base[1],'owned UTF-8 text cannot be modified by byte indexing')
@@ -2009,6 +2022,7 @@ class Compiler:
                 _,owner=self.binding_entry(name)
                 if isinstance(owner,Owned) and owner.vector:
                     self.live_owned(base[1],owner);self.access(base[1],owner)
+                    if owner.special:raise Error(base[1],"container cannot be indexed")
                     if owner.mapping:raise Error(base[1],'map cannot be indexed; use map_get')
                     if owner.item=='string_utf8':raise Error(base[1],'owning text vector cannot be indexed; use explicit textvec_pop_move')
                     it,i=self.expr(index);self.need(index[1],it,'u32')
@@ -2213,7 +2227,7 @@ class Compiler:
         if t.text in ('vec_remove_at','vec_contains'):
             if len(x)!=2 or self.owner_token(x[0]) is None:raise Error(t,'expected vector and argument')
             owner=self.owned(self.owner_token(x[0]))
-            if not isinstance(owner,Owned) or not owner.vector or owner.text or owner.mapping:raise Error(t,'expected vector')
+            if not isinstance(owner,Owned) or not owner.vector or owner.text or owner.mapping or owner.special:raise Error(t,'expected vector')
             self.access(t,owner,t.text=='vec_remove_at')
             text=owner.item=='string_utf8'
             if t.text=='vec_remove_at':
@@ -2279,6 +2293,8 @@ class Compiler:
             if len(x)!=(2 if binary else 1) or self.owner_token(x[0]) is None:raise Error(t,'expected a named owned vector')
             owner=self.owned(self.owner_token(x[0]))
             if not owner.vector or owner.text or owner.mapping:raise Error(t,'expected vector, not fixed owned buffer or UTF-8 text')
+            if owner.special and not (owner.special=='priority' and t.text in ('heap_push','heap_take')):
+                raise Error(t,'operation not allowed on '+owner.special)
             self.access(t,owner,t.text!='vec_capacity')
             slot=owner.pointer
             if t.text=='vec_capacity':
@@ -2355,7 +2371,7 @@ class Compiler:
             name=self.owner_token(x[0])
             if name is not None:
                 _,owner=self.binding_entry(name)
-                if isinstance(owner,Owned) and (owner.mapping or owner.item=='string_utf8'):
+                if isinstance(owner,Owned) and (owner.mapping or owner.special or owner.item=='string_utf8'):
                     self.live_owned(x[0][1],owner);self.access(x[0][1],owner)
                     return 'u32',self.owner_view(owner)[1]
             _,_,length=self.view(x[0],with_owned=True);return 'u32',length

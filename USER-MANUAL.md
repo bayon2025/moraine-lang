@@ -1,5 +1,9 @@
 # Moraine 开发者使用手册
 
+## 0.192.0 · 独立整数优先队列
+
+编译器阻止普通向量写入、下标和可变借用破坏堆序。 [示例与说明](examples/zh-systems/README.md)
+
 ## 0.191.0 · 异步限时等待与协作取消
 
 区分超时、取消完成和普通关闭。 [示例与说明](examples/zh-systems/README.md)

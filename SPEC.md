@@ -1007,3 +1007,7 @@ heap_push(queue,value) 和 heap_take(queue) 复用整数向量的独占访问检
 ## 0.191.0 通道取消
 
 channel_timeout(handle,ms) 使用 u32 毫秒和系统实时时钟的绝对截止时间，时钟校准可能改变实际等待时间。仅在有任务且暂无消息时等待。channel_cancel(handle) 关闭投递并请求取消，task_cancelled() 只在被取消的异步任务线程内返回真。取消完成的终态错误为 6。
+
+## 0.192.0 独立优先队列
+
+`using q=priority::<i32>();` 声明局部独占队列，支持八种具体整数类型。heap_push、heap_take 和 len 可用。普通向量修改、下标及缓冲区借用被拒绝。移动保留类型，离开作用域自动释放。

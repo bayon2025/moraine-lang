@@ -231,3 +231,13 @@ int main(void) {
     def test_cancel(self):
         app,path = self.project('cancel',(EX/'cancel.zh').read_text(),['task.parallel'])
         self.cmd(CLI,'run','--project',app)
+
+    def test_queue(self):
+        src = EX/'queue.zh'
+        self.assertEqual(self.cmd(CLI,'zh','run',src).stdout,b'-2\n8\n30\n')
+        bad = self.root/'queue.mor'
+        for op in ('q[0u32]=1;', 'let x:i32=q[0u32];', 'if vec_push(q,3) {return 1;}',
+                   'using q2=move q; if vec_push(q2,1) {return 1;}',
+                   'let x:i32=f(borrow mut q);'):
+            bad.write_text('fn f(x:borrow mut[i32])->i32{return 1;} export fn main()->i32 {using q=priority::<i32>();'+op+'return 0;}')
+            self.cmd(CLI,'check',bad,code=1)

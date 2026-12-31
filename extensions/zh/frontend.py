@@ -153,7 +153,7 @@ def scan(source):
 
 def format_line(raw,items,stack):
     # Copy the original spelling, including full-width punctuation and JSON escapes.
-    generic={"可选","有值","无值","结果","向量","列表","字典","成功","失败","解析为","严格解析为","反序列化"}
+    generic={"优先队列","可选","有值","无值","结果","向量","列表","字典","成功","失败","解析为","严格解析为","反序列化"}
     prefix={"若","当","返回","输出","且","或","匹配","否则","尝试"}
     pieces=[];prev="";tight=False;was_angle=False
     for i,t in enumerate(items):
@@ -386,7 +386,10 @@ class Line:
             out=[("textvec_push_move" if t.text=="转入文本" else "textvec_pop_move",t),("(",t),(encoded(queue.text),queue),(",",comma),(encoded(text.text),text),(")",end)]
         elif t.text in VECTOR_OPS and self.peek().text=="(":
             self.need("(");name=self.name()
-            if self.binding_kind(name.text) not in VECTOR_NATIVE:raise ZhError(name,"需要具名拥有向量")
+            kind=self.binding_kind(name.text)
+            if kind=="优先队列":
+                if t.text not in ("元素数","优先入队","取最小"):raise ZhError(name,"优先队列禁止普通向量操作")
+            elif kind not in VECTOR_NATIVE:raise ZhError(name,"需要具名拥有向量")
             out=[(VECTOR_OPS[t.text],t),("(",t),(encoded(name.text),name)]
             if t.text in ("追加元素","优先入队"):
                 comma=self.need(",");out += [(",",comma)]+self.expr(1,depth+1)
@@ -2227,6 +2230,15 @@ class Frontend:
                     self.has_text=True;self.frames[-1][name.text]="owner"
                     if comment:parts.append((comment.text,comment))
                     self.out.emit(depth,parts);continue
+                if line.peek().text=="优先队列":
+                    if t.text!="设":raise ZhError(t,"优先队列必须使用设")
+                    marker=line.take();kind=line.option_type()[1]
+                    eq=line.need("=");ctor=line.need(marker.text)
+                    if line.option_type()[1][0]!=kind[0]:raise ZhError(ctor,"队列类型不匹配")
+                    line.need("(");line.need(")");line.done()
+                    self.frames[-1][name.text]=marker.text;self.has_text=True
+                    self.out.emit(depth,[("using",t),(encoded(name.text),name),("=",eq),("priority::<"+kind[0]+">();",ctor)]+([(comment.text,comment)] if comment else []))
+                    continue
                 if line.peek().text in VECTORS or line.peek().text=="向量":
                     if line.peek().text=="向量":native,vector=line.vector_type()
                     else:vector=line.take();native=VECTORS[vector.text]
