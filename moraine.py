@@ -184,6 +184,11 @@ class Parser:
             return f'{item.text}[{int(count.text)}]'
         t=self.take()
         if t.text=='vec' and self.peek().text=='<':return self.vector_kind(t)
+        if t.text=='option' and self.accept('<'):
+            item=self.take();self.need('>')
+            if not scalar_payload(item.text,self.generic):
+                raise Error(item,'option requires a scalar payload')
+            return 'outcome<'+item.text+',u8>'
         if t.text==OUTCOME and self.accept('<'):
             return self.result_type(t,self.take())
         if not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*',t.text) or (t.text=='unit' and not unit): raise Error(t,'expected a value type' if not unit else 'unknown type')
@@ -505,7 +510,17 @@ class Parser:
             following=[v.text for v in self.tokens[self.i:self.i+5]]
             direct=len(following)>=3 and following[:2]==[':',':'] and following[2]!='<'
             imported=len(following)>=5 and following[0]=='.' and following[2:4]==[':',':'] and following[4]!='<'
-            if direct or imported:
+            if t.text in ('some','none') and following[:3]==[':',':','<']:
+                self.need(':');self.need(':');self.need('<');item=self.take();self.need('>')
+                if not scalar_payload(item.text,self.generic):
+                    raise Error(item,'option requires a scalar payload')
+                args=self.args(self.expr)
+                present=t.text=='some'
+                if len(args)!=int(present):raise Error(t,'some expects one value and none expects no value')
+                if not present:args=[('lit',Token('1u8',t.pos,t.origin),None)]
+                name=('ok' if present else 'err')+'$result$'+item.text+'$u8'
+                e=('call',Token(name,t.pos,t.origin),args)
+            elif direct or imported:
                 if imported:
                     self.need('.');member=self.name();t=Token(t.text+'.'+member.text,t.pos,t.origin)
                 self.need(':');self.need(':');variant=self.name()

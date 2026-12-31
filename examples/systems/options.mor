@@ -1,0 +1,14 @@
+import io "std:io";
+fn lookup(index:u32)->option<u32> {
+    if index>0u32 {return none::<u32>();}
+    return some::<u32>(0u32);
+}
+fn load(index:u32)->outcome<u32,u8> {
+    let n:u32=try lookup(index);
+    return ok::<u32,u8>(n+7u32);
+}
+export fn moraine_main(argc:i32)->i32 {
+    match load(0u32) {ok(v) {if v!=7u32 {return 1;}} err(e) {return 2;}}
+    match load(1u32) {ok(v) {return 3;} err(e) {if e!=1u8 {return 4;}}}
+    return 0;
+}

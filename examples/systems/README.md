@@ -25,3 +25,7 @@ cat "$work/dst"
 ## 泛型的静态接口约束
 
 0.167.0 示例 `./moraine build examples/systems/traits.mor -o "$work/traits" && "$work/traits"`。trait 在使用前声明，包含一个接受 Self 的方法及完整数值类型实现列表，返回数值、bool 或 Self。实现必须是同模块签名匹配的函数。编译器逐一特化并把 T.accept 降为直接调用。尚无动态分派、关联类型或跨包追加实现。
+
+## 可选标量与错误传播
+
+0.168.0 示例 `./moraine build examples/systems/options.mor -o "$work/options" && "$work/options"`。option<T> 是 outcome<T,u8> 的简写，共用 ok、err 匹配分支。some::<u32>(0u32) 表示存在且值为零，none::<u32>() 使用错误码 1。try 可将缺失传播给错误类型相同的结果函数。该简写没有独立类型身份，其他错误码仍可传入。

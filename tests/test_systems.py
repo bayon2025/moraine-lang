@@ -62,3 +62,11 @@ class Systems(unittest.TestCase):
             bad = self.work/'bad.mor'
             bad.write_text((EX/'traits.mor').read_text().replace(token,replacement))
             self.cmd(ROOT/'moraine','check',bad,code=1)
+
+    def test_options(self):
+        self.build('options')
+        self.cmd(self.exe)
+        bad = self.work/'bad.mor'
+        for wrong in ['none::<u32>(1u32)','some::<bool>(true)','some::<u32>()']:
+            bad.write_text((EX/'options.mor').read_text().replace('none::<u32>()',wrong))
+            self.cmd(ROOT/'moraine','check',bad,code=1)
