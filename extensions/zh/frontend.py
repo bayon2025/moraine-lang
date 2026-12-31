@@ -22,7 +22,8 @@ OWNERS={"文本":"string_utf8",**VECTORS}
 # Explicit front-end allowlist, separate from the ordinary compiler's capability audit.
 PURE_STD=frozenset("std:"+n for n in ("vector","core","stats","path","text","bytes","checksum","hash","utf8","json","jsonwrite"))
 HOSTED_STD=frozenset("std:"+n for n in ("ws","fs","cli","sqlite","mysql","net","http","httpclient","time","desktop","desktoptext"))
-VECTOR_OPS={"元素数":"len","追加元素":"vec_push","取末元素":"vec_take","优先入队":"heap_push","取最小":"heap_take"}
+CONTAINER_TYPES={"优先队列":"priority","独占盒":"box"}
+VECTOR_OPS={"写入盒":"box_set","读取盒":"box_get","取出盒":"box_take","元素数":"len","追加元素":"vec_push","取末元素":"vec_take","优先入队":"heap_push","取最小":"heap_take"}
 CHANNELS={"任务已取消":"task_cancelled","取消任务":"channel_cancel","限时等待":"channel_timeout","等待消息":"channel_wait","创建通道":"channel_open","发送消息":"channel_send","接收消息":"channel_receive",
           "关闭通道":"channel_close","释放通道":"channel_drop"}
 PARALLEL={"提交任务":"task_submit","并行流水线":"parallel_pipe","并行映射":"parallel_map","并行直到":"parallel_until"}
@@ -153,7 +154,7 @@ def scan(source):
 
 def format_line(raw,items,stack):
     # Copy the original spelling, including full-width punctuation and JSON escapes.
-    generic={"优先队列","可选","有值","无值","结果","向量","列表","字典","成功","失败","解析为","严格解析为","反序列化"}
+    generic={"独占盒","优先队列","可选","有值","无值","结果","向量","列表","字典","成功","失败","解析为","严格解析为","反序列化"}
     prefix={"若","当","返回","输出","且","或","匹配","否则","尝试"}
     pieces=[];prev="";tight=False;was_angle=False
     for i,t in enumerate(items):
@@ -387,11 +388,13 @@ class Line:
         elif t.text in VECTOR_OPS and self.peek().text=="(":
             self.need("(");name=self.name()
             kind=self.binding_kind(name.text)
-            if kind=="优先队列":
+            if isinstance(kind,str) and kind.startswith("独占盒:"):
+                if t.text not in ("写入盒","读取盒","取出盒"):raise ZhError(name,"需要独占盒操作")
+            elif isinstance(kind,str) and kind.startswith("优先队列:"):
                 if t.text not in ("元素数","优先入队","取最小"):raise ZhError(name,"优先队列禁止普通向量操作")
             elif kind not in VECTOR_NATIVE:raise ZhError(name,"需要具名拥有向量")
             out=[(VECTOR_OPS[t.text],t),("(",t),(encoded(name.text),name)]
-            if t.text in ("追加元素","优先入队"):
+            if t.text in ("追加元素","优先入队","写入盒"):
                 comma=self.need(",");out += [(",",comma)]+self.expr(1,depth+1)
             out.append((")",self.need(")")))
         elif t.text in ("有值","无值") and self.peek().text=="<":
@@ -2230,14 +2233,23 @@ class Frontend:
                     self.has_text=True;self.frames[-1][name.text]="owner"
                     if comment:parts.append((comment.text,comment))
                     self.out.emit(depth,parts);continue
-                if line.peek().text=="优先队列":
-                    if t.text!="设":raise ZhError(t,"优先队列必须使用设")
+                if line.peek().text in ("优先队列","独占盒"):
+                    if t.text!="设":raise ZhError(t,"独占资源必须使用设")
                     marker=line.take();kind=line.option_type()[1]
-                    eq=line.need("=");ctor=line.need(marker.text)
-                    if line.option_type()[1][0]!=kind[0]:raise ZhError(ctor,"队列类型不匹配")
-                    line.need("(");line.need(")");line.done()
-                    self.frames[-1][name.text]=marker.text;self.has_text=True
-                    self.out.emit(depth,[("using",t),(encoded(name.text),name),("=",eq),("priority::<"+kind[0]+">();",ctor)]+([(comment.text,comment)] if comment else []))
+                    eq=line.need("=")
+                    if line.accept("移动"):
+                        src=line.name()
+                        if self.binding_kind(src.text)!=marker.text+":"+kind[0]:raise ZhError(src,"资源类型不匹配")
+                        init=[("=",eq),("move",src),(encoded(src.text),src)]
+                    else:
+                        ctor=line.need(marker.text)
+                        if line.option_type()[1][0]!=kind[0]:raise ZhError(ctor,"资源类型不匹配")
+                        line.need("(");line.need(")")
+                        init=[("=",eq),(CONTAINER_TYPES[marker.text]+"::<"+kind[0]+">()",ctor)]
+                    line.done()
+                    self.frames[-1][name.text]=marker.text+":"+kind[0];self.has_text=True
+                    parts=[("using",t),(encoded(name.text),name)]
+                    self.out.emit(depth,parts+init+[(";",t)]+([(comment.text,comment)] if comment else []))
                     continue
                 if line.peek().text in VECTORS or line.peek().text=="向量":
                     if line.peek().text=="向量":native,vector=line.vector_type()
@@ -3099,6 +3111,9 @@ def draft_type(words,records):
     return ""
 
 SYSTEM_HINTS={
+    "写入盒":"写入盒(独占盒, 数值) 返回 布尔",
+    "读取盒":"读取盒(独占盒) 返回 结果<元素, 字节>",
+    "取出盒":"取出盒(独占盒) 返回 结果<元素, 字节>",
     "限时等待":"限时等待(通道, 毫秒) 返回 结果<无符号整数, 字节>",
     "取消任务":"取消任务(通道) 返回 整数",
     "任务已取消":"任务已取消() 返回 布尔",

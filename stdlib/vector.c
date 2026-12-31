@@ -213,3 +213,21 @@ int32_t moraine_heap_take(struct moraine_vec *v,void *out,uint32_t w,int32_t sig
     memcpy(v->data+i*w,last,w);
     return 1;
 }
+
+/* A unique optional integer slot. The descriptor uses the vector drop path. */
+int32_t moraine_box_set(struct moraine_vec *box,const void *item,uint32_t width) {
+    if(!max_elements(width))return 0;
+    if(!box->data) {
+        box->data=malloc(width);
+        if(!box->data)return 0;
+        box->cap=1;
+    }
+    memcpy(box->data,item,width);
+    box->len=1;
+    return 1;
+}
+int32_t moraine_box_get(const struct moraine_vec *box,void *item,uint32_t width) {
+    if(!box->len || !max_elements(width))return 0;
+    memcpy(item,box->data,width);
+    return 1;
+}

@@ -241,3 +241,13 @@ int main(void) {
                    'let x:i32=f(borrow mut q);'):
             bad.write_text('fn f(x:borrow mut[i32])->i32{return 1;} export fn main()->i32 {using q=priority::<i32>();'+op+'return 0;}')
             self.cmd(CLI,'check',bad,code=1)
+
+    def test_box(self):
+        source = EX/'box.zh'
+        self.cmd(CLI,'zh','run',source)
+        bad = self.root/'moved.zh'
+        for code in [source.read_text().replace('读取盒(接手)','读取盒(原件)'),
+                     source.read_text().replace('接手: 独占盒<长整数>','接手: 独占盒<整数>'),
+                     source.read_text().replace('取出盒(接手)','取末元素(接手)')]:
+            bad.write_text(code)
+            self.cmd(CLI,'zh','check',bad,code=1)
