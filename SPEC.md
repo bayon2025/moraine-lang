@@ -995,3 +995,7 @@ policy and prepared statements are preserved. No new network/DDL permissions.
 ## 0.186.0 消息通道
 
 64 位宿主项目声明 task.parallel。channel_open(capacity) 接受 u32，返回进程内 u32 句柄。channel_send(handle,value)、channel_close(handle)、channel_drop(handle) 返回 i32 状态，成功为 0。channel_receive(handle) 返回 outcome<u32,u8>。容量、生命周期和错误码见[示例](examples/zh-systems/README.md)。
+
+## 0.187.0 异步投递
+
+task_submit(worker,input,handle) 只接受纯 u32 到 u32 的命名函数，最多八个在途任务，返回 i32。channel_wait(handle) 在通道空且仍有在途任务时等待，返回 outcome<u32,u8>。投递成功的任务持有槽位直到结果入队。关闭只阻止新投递。线程安全不保证任务自行终止。

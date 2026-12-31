@@ -95,3 +95,14 @@ class Stage(unittest.TestCase):
         self.assertIn(b'task.parallel',self.cmd(CLI,'zh','run',src,code=1).stderr)
         app,path = self.project('channel',src.read_text(),['task.parallel'])
         self.cmd(CLI,'run','--project',app)
+
+    def test_async(self):
+        code = (EX/'async.zh').read_text()
+        app,path = self.project('jobs',code,['task.parallel'])
+        self.cmd(CLI,'run','--project',app)
+        binary = self.root/'jobs-bin'
+        self.cmd(CLI,'build',app/'main.mor','-o',binary)
+        for _ in range(30):
+            self.cmd(binary)
+        path.write_text(code.replace('    返回 数 * 数','    设 句柄: 无符号整数 = 创建通道(1u32)\n    返回 数 * 数'))
+        self.assertIn(b'pure',self.cmd(CLI,'zh','diagnose','--project',app,'--locked',path,code=1).stderr)

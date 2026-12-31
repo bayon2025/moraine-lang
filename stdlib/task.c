@@ -177,13 +177,15 @@ drop_lock:
 /* Handles are never recycled. The lock protects identity as well as contents. */
 enum { CHANNEL_COUNT=32, CHANNEL_LIMIT=4096 };
 struct channel {
-    uint32_t handle, size, head, capacity;
+    uint32_t handle, size, head, capacity, pending;
     int closed;
     uint32_t values[CHANNEL_LIMIT];
 };
 static struct channel channels[CHANNEL_COUNT];
 static pthread_mutex_t channel_lock=PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t channel_changed=PTHREAD_COND_INITIALIZER;
 static uint32_t next_handle=1;
+static unsigned active_tasks;
 static struct channel *lookup_channel(uint32_t id) {
     if(id)for(unsigned i=0;i<CHANNEL_COUNT;i++)
         if(channels[i].handle==id)return &channels[i];
@@ -209,15 +211,19 @@ static void push_channel(struct channel *q,uint32_t value) {
 int32_t moraine_task_channel_send(uint32_t id,uint32_t value) {
     pthread_mutex_lock(&channel_lock);
     struct channel *q=lookup_channel(id);
-    int32_t status=!q?1:q->closed?3:q->size==q->capacity?2:0;
+    int32_t status=!q?1:q->closed?3:q->size+q->pending==q->capacity?2:0;
     if(!status)push_channel(q,value);
     pthread_mutex_unlock(&channel_lock);
     return status;
 }
-int32_t moraine_task_channel_receive(uint32_t id,uint32_t *value) {
+static int32_t read_channel(uint32_t id,uint32_t *value,int wait) {
     pthread_mutex_lock(&channel_lock);
     struct channel *q=lookup_channel(id);
-    int32_t status=!q?1:q->size?0:q->closed?3:2;
+    while(wait && q && !q->size && q->pending) {
+        pthread_cond_wait(&channel_changed,&channel_lock);
+        q=lookup_channel(id);
+    }
+    int32_t status=!q?1:q->size?0:q->closed && !q->pending?3:2;
     if(!status) {
         *value=q->values[q->head];
         q->head=(q->head+1)%q->capacity;
@@ -236,7 +242,57 @@ int32_t moraine_task_channel_close(uint32_t id) {
 int32_t moraine_task_channel_drop(uint32_t id) {
     pthread_mutex_lock(&channel_lock);
     struct channel *q=lookup_channel(id);
-    if(q)q->handle=0;
+    int32_t status=!q?1:q->pending?4:0;
+    if(!status)q->handle=0;
     pthread_mutex_unlock(&channel_lock);
-    return q?0:1;
+    return status;
+}
+int32_t moraine_task_channel_receive(uint32_t id,uint32_t *value) {
+    return read_channel(id,value,0);
+}
+int32_t moraine_task_channel_wait(uint32_t id,uint32_t *value) {
+    return read_channel(id,value,1);
+}
+struct async_job {
+    uint32_t (*worker)(uint32_t);
+    uint32_t input;
+    struct channel *destination;
+};
+static void *finish_async(void *arg) {
+    struct async_job job=*(struct async_job *)arg;
+    free(arg);
+    uint32_t result=job.worker(job.input);
+    pthread_mutex_lock(&channel_lock);
+    --job.destination->pending;
+    --active_tasks;
+    push_channel(job.destination,result);
+    pthread_cond_broadcast(&channel_changed);
+    pthread_mutex_unlock(&channel_lock);
+    return NULL;
+}
+/* Reserve space before launch. A pending reservation pins the channel. */
+int32_t moraine_task_submit(uint32_t (*worker)(uint32_t),uint32_t input,uint32_t id) {
+    pthread_mutex_lock(&channel_lock);
+    struct channel *q=lookup_channel(id);
+    int32_t status=!q?1:q->closed?3:q->size+q->pending==q->capacity?2:4;
+    if(status==4 && active_tasks<GROUP_MAX_THREADS) {
+        pthread_t thread;
+        pthread_attr_t attr;
+        if(!pthread_attr_init(&attr)) {
+            struct async_job *job=malloc(sizeof *job);
+            if(job) {
+                *job=(struct async_job){worker,input,q};
+                if(pthread_attr_setdetachstate(&attr,PTHREAD_CREATE_DETACHED) ||
+                   pthread_create(&thread,&attr,finish_async,job))free(job);
+                else {
+                    ++active_tasks;
+                    ++q->pending;
+                    status=0;
+                }
+            }
+            pthread_attr_destroy(&attr);
+        }
+    }
+    pthread_mutex_unlock(&channel_lock);
+    return status;
 }

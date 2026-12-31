@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.187.0 · 异步任务与结果等待
+
+Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_async`。验证预留容量、关闭后投递、纯函数限制和连续运行。 [示例与说明](examples/zh-systems/README.md)
+
 ## 0.186.0 · 独立有界消息通道
 
 Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_channel`。关闭后可取完剩余消息，释放后旧句柄失效。 [示例与说明](examples/zh-systems/README.md)

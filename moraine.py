@@ -78,8 +78,8 @@ HOST_TEXT = {
     'write_text': ('moraine_os_text', None, False, False),
     'arg_is': ('moraine_os_arg_equal', None, False, True),
 }
-CHANNELS={'channel_open':1,'channel_send':2,'channel_receive':1,'channel_close':1,'channel_drop':1}
-BUILTINS = set(CHANNELS) | {'to_f32','to_f64','to_i32','to_u32','cstr','argv_at','null_ptr','slice','len','widen_u32','widen_u64','narrow_u32','narrow_u8','widen_i32','unsafe_view_i16','ptr_aligned_i16','buffer_ok','vec_u8','vec_i32','vec_u32','map_u32_u32','map_utf8_u32','map_put','map_get','map_remove','map_clear','map_next','map_key','set_insert','string_utf8','str_append','str_append_slice','str_scalars','str_clear','vec_contains','vec_remove_at','map_contains','vec_push','vec_pop','vec_take','textvec_push_move','textvec_pop_move','textvec_at_len','textvec_copy_at','textvec_replace_move','textvec_payload_capacity','vec_reserve','vec_clear','vec_capacity','parallel2','parallel_map','parallel_until','parallel_pipe','task_first','task_second','ok','err'}
+CHANNELS={'channel_wait':1,'channel_open':1,'channel_send':2,'channel_receive':1,'channel_close':1,'channel_drop':1}
+BUILTINS = set(CHANNELS) | {'to_f32','to_f64','to_i32','to_u32','cstr','argv_at','null_ptr','slice','len','widen_u32','widen_u64','narrow_u32','narrow_u8','widen_i32','unsafe_view_i16','ptr_aligned_i16','buffer_ok','vec_u8','vec_i32','vec_u32','map_u32_u32','map_utf8_u32','map_put','map_get','map_remove','map_clear','map_next','map_key','set_insert','string_utf8','str_append','str_append_slice','str_scalars','str_clear','vec_contains','vec_remove_at','map_contains','vec_push','vec_pop','vec_take','textvec_push_move','textvec_pop_move','textvec_at_len','textvec_copy_at','textvec_replace_move','textvec_payload_capacity','vec_reserve','vec_clear','vec_capacity','parallel2','parallel_map','parallel_until','parallel_pipe','task_submit','task_first','task_second','ok','err'}
 BUILTINS |= VECTOR_OWNERS
 RESERVED = {'fn','extern','export','let','var','if','else','while','break','continue','return','unsafe','true','false','struct','enum','import','pub','defer','using','move','alloc_u8','borrow','mut','match','try',OUTCOME} | set(TYPES) | BUILTINS
 
@@ -832,7 +832,7 @@ class Modules:
                         generic_diagnostic(t,t.text,names)
                         raise Error(t,'unknown function '+(t.text.split('$g$',1)[0]+'::<'+t.text.split('$g$',1)[1].replace('$',', ')+'>' if '$g$' in t.text else t.text))
                     name=names.get(t.text,t.text)
-                if name in ('parallel2','parallel_map','parallel_until','parallel_pipe'):
+                if name in ('parallel2','parallel_map','parallel_until','parallel_pipe','task_submit'):
                     count=2 if name=='parallel_pipe' else 1
                     if len(x)<count:raise Error(t,'expected named parallel workers')
                     workers=[]
@@ -1186,9 +1186,9 @@ class Compiler:
             for op,count in CHANNELS.items():
                 name='moraine_task_'+op
                 if name in self.funcs:raise Error(self.funcs[name][0],'reserved channel runtime symbol')
-                signature=', '.join(['i32']*count+(['ptr'] if op=='channel_receive' else []))
+                signature=', '.join(['i32']*count+(['ptr'] if op in ('channel_receive','channel_wait') else []))
                 heap_declarations.append(f'declare i32 @{name}({signature})')
-            for name,signature in [('moraine_task_parallel_pipe','ptr, ptr, ptr, i32, ptr, i32, i32'),('moraine_task_parallel2','ptr, i32, i32, ptr'),('moraine_task_parallel_map','ptr, ptr, i32, ptr, i32, i32'),('moraine_task_parallel_until','ptr, ptr, i32, ptr, i32, i32, i32')]:
+            for name,signature in [('moraine_task_submit','ptr, i32, i32'),('moraine_task_parallel_pipe','ptr, ptr, ptr, i32, ptr, i32, i32'),('moraine_task_parallel2','ptr, i32, i32, ptr'),('moraine_task_parallel_map','ptr, ptr, i32, ptr, i32, i32'),('moraine_task_parallel_until','ptr, ptr, i32, ptr, i32, i32, i32')]:
                 if name in self.funcs:raise Error(self.funcs[name][0],'reserved task runtime symbol')
                 heap_declarations.append(f'declare i32 @{name}({signature})')
         if self.vector:
@@ -2139,7 +2139,7 @@ class Compiler:
             for arg in x:
                 ty,val=self.expr(arg);self.need(arg[1],ty,'u32')
                 args.append('i32 '+val)
-            receive=t.text=='channel_receive'
+            receive=t.text in ('channel_receive','channel_wait')
             if receive:
                 output=self.spill('u32','0')
                 args.append('ptr '+output)
@@ -2185,14 +2185,16 @@ class Compiler:
             error=self.result(f'trunc i32 {status} to i8')
             result=self.result(f'select i1 {ok}, i32 {count}, i32 0')
             typ='outcome<u32,u8>';return typ,self.pack(typ,[('bool',ok),('u32',result),('u8',error)])
-        if t.text=='parallel2':
-            if len(x)!=3 or x[0][0]!='name':raise Error(t,'parallel2 expects a named worker and two u32 values')
+        if t.text in ('parallel2','task_submit'):
+            if len(x)!=3 or x[0][0]!='name':raise Error(t,t.text+' expects a named worker and two u32 values')
             self.verify_worker(x[0][1])
             if self.target.split('-')[0] not in ('x86_64','aarch64','arm64'):
                 raise Error(t,'parallel2 supports 64-bit hosted targets only')
             self.parallel=True
             left,a=self.expr(x[1]);self.need(x[1][1],left,'u32')
             right,b=self.expr(x[2]);self.need(x[2][1],right,'u32')
+            if t.text=='task_submit':
+                return 'i32',self.result(f'call i32 @moraine_task_submit(ptr @{x[0][1].text}, i32 {a}, i32 {b})')
             output=self.spill('u64','0')
             status=self.result(f'call i32 @moraine_task_parallel2(ptr @{x[0][1].text}, i32 {a}, i32 {b}, ptr {output})')
             ok=self.result(f'icmp eq i32 {status}, 0')

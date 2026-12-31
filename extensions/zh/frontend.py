@@ -22,9 +22,9 @@ OWNERS={"文本":"string_utf8",**VECTORS}
 # Explicit front-end allowlist, separate from the ordinary compiler's capability audit.
 PURE_STD=frozenset("std:"+n for n in ("vector","core","stats","path","text","bytes","checksum","hash","utf8","json","jsonwrite"))
 HOSTED_STD=frozenset("std:"+n for n in ("ws","fs","cli","sqlite","mysql","net","http","httpclient","time","desktop","desktoptext"))
-CHANNELS={"创建通道":"channel_open","发送消息":"channel_send","接收消息":"channel_receive",
+CHANNELS={"等待消息":"channel_wait","创建通道":"channel_open","发送消息":"channel_send","接收消息":"channel_receive",
           "关闭通道":"channel_close","释放通道":"channel_drop"}
-PARALLEL={"并行流水线":"parallel_pipe","并行映射":"parallel_map","并行直到":"parallel_until"}
+PARALLEL={"提交任务":"task_submit","并行流水线":"parallel_pipe","并行映射":"parallel_map","并行直到":"parallel_until"}
 VECTOR_NATIVE={"vec_"+t for t in ("u8","i8","u16","i16","u32","i32","u64","i64","string_utf8")}
 # Aliases are scoped to the resolved standard module, never to a local identifier.
 DATABASE = {
@@ -350,6 +350,12 @@ class Line:
         elif t.text in CHANNELS and self.peek().text=="(":
             out=[(CHANNELS[t.text],t),("(",self.take())]+self.expr(1,depth+1)
             if t.text=="发送消息":
+                out += [(",",self.need(","))]+self.expr(1,depth+1)
+            out.append((")",self.need(")")))
+        elif t.text=="提交任务" and self.peek().text=="(":
+            start=self.take();worker=self.name()
+            out=[("task_submit",t),("(",start),(encoded(worker.text),worker)]
+            for _ in range(2):
                 out += [(",",self.need(","))]+self.expr(1,depth+1)
             out.append((")",self.need(")")))
         elif t.text in PARALLEL and self.peek().text=="(":
@@ -3066,6 +3072,8 @@ def draft_type(words,records):
     return ""
 
 SYSTEM_HINTS={
+    "提交任务":"提交任务(纯函数, 输入, 通道) 返回 整数",
+    "等待消息":"等待消息(通道) 返回 结果<无符号整数, 字节>",
     "创建通道":"创建通道(容量: 无符号整数) 返回 无符号整数",
     "发送消息":"发送消息(通道, 数值) 返回 整数",
     "接收消息":"接收消息(通道) 返回 结果<无符号整数, 字节>",
