@@ -1,0 +1,14 @@
+import io "std:io";
+trait Accepted {
+    fn accept(value:Self)->bool;
+    impl u32=positive;
+    impl i32=nonnegative;
+}
+fn positive(x:u32)->bool {return x>0u32;}
+fn nonnegative(x:i32)->bool {return x>=0;}
+fn check<T:Accepted>(value:T)->bool {return T.accept(value);}
+export fn moraine_main(argc:i32)->i32 {
+    if check::<u32>(0u32) {return 1;}
+    if !check::<i32>(0) {return 2;}
+    return 0;
+}

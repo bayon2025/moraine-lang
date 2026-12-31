@@ -21,3 +21,7 @@ cat "$work/dst"
 ## 整数集合和映射游标
 
 0.166.0 示例 `./moraine build examples/systems/collections.mor -o "$work/keys" && "$work/keys"`。在 map_u32_u32 上用 set_insert 去重，不覆盖已有值。map_next 从 0 开始，返回 0 时结束，map_key 复制当前键到结果值。顺序未定义，修改映射后必须重新遍历。示例先收集到 vec_u32，随后可以独立修改列表。文本映射暂不支持此游标。
+
+## 泛型的静态接口约束
+
+0.167.0 示例 `./moraine build examples/systems/traits.mor -o "$work/traits" && "$work/traits"`。trait 在使用前声明，包含一个接受 Self 的方法及完整数值类型实现列表，返回数值、bool 或 Self。实现必须是同模块签名匹配的函数。编译器逐一特化并把 T.accept 降为直接调用。尚无动态分派、关联类型或跨包追加实现。

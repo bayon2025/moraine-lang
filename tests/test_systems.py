@@ -52,3 +52,13 @@ class Systems(unittest.TestCase):
         bad = self.work/'bad.mor'
         bad.write_text('export fn moraine_main(argc:i32)->i32 {using m=map_utf8_u32();let i:u32=map_next(m,0u32);return 0;}')
         self.cmd(ROOT/'moraine','check',bad,code=1)
+
+    def test_traits(self):
+        self.build('traits')
+        self.cmd(self.exe)
+        for token, replacement in [('impl u32=positive','impl u32=nonnegative'),
+                                   ('impl i32','impl u32'), ('T.accept','T.unknown'),
+                                   ('check::<i32>(0)','check::<u64>(0u64)')]:
+            bad = self.work/'bad.mor'
+            bad.write_text((EX/'traits.mor').read_text().replace(token,replacement))
+            self.cmd(ROOT/'moraine','check',bad,code=1)
