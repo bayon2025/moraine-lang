@@ -1,5 +1,9 @@
 # Moraine 开发者使用手册
 
+## 0.191.0 · 异步限时等待与协作取消
+
+区分超时、取消完成和普通关闭。 [示例与说明](examples/zh-systems/README.md)
+
 ## 0.186–0.190 通道、任务与跨包特征
 
 先运行 `./moraine zh run examples/zh-systems/priority.zh`。更多命令见[运行步骤](examples/zh-systems/README.md)。通道和异步任务需在 64 位宿主的锁定项目中声明 `task.parallel`。

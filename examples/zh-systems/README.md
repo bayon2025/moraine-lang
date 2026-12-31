@@ -187,3 +187,12 @@ echo '{"version":1,"name":"rules","package_version":"1.0.1","entry":"main.mor","
 ```
 
 最后一条命令应报告 removed-trait 并以 3 退出。接口使用编译后的名称。检查通过也需要重新运行消费方测试。
+
+## 0.191.0 限时等待与协作取消
+
+```sh
+prepare_zh cancel '["task.parallel"]'
+./moraine run --project "$app"
+```
+
+[cancel.zh](cancel.zh) 中的 10 毫秒只限制本次等待。超时错误 5 不会停止计算。取消任务会关闭整个通道，保留已入队结果，丢弃尚未提交的结果。工作函数应定期检查任务已取消() 并自行退出。等待消息返回错误 6 表示任务均已退出且队列已空，此时可以释放通道。未检查取消的工作函数仍可能持续运行。

@@ -1003,3 +1003,7 @@ task_submit(worker,input,handle) 只接受纯 u32 到 u32 的命名函数，最�
 ## 0.188.0 整数最小堆
 
 heap_push(queue,value) 和 heap_take(queue) 复用整数向量的独占访问检查、元素类型与容量上限。前者返回布尔，后者返回 outcome<T,u8>。从空向量起按最小堆操作维护堆序，类型系统不阻止混用其他向量操作。比较按元素的有符号性进行，调整堆序需要 O(log n) 次比较。
+
+## 0.191.0 通道取消
+
+channel_timeout(handle,ms) 使用 u32 毫秒和系统实时时钟的绝对截止时间，时钟校准可能改变实际等待时间。仅在有任务且暂无消息时等待。channel_cancel(handle) 关闭投递并请求取消，task_cancelled() 只在被取消的异步任务线程内返回真。取消完成的终态错误为 6。

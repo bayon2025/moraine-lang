@@ -23,7 +23,7 @@ OWNERS={"文本":"string_utf8",**VECTORS}
 PURE_STD=frozenset("std:"+n for n in ("vector","core","stats","path","text","bytes","checksum","hash","utf8","json","jsonwrite"))
 HOSTED_STD=frozenset("std:"+n for n in ("ws","fs","cli","sqlite","mysql","net","http","httpclient","time","desktop","desktoptext"))
 VECTOR_OPS={"元素数":"len","追加元素":"vec_push","取末元素":"vec_take","优先入队":"heap_push","取最小":"heap_take"}
-CHANNELS={"等待消息":"channel_wait","创建通道":"channel_open","发送消息":"channel_send","接收消息":"channel_receive",
+CHANNELS={"任务已取消":"task_cancelled","取消任务":"channel_cancel","限时等待":"channel_timeout","等待消息":"channel_wait","创建通道":"channel_open","发送消息":"channel_send","接收消息":"channel_receive",
           "关闭通道":"channel_close","释放通道":"channel_drop"}
 PARALLEL={"提交任务":"task_submit","并行流水线":"parallel_pipe","并行映射":"parallel_map","并行直到":"parallel_until"}
 VECTOR_NATIVE={"vec_"+t for t in ("u8","i8","u16","i16","u32","i32","u64","i64","string_utf8")}
@@ -350,8 +350,9 @@ class Line:
             self.need("(")
             out=[("ok" if t.text=="成功" else "err",t),("::",t),("<",lt),yes,(",",comma),no,(">",gt),("(",t)]+self.expr(1,depth+1)+[(")",self.need(")"))]
         elif t.text in CHANNELS and self.peek().text=="(":
-            out=[(CHANNELS[t.text],t),("(",self.take())]+self.expr(1,depth+1)
-            if t.text=="发送消息":
+            out=[(CHANNELS[t.text],t),("(",self.take())]
+            if t.text!="任务已取消":out+=self.expr(1,depth+1)
+            if t.text in ("发送消息","限时等待"):
                 out += [(",",self.need(","))]+self.expr(1,depth+1)
             out.append((")",self.need(")")))
         elif t.text=="提交任务" and self.peek().text=="(":
@@ -3086,6 +3087,9 @@ def draft_type(words,records):
     return ""
 
 SYSTEM_HINTS={
+    "限时等待":"限时等待(通道, 毫秒) 返回 结果<无符号整数, 字节>",
+    "取消任务":"取消任务(通道) 返回 整数",
+    "任务已取消":"任务已取消() 返回 布尔",
     "优先入队":"优先入队(整数向量, 数值) 返回 布尔",
     "取最小":"取最小(整数向量) 返回 结果<元素, 字节>",
     "提交任务":"提交任务(纯函数, 输入, 通道) 返回 整数",

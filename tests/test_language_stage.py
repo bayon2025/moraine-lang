@@ -227,3 +227,7 @@ int main(void) {
 ''')
         self.cmd('cc','-std=c11','-pthread','-I',std.ROOT/'stdlib',src,'-o',self.root/'limits')
         self.cmd(self.root/'limits')
+
+    def test_cancel(self):
+        app,path = self.project('cancel',(EX/'cancel.zh').read_text(),['task.parallel'])
+        self.cmd(CLI,'run','--project',app)

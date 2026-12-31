@@ -1,4 +1,6 @@
 #include <pthread.h>
+#include <errno.h>
+#include <time.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -178,7 +180,7 @@ drop_lock:
 enum { CHANNEL_COUNT=32, CHANNEL_LIMIT=4096 };
 struct channel {
     uint32_t handle, size, head, capacity, pending;
-    int closed;
+    int closed, cancelled;
     uint32_t values[CHANNEL_LIMIT];
 };
 static struct channel channels[CHANNEL_COUNT];
@@ -216,14 +218,33 @@ int32_t moraine_task_channel_send(uint32_t id,uint32_t value) {
     pthread_mutex_unlock(&channel_lock);
     return status;
 }
-static int32_t read_channel(uint32_t id,uint32_t *value,int wait) {
+static _Thread_local struct channel *current_channel;
+int32_t moraine_task_task_cancelled(void) {
+    pthread_mutex_lock(&channel_lock);
+    int cancelled=current_channel && current_channel->cancelled;
+    pthread_mutex_unlock(&channel_lock);
+    return cancelled;
+}
+int32_t moraine_task_channel_cancel(uint32_t id) {
+    pthread_mutex_lock(&channel_lock);
+    struct channel *q=lookup_channel(id);
+    if(q)q->closed=q->cancelled=1;
+    pthread_mutex_unlock(&channel_lock);
+    return q?0:1;
+}
+static int32_t read_channel(uint32_t id,uint32_t *value,int wait,const struct timespec *deadline) {
     pthread_mutex_lock(&channel_lock);
     struct channel *q=lookup_channel(id);
     while(wait && q && !q->size && q->pending) {
-        pthread_cond_wait(&channel_changed,&channel_lock);
+        int rc=deadline?pthread_cond_timedwait(&channel_changed,&channel_lock,deadline):
+                        pthread_cond_wait(&channel_changed,&channel_lock);
         q=lookup_channel(id);
+        if(rc && q && !q->size && q->pending) {
+            pthread_mutex_unlock(&channel_lock);
+            return rc==ETIMEDOUT?5:4;
+        }
     }
-    int32_t status=!q?1:q->size?0:q->closed && !q->pending?3:2;
+    int32_t status=!q?1:q->size?0:q->cancelled && !q->pending?6:q->closed && !q->pending?3:2;
     if(!status) {
         *value=q->values[q->head];
         q->head=(q->head+1)%q->capacity;
@@ -248,10 +269,18 @@ int32_t moraine_task_channel_drop(uint32_t id) {
     return status;
 }
 int32_t moraine_task_channel_receive(uint32_t id,uint32_t *value) {
-    return read_channel(id,value,0);
+    return read_channel(id,value,0,NULL);
 }
 int32_t moraine_task_channel_wait(uint32_t id,uint32_t *value) {
-    return read_channel(id,value,1);
+    return read_channel(id,value,1,NULL);
+}
+int32_t moraine_task_channel_timeout(uint32_t id,uint32_t ms,uint32_t *value) {
+    struct timespec until;
+    if(!timespec_get(&until,TIME_UTC))return 4;
+    until.tv_sec+=ms/1000;
+    until.tv_nsec+=(long)(ms%1000)*1000000L;
+    if(until.tv_nsec>=1000000000L) {until.tv_nsec-=1000000000L; ++until.tv_sec;}
+    return read_channel(id,value,1,&until);
 }
 struct async_job {
     uint32_t (*worker)(uint32_t);
@@ -261,11 +290,13 @@ struct async_job {
 static void *finish_async(void *arg) {
     struct async_job job=*(struct async_job *)arg;
     free(arg);
-    uint32_t result=job.worker(job.input);
+    current_channel=job.destination;
+    uint32_t result=moraine_task_task_cancelled()?0:job.worker(job.input);
+    current_channel=NULL;
     pthread_mutex_lock(&channel_lock);
     --job.destination->pending;
     --active_tasks;
-    push_channel(job.destination,result);
+    if(!job.destination->cancelled)push_channel(job.destination,result);
     pthread_cond_broadcast(&channel_changed);
     pthread_mutex_unlock(&channel_lock);
     return NULL;
