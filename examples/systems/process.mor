@@ -1,0 +1,13 @@
+import cli "std:cli";
+import io "std:io";
+export fn moraine_main(argc:i32)->i32 {
+    if cli.env_byte(1,0u64)>255u64 {return 2;}
+    let status:i32=cli.capture(2,1000);
+    if status<0 {return 3;}
+    var pos:u64=0u64;
+    while cli.output_byte(pos)<256u64 {
+        if io.write_byte(1,cli.output_byte(pos))!=0 {return 4;}
+        pos=pos+1u64;
+    }
+    return status;
+}

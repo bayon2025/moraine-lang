@@ -2,8 +2,11 @@
 from pathlib import Path
 
 CAPABILITIES = frozenset(('stdout','stderr','file.read','file.private.read','file.write','fs.directory',
-                          'net.loopback','net.loopback.client','db.local','db.mysql.local','db.mysql.tls','ui.desktop','task.parallel','task.worker','ffi','unsafe','heap','args','clock.read'))
+                          'net.loopback','net.loopback.client','db.local','db.mysql.local','db.mysql.tls','ui.desktop','task.parallel','task.worker','ffi','unsafe','heap','args','clock.read','env.read','process.spawn'))
 IO = {
+    'moraine_os_env_byte': ('args','env.read'),
+    'moraine_os_capture': ('args','process.spawn'),
+    'moraine_os_output_byte': ('process.spawn',),
     'moraine_os_arg_byte': ('args',), 'moraine_os_arg_equal': ('args',),
     'moraine_os_open_arg': ('args','file.read'), 'moraine_os_open_private_arg': ('args','file.read','file.private.read'), 'moraine_os_read': ('file.read',),
     'moraine_os_create_arg': ('args','file.write'), 'moraine_os_write_file': ('file.write',),

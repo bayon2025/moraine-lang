@@ -1397,3 +1397,71 @@ fail:
     moraine_fs_atomic_abort(txn);
     return FS_IO;
 }
+
+uint64_t moraine_os_env_byte(int32_t key,uint64_t pos) {
+    const char *name=argument(key);
+    if (!name || !*name || strchr(name,'=')) return IO_ERROR;
+    const char *value=getenv(name);
+    if (!value) return IO_ERROR;
+    return pos<strlen(value) ? (unsigned char)value[pos] : EOF_BYTE;
+}
+
+/* Synchronous single-child capture for CLI programs. No shell or inherited environment. */
+static unsigned char captured[65536];
+static size_t captured_size;
+uint64_t moraine_os_output_byte(uint64_t pos) {
+    return pos<captured_size ? captured[pos] : EOF_BYTE;
+}
+int32_t moraine_os_capture(int32_t first,int32_t ms) {
+    captured_size=0;
+    const char *exe=argument(first);
+    if (!exe || exe[0]!='/' || ms<=0 || ms>60000) return -1;
+    int fds[2];
+    long limit=sysconf(_SC_OPEN_MAX);
+    if (limit<3 || limit>INT32_MAX || pipe(fds)) return -1;
+    pid_t child=fork();
+    if (!child) {
+        char *env[]={NULL};
+        close(fds[0]);
+        if (dup2(fds[1],1)<0) _exit(126);
+        int null=open("/dev/null",O_RDWR);
+        if (null<0 || dup2(null,0)<0 || dup2(null,2)<0) _exit(126);
+        for (int fd=3;fd<limit;fd++) close(fd);
+        execve(exe,args+first,env);
+        _exit(127);
+    }
+    close(fds[1]);
+    if (child<0) {close(fds[0]);return -1;}
+    uint64_t start=moraine_clock_read(1);
+    size_t used=0;
+    int eof=0, status=0, result=-2;
+    while (start!=UINT64_MAX && moraine_clock_read(1)-start<(uint64_t)ms) {
+        if (eof) {
+            pid_t done=waitpid(child,&status,WNOHANG);
+            if (done==child) {
+                close(fds[0]);
+                captured_size=used;
+                return WIFEXITED(status) ? WEXITSTATUS(status) : -4;
+            }
+            if (done<0 && errno!=EINTR) {close(fds[0]);return -1;}
+            poll(NULL,0,1);
+            continue;
+        }
+        struct pollfd p={fds[0],POLLIN,0};
+        int ready=poll(&p,1,5);
+        if (!ready || (ready<0 && errno==EINTR)) continue;
+        if (ready<0) {result=-1;break;}
+        unsigned char excess;
+        ssize_t n=used==sizeof captured ? read(fds[0],&excess,1)
+                                        : read(fds[0],captured+used,sizeof captured-used);
+        if (n<0 && errno==EINTR) continue;
+        if (n<0) {result=-1;break;}
+        if (!n) {eof=1;continue;}
+        if (used==sizeof captured) {result=-3;break;}
+        used+=n;
+    }
+    close(fds[0]);
+    kill(child,SIGKILL);
+    while (waitpid(child,NULL,0)<0 && errno==EINTR) {}
+    return result;
+}

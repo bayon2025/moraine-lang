@@ -100,3 +100,10 @@ pub fn private_text(index:i32)->outcome<string_utf8,u8> {
     if !valid {return err::<string_utf8,u8>(3u8);}
     return ok::<string_utf8,u8>(move output);
 }
+
+extern "C" fn moraine_os_env_byte(key:i32,pos:u64)->u64;
+extern "C" fn moraine_os_capture(first:i32,ms:i32)->i32;
+extern "C" fn moraine_os_output_byte(pos:u64)->u64;
+pub fn env_byte(key:i32,pos:u64)->u64 {unsafe {return moraine_os_env_byte(key,pos);}}
+pub fn capture(first:i32,ms:i32)->i32 {unsafe {return moraine_os_capture(first,ms);}}
+pub fn output_byte(pos:u64)->u64 {unsafe {return moraine_os_output_byte(pos);}}

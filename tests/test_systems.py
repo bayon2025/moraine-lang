@@ -35,3 +35,13 @@ class Systems(unittest.TestCase):
         for bad in ['link','../foo','.', 'folder']:
             self.cmd(self.exe,self.work,bad,'another','out','more',code=3)
         self.assertFalse((self.work/'another').exists())
+
+    def test_process(self):
+        self.build('process')
+        env = {'FLAG':'yes'}
+        self.assertEqual(self.cmd(self.exe,'FLAG','/bin/echo','a;$HOME',env=env), b'a;$HOME\n')
+        self.cmd(self.exe,'NONE','/bin/echo',env=env,code=2)
+        self.cmd(self.exe,'FLAG','echo',env=env,code=3)
+        self.cmd(self.exe,'FLAG','/bin/sleep','3',env=env,code=3)
+        self.cmd(self.exe,'FLAG','/usr/bin/false',env=env,code=1)
+        self.assertEqual(self.cmd(self.exe,'FLAG','/usr/bin/env',env=env),b'')

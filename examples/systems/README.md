@@ -13,3 +13,7 @@ echo hello > "$work/src"
 "$work/files" "$work" src tmp dst output
 cat "$work/dst"
 ```
+
+## 环境变量、子进程和输出管道
+
+0.165.0 运行 `./moraine build examples/systems/process.mor -o "$work/proc"`，然后 `FLAG=yes "$work/proc" FLAG /bin/echo 你好`。std:cli.env_byte 读取参数指定的环境变量，256 表示结尾，257 表示缺失。capture 从指定参数开始执行绝对路径及其参数，不解释 shell，不传环境变量，丢弃标准错误，关闭子进程输入。output_byte 读取最近一次捕获的标准输出。限单线程 CLI、64 KiB、1 至 60000 毫秒。返回退出码，执行失败 127，超时 -2，超量 -3，仅回收直接子进程。需要 args、env.read、process.spawn，子进程可使用当前用户权限，勿执行不可信参数。
