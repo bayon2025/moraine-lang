@@ -122,3 +122,23 @@ class Systems(unittest.TestCase):
         self.build('buttons')
         self.cmd(self.exe,env={**os.environ,'SDL_VIDEODRIVER':'dummy','SDL_RENDER_DRIVER':'software',
                                'SDL_MAC_BACKGROUND_APP':'1'})
+
+    def test_matrix(self):
+        import hashlib
+        import json
+        import os
+        import platform
+        args = [ROOT/'moraine','sdk','matrix',EX/'targets.json','-o','targets']
+        self.cmd(*args)
+        folder = self.work/'targets'
+        rows = json.loads((folder/'targets.json').read_text())['objects']
+        self.assertEqual(len(rows),4)
+        for row in rows:
+            self.assertEqual(hashlib.sha256((folder/row['file']).read_bytes()).hexdigest(),row['sha256'])
+        self.cmd(*args,code=1)
+        if platform.system()=='Darwin' or platform.machine()=='x86_64':
+            suffix = 'apple' if platform.system()=='Darwin' else 'unknown-linux'
+            obj = next(folder/r['file'] for r in rows if r['target'].startswith(platform.machine()+'-'+suffix))
+            (self.work/'link.c').write_text('extern int clamp_level(int); int main(void){return clamp_level(101)!=100;}')
+            self.cmd('clang','link.c',obj,'-o',self.exe)
+            self.cmd(self.exe)

@@ -2819,9 +2819,42 @@ def check_profile(compiler,profile,abi=None):
             namespace={'core':'core','kernel':'freestanding','user':'ring3'}[profile]
             raise Error(token,f'unsupported {namespace} external ABI: '+name)
 
+def build_matrix(source, destination):
+    """Check object architecture before publishing a complete core bundle."""
+    import hashlib
+    targets = {
+        'x86_64-apple-macosx13.0': bytes.fromhex('cffaedfe07000001'),
+        'arm64-apple-macosx13.0': bytes.fromhex('cffaedfe0c000001'),
+        'x86_64-unknown-linux-gnu': bytes.fromhex('7f454c460201'),
+        'x86_64-pc-windows-msvc': bytes.fromhex('6486'),
+    }
+    if os.path.lexists(destination):
+        raise ValueError('matrix requires a new output directory')
+    with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
+        bundle=Path(tmp)/'objects'
+        bundle.mkdir()
+        rows=[]
+        for target,magic in targets.items():
+            obj=bundle/(target+('.obj' if 'windows' in target else '.o'))
+            status=main(['obj',str(source),'--profile','core','--target',target,'-o',str(obj)])
+            if status:return status
+            data=obj.read_bytes()
+            valid=len(data)>=64 and data.startswith(magic)
+            if 'linux' in target:valid=valid and data[16:20]==bytes.fromhex('01003e00')
+            if 'apple' in target:valid=valid and int.from_bytes(data[12:16],'little')==1
+            if 'windows' in target:valid=valid and data[16:18]==bytes(2)
+            if not valid:raise ValueError('compiler did not produce the requested object: '+target)
+            rows.append(dict(target=target,file=obj.name,sha256=hashlib.sha256(data).hexdigest()))
+        meta=dict(format=1,sdk=VERSION,profile='core',objects=rows)
+        (bundle/'targets.json').write_text(json.dumps(meta,indent=2)+'\n')
+        os.rename(bundle,destination)
+    print(destination)
+    return 0
+
+
 def sdk(argv):
     ap=argparse.ArgumentParser(prog='moraine sdk',description='Check or build explicit v1 target entries, without hooks or dependencies.')
-    ap.add_argument('action',choices=('check','build'))
+    ap.add_argument('action',choices=('check','build','matrix'))
     ap.add_argument('manifest',type=Path)
     ap.add_argument('--profile',choices=PROFILES)
     ap.add_argument('-o','--output',type=Path)
@@ -2857,6 +2890,10 @@ def sdk(argv):
                 if path.is_symlink():raise ValueError(f'{profile} entry may not contain a symbolic link')
             if not path.is_file():raise ValueError(f'{profile} entry does not exist')
             targets[profile]=path
+        if args.action=='matrix':
+            if args.profile not in (None,'core') or not args.output or 'core' not in targets:
+                raise ValueError('matrix requires a core entry and -o NEW_DIRECTORY')
+            return build_matrix(targets['core'],args.output.absolute())
         if args.profile and args.profile not in targets:raise ValueError('profile not declared in manifest: '+args.profile)
         if args.action=='check':
             for profile in ([args.profile] if args.profile else sorted(targets)):

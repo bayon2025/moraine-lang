@@ -568,3 +568,4 @@ Intel Mac、临时 MySQL、Nginx HTTPS 联测通过。覆盖管理员查询、�
 - 0.170.0 · 回环 UDP 和 WebSocket 二进制短帧。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_network `。
 - 0.171.0 · 带 ABI 清单的动态库及三语言调用。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_ffi test_cabi_library`。
 - 0.172.0 · 桌面按钮组、事件和自动布局。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_buttons test_desktop.DesktopNative.test_real_sdl_event_queue_pixels_and_lifetime`。
+- 0.173.0 · 四平台 core 对象包与架构核验。通过 `PYTHONPATH=tests python3 -B -m unittest test_systems.Systems.test_matrix test_sdk_profiles`。

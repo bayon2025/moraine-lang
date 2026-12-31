@@ -52,3 +52,7 @@ python3 examples/systems/native.py "$lib"
 ## SDL2 按钮组和事件布局
 
 0.172.0 需要本机 SDL2。运行 `./moraine build examples/systems/buttons.mor -o "$work/buttons" && "$work/buttons" show`。点击下方三个按钮切换上方进度，关闭窗口退出。button_bar 平分可用宽度，bar_hit 返回从 0 开始的索引，间隙和无效区域返回 -1。收到事件 5 时调用 bar_click 读取鼠标左键释放位置。不传 show 时只验证隐藏窗口像素与点击边界。
+
+## 四目标原生对象包
+
+0.173.0 使用支持跨目标的 Clang，运行 `./moraine sdk matrix examples/systems/targets.json -o "$work/objects"`。生成 Intel Mac 和 Apple Silicon 的 Mach-O、Linux x86_64 的 ELF、Windows x64 的 COFF。输出目录必须不存在。查看 targets.json 获取目标三元组、文件名和 SHA-256。仅接受不依赖宿主运行库的 core 入口，链接完整应用仍需要对应系统的工具链。交叉编译通过不代表在目标机器上运行过。
