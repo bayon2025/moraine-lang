@@ -1,0 +1,31 @@
+import ui "std:desktop";
+import io "std:io";
+fn close_window(w:i32)->unit {let ignored:i32=ui.close(w);}
+export fn moraine_main(argc:i32)->i32 {
+    using title=string_utf8();
+    if !str_append(title,"Moraine · 选择色块") {return 1;}
+    let hidden:bool=!io.arg_is(1,"show");
+    let w:i32=ui.open(borrow title,320,180,hidden);
+    if w<0 {return 2;}
+    defer close_window(w);
+    var selected:i32=1;
+    if ui.bar_hit(12,116,296,48,3,108,128)!=-1 {return 3;}
+    if ui.bar_hit(12,116,296,48,3,112,128)!=1 {return 4;}
+    if ui.bar_hit(12,116,296,48,3,308,128)!=-1 {return 5;}
+    while true {
+        if ui.clear(w,405811455u32)!=0 {return 6;}
+        if ui.button_bar(w,12,116,296,48,3,selected,782334207u32,868155391u32)!=0 {return 7;}
+        if ui.rect(w,12,16,96+selected*100,84,868155391u32)!=0 {return 8;}
+        if hidden && ui.pixel(w,114,118)!=868155391i64 {return 9;}
+        if ui.present(w)!=0 {return 10;}
+        if hidden {return 0;}
+        let event:i32=ui.poll(w,100);
+        if event<0 {return 11;}
+        if event==1 {return 0;}
+        if event==5 {
+            let choice:i32=ui.bar_click(w,12,116,296,48,3);
+            if choice>=0 {selected=choice;}
+        }
+    }
+    return 0;
+}

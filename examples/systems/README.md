@@ -48,3 +48,7 @@ cat "$work/dst"
 lib=$(./moraine project build --project "$work/demo" --shared --locked)
 python3 examples/systems/native.py "$lib"
 ```
+
+## SDL2 按钮组和事件布局
+
+0.172.0 需要本机 SDL2。运行 `./moraine build examples/systems/buttons.mor -o "$work/buttons" && "$work/buttons" show`。点击下方三个按钮切换上方进度，关闭窗口退出。button_bar 平分可用宽度，bar_hit 返回从 0 开始的索引，间隙和无效区域返回 -1。收到事件 5 时调用 bar_click 读取鼠标左键释放位置。不传 show 时只验证隐藏窗口像素与点击边界。

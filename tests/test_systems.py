@@ -113,3 +113,12 @@ class Systems(unittest.TestCase):
                 flags = ['-bundle','-undefined','dynamic_lookup'] if sys.platform=='darwin' else ['-fPIC','-shared']
                 self.cmd(*link,*flags,'-DMORAINE_NODE','-I',headers,'-o','demo.node')
                 self.assertEqual(self.cmd(node,'-p',"require('./demo.node')"),b'42\n')
+
+    def test_buttons(self):
+        import os
+        from test_desktop import available
+        if not available():
+            self.skipTest('SDL2 unavailable')
+        self.build('buttons')
+        self.cmd(self.exe,env={**os.environ,'SDL_VIDEODRIVER':'dummy','SDL_RENDER_DRIVER':'software',
+                               'SDL_MAC_BACKGROUND_APP':'1'})
