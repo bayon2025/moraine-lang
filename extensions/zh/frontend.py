@@ -261,7 +261,21 @@ class Line:
     def qualified_variant(self):
         ty,alias=self.qualified_type()
         return [(ty,alias)]+self.variant_suffix()
+    def option_type(self):
+        lt=self.need("<");item=self.scalar();gt=self.need(">")
+        return [("<",lt),item,(">",gt)]
+
+    def option_value(self,ctor,kind,depth):
+        start=self.need("(")
+        if ctor.text=="无值" and self.peek().text!=")":
+            raise ZhError(self.peek(),"无值不能携带参数")
+        value=self.expr(1,depth+1) if ctor.text=="有值" else []
+        end=self.need(")")
+        return [("some" if value else "none",ctor),("::",ctor)]+kind+[("(",start)]+value+[(")",end)]
+
     def typ(self,allow_borrow=False):
+        if self.peek().text=="可选":
+            return [("option",self.take())]+self.option_type()
         if self.peek().text=="结果":
             t=self.take();lt=self.need("<");yes,comma,no=self.result_payloads();gt=self.need(">")
             return [("outcome",t),("<",lt),yes,(",",comma),no,(">",gt)]
@@ -329,6 +343,8 @@ class Line:
             if t.text=="追加元素":
                 comma=self.need(",");out += [(",",comma)]+self.expr(1,depth+1)
             out.append((")",self.need(")")))
+        elif t.text in ("有值","无值") and self.peek().text=="<":
+            out=self.option_value(t,self.option_type(),depth)
         elif t.text=="切片":
             self.need("(");name=self.name();end=self.need(")")
             if self.binding_kind(name.text)!="byte-literal":raise ZhError(name,"切片仅支持具名常量字节串")
@@ -2190,6 +2206,13 @@ class Frontend:
                 if not self.loop_depth:raise ZhError(t,t.text+"必须位于当循环中")
                 line.done();parts=[("break" if t.text=="跳出" else "continue",t),(";",t)]
             elif t.text=="返回":
+                if self.return_type[0][0]=="option" and line.peek().text in ("有值","无值") and len(tokens)>2 and tokens[2].text=="(":
+                    ctor=line.take()
+                    kind=[(v,ctor) for v,_ in self.return_type[1:]]
+                    value=line.option_value(ctor,kind,0)
+                    line.done()
+                    self.out.emit(depth,[("return",t)]+value+[(";",t)]+([(comment.text,comment)] if comment else []))
+                    continue
                 if line.peek().text in ("成功","失败") and len(tokens)>2 and tokens[2].text=="(":
                     ctor=line.take()
                     if self.return_type[0][0]!="outcome":

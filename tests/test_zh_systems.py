@@ -36,3 +36,14 @@ class Systems(unittest.TestCase):
         self.assertIn(b'--spawn', self.cmd(*run,'--env-read',code=1).stderr)
         self.cmd(*run,'--env-read','--spawn')
         self.cmd(*run[:-1],'--arg=BAD','--env-read','--spawn',code=3)
+
+    def test_options(self):
+        self.cmd(CLI,'zh','run',EX/'options.zh')
+        src = self.root/'check.zh'
+        code = (EX/'options.zh').read_text()
+        src.write_text(code.replace('有值(', '有值<无符号整数>(').replace('无值()', '无值<无符号整数>()'))
+        self.cmd(CLI,'zh','check',src)
+        src.write_text(code.replace('无值()', '无值(0u32)'))
+        self.assertIn('无值不能携带参数', self.cmd(CLI,'zh','check',src,code=1).stderr.decode())
+        src.write_text(code.replace('可选<无符号整数>', '可选<文本>'))
+        self.cmd(CLI,'zh','check',src,code=1)
