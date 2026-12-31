@@ -27,7 +27,7 @@ def lexemes(source):
 def format_source(source):
     from moraine import Parser
 
-    syntax = Parser(source).file()
+    syntax = Parser(source).file(syntax_only=True)
     unary = set()
 
     def collect(value):
@@ -46,7 +46,7 @@ def format_source(source):
         if tokens[i][0]!='<':continue
         is_decl=tokens[i-2][0]=='fn'
         is_call=tokens[i-2][0]==tokens[i-1][0]==':'
-        is_result=tokens[i-1][0] in ('outcome','vec')
+        is_result=tokens[i-1][0] in ('outcome','vec','option')
         if not (is_decl or is_call or is_result):continue
         j=i+1;level=1
         while j<len(tokens) and tokens[j][0] not in ('{',';','('):
@@ -153,7 +153,7 @@ def format_source(source):
     # or emit invalid syntax. This assertion uses the compiler's actual lexer.
     if [t for t, _ in tokens] != [t for t, _ in lexemes(output)]:
         raise ValueError("formatter changed lexical tokens; original file preserved")
-    Parser(output).file()
+    Parser(output).file(syntax_only=True)
     return output
 
 

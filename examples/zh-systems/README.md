@@ -98,3 +98,7 @@ work=$(mktemp -d)
 ## 0.181.0 泛型向量
 
 运行 `./moraine zh run examples/zh-systems/vector.zh`。导入 `序列 "std:vector"`，用 `序列.读取::<长整数>(借用 数据, 0u32)` 安全读值。读取和查找返回可选值，查找取首个下标。交换检查两个下标再写入，失败返回假。反转原地修改并返回长度。两种写操作均需可变借用。支持八种固定宽度整数。
+
+## 0.182.0 跨模块特征
+
+[policy.mor](policy.mor) 用 `pub trait Rule` 公开特征和全部实现函数。[consumer.mor](consumer.mor) 先导入 policy，再用 `T:policy.Rule` 约束本地泛型函数。运行 `./moraine build examples/zh-systems/consumer.mor -o "$work/consumer" && "$work/consumer"`，其中 work 为临时目录。原生源码模块静态绑定，不支持在消费端追加实现。

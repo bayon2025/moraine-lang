@@ -983,3 +983,7 @@ policy and prepared statements are preserved. No new network/DDL permissions.
 ### 本机 TLS 部署与 readiness
 
 `moraine web serve` 属于 SDK 运维层，不增加语言语法，不改变原生网络边界。受信外部 Nginx 在独立临时前缀内仅绑定 127.0.0.1；后端保持 loopback，配置与证书私钥输入经过显式文件权限校验、私有快照，HTTPS 启动探针严格验证证书链与目标主机名。代理只传必要头，拒绝 chunked 与超过既有 8192B 请求体，禁止失败重放。管理员模板的 `/health` 是父端 liveness，`/ready` 是有界子进程实际数据库表探针，失败或满载为503。两个路径为运维保留，不得作为业务路由重定义。详见 [部署手册](examples/web/README.md#https-本机安全部署)。不承诺公网、多租户、ACME 续期或生产安全认证。
+
+## 0.182.0 跨模块静态约束
+
+`pub trait` 的每个实现函数都必须公开，声明模块检查签名。消费模块先导入，再以 `别名.特征名` 限定类型参数。实例集合由声明模块确定，调用经普通模块可见性检查并计入泛型展开限制。当前仅原生语法，不承诺包接口清单的特征兼容性检查。

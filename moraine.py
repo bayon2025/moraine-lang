@@ -216,7 +216,8 @@ class Parser:
     def param(self):
         n=self.name(); self.need(':')
         return n,self.typ()
-    def file(self):
+    def file(self,resolve_trait=None,*,syntax_only=False):
+        self.public_traits={}
         out=[]; structs=[]; imports=[]; enums=[]; owned_records=[]; declarations=set(); generic_count=0; traits={}
         while self.peek().text:
             if self.accept('import'):
@@ -224,6 +225,8 @@ class Parser:
                 if not source.text.startswith('"'):raise Error(source,'expected a quoted module path')
                 self.need(';'); imports.append((alias,source)); continue
             # Closed numeric traits lower to direct calls in each specialization.
+            exported_trait=self.peek().text=='pub' and self.tokens[self.i+1].text=='trait'
+            if exported_trait:self.take()
             if self.accept('trait'):
                 trait=self.name()
                 if trait.text in declarations or trait.text in GENERIC_DOMAINS:
@@ -263,6 +266,7 @@ class Parser:
                 self.need('}')
                 if not impls:raise Error(trait,'trait requires implementations')
                 traits[trait.text]=(methods,impls)
+                if exported_trait:self.public_traits[trait.text]=traits[trait.text]
                 continue
             public_owned=self.peek().text=='pub' and self.tokens[self.i+1].text=='owned'
             if public_owned:self.take()
@@ -328,6 +332,15 @@ class Parser:
                     domain='integer'
                     if self.accept(':'):
                         domain_token=self.take();domain=domain_token.text
+                        if self.accept('.'):
+                            member=self.name()
+                            domain+='.'+member.text
+                            if syntax_only:
+                                # Preserve generic syntax without reading other files during formatting.
+                                domain='integer'
+                            elif domain not in traits:
+                                if not resolve_trait:raise Error(member,'imported traits require module resolution')
+                                traits[domain]=resolve_trait(imports,domain_token,member)
                         if domain not in GENERIC_DOMAINS and domain not in traits:raise Error(domain_token,'generic type domain must be integer, float, number or a declared trait')
                     generic[param.text]=domain
                     if len(generic)>2:raise Error(param,'at most two generic type parameters are supported')
@@ -378,6 +391,7 @@ class Parser:
                                 methods,impls=traits[generic[base]]
                                 if member not in methods:raise Error(value,'unknown trait method '+member)
                                 text=impls[mapping[base]][member].text
+                                if '.' in generic[base]:text=generic[base].split('.')[0]+'.'+text
                             if '$g$' in text:
                                 base,types=text.split('$g$',1)
                                 text=base+'$g$'+'$'.join(mapping.get(x,x) for x in types.split('$'))
@@ -397,9 +411,13 @@ class Parser:
             self.generic={}
         if traits:
             signatures={n.text:([ty for _,ty in args],ret) for n,args,ret,body,mode in out if body is not None}
-            for methods,impls in traits.values():
+            public={n.text for n,_,_,_,mode in out if mode=='pub'}
+            for trait_name,(methods,impls) in traits.items():
+                if '.' in trait_name:continue  # already verified by the defining module
                 for ty,targets in impls.items():
                     for member,target in targets.items():
+                        if trait_name in self.public_traits and target.text not in public:
+                            raise Error(target,'public trait requires public implementation functions')
                         result=methods[member]
                         expected=([ty],ty if result=='Self' else result)
                         if signatures.get(target.text)!=expected:
@@ -574,6 +592,7 @@ class Modules:
         self.overlays={} if overlays is None else overlays
         self.modules={}
         self.enum_exports={}
+        self.trait_exports={}
         self.enum_records=[]
         self.owned_records=[]
         self.pending=[]
@@ -659,7 +678,15 @@ class Modules:
             raise Error(edge or Token('',0,path),'cannot read module: '+str(err)) from None
         self.sources[path]=text
         parser=Parser(text,path)
-        funcs,structs,imports,enums,owned_records=parser.file()
+        def resolve_trait(imports,alias,member):
+            where=next((source for key,source in imports if key.text==alias.text),None)
+            if where is None:raise Error(alias,'import the trait module before its use')
+            dest=self.import_path(path,where)
+            self.load(dest,where)
+            definition=self.trait_exports[dest].get(member.text)
+            if definition is None:raise Error(member,'module trait is private or missing')
+            return definition
+        funcs,structs,imports,enums,owned_records=parser.file(resolve_trait)
         # Bind only an explicit, statically typed entry function. Dependencies
         # cannot install a formatter or opt another project into their policy.
         if edge is None:
@@ -851,6 +878,7 @@ class Modules:
                         raise Error(field,'public owned struct cannot expose private owned struct field type '+kind)
                 resolved.append((field,child))
             self.owned_records.append((rename(n,local_owned_types[n.text]),resolved))
+        self.trait_exports[path]=parser.public_traits
         self.enum_exports[path]={**public_enums,**public_owned}
         self.pending.pop()
         self.modules[path]=(functions,structures,public)

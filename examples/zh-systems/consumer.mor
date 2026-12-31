@@ -1,0 +1,10 @@
+import policy "policy.mor";
+fn apply_rule<T:policy.Rule>(x:T)->T {
+    if T.valid(x) {return T.twice(x);}
+    return x;
+}
+export fn main()->i32 {
+    if apply_rule::<i32>(-3)!=-3 {return 1;}
+    if apply_rule::<u32>(4u32)!=8u32 {return 2;}
+    return 0;
+}

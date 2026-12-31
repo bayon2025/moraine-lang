@@ -21,3 +21,22 @@ class Stage(unittest.TestCase):
                 code = code.replace('读取::<长整数>', '读取::<整数>')
             bad.write_text(code)
             self.cmd(CLI,'zh','check',bad,code=1)
+
+    def test_import(self):
+        lib = self.root/'policy.mor'
+        main = self.root/'consumer.mor'
+        source = (EX/lib.name).read_text()
+        lib.write_text(source)
+        main.write_text((EX/main.name).read_text())
+        self.cmd(CLI,'fmt',main)
+        self.cmd(CLI,'fmt','--check',main)
+        binary = self.root/'consumer'
+        self.cmd(CLI,'build',main,'-o',binary)
+        self.cmd(binary)
+        for old,new,why in [('pub trait','trait',b'private or missing'),
+                            ('pub fn signed_valid','fn signed_valid',b'public implementation'),
+                            ('signed_twice(x:i32)','signed_twice(x:u32)',b'signature mismatch')]:
+            lib.write_text(source.replace(old,new))
+            self.assertIn(why,self.cmd(CLI,'check',main,code=1).stderr)
+        lib.write_text('import consumer "consumer.mor";\n'+source)
+        self.assertIn(b'import cycle',self.cmd(CLI,'check',main,code=1).stderr)

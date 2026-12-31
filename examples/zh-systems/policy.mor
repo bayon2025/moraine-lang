@@ -1,0 +1,10 @@
+pub trait Rule {
+    fn valid(x:Self)->bool;
+    fn twice(x:Self)->Self;
+    impl i32 {valid=signed_valid; twice=signed_twice;}
+    impl u32 {twice=unsigned_twice; valid=unsigned_valid;}
+}
+pub fn signed_valid(x:i32)->bool {return x>=0;}
+pub fn unsigned_valid(x:u32)->bool {return x>0u32;}
+pub fn signed_twice(x:i32)->i32 {return x+x;}
+pub fn unsigned_twice(x:u32)->u32 {return x+x;}
