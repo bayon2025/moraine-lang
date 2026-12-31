@@ -220,6 +220,7 @@ class Parser:
         return n,self.typ()
     def file(self,resolve_trait=None,*,syntax_only=False):
         self.public_traits={}
+        self.trait_locations={}
         out=[]; structs=[]; imports=[]; enums=[]; owned_records=[]; declarations=set(); generic_count=0; traits={}
         while self.peek().text:
             if self.accept('import'):
@@ -235,7 +236,7 @@ class Parser:
                     raise Error(trait,'duplicate trait or reserved domain')
                 declarations.add(trait.text)
                 self.need('{')
-                methods={}
+                methods={};locations={}
                 while self.accept('fn'):
                     method=self.name()
                     if method.text in methods:raise Error(method,'duplicate trait method')
@@ -245,6 +246,7 @@ class Parser:
                         raise Error(result,'trait result must be numeric, bool or Self')
                     self.need(';')
                     methods[method.text]=result.text
+                    locations[method.text]=method
                 if not methods:raise Error(trait,'trait requires at least one method')
                 impls={}
                 while self.accept('impl'):
@@ -268,7 +270,9 @@ class Parser:
                 self.need('}')
                 if not impls:raise Error(trait,'trait requires implementations')
                 traits[trait.text]=(methods,impls)
-                if exported_trait:self.public_traits[trait.text]=traits[trait.text]
+                if exported_trait:
+                    self.public_traits[trait.text]=traits[trait.text]
+                    self.trait_locations[trait.text]=(trait,locations)
                 continue
             public_owned=self.peek().text=='pub' and self.tokens[self.i+1].text=='owned'
             if public_owned:self.take()

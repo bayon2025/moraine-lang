@@ -417,9 +417,20 @@ class Server:
             self.workspace_path(target.as_uri())
             source=graph.read_source(target).decode('utf-8')
             if self.documents.get(target,{}).get('text',source)!=source:return {}
-            return {key:(symbol.detail,{'uri':target.as_uri(),
-                    'range':span(source,symbol.token.pos,symbol.token.pos+len(key))})
+            def location(token):
+                return {'uri':target.as_uri(),'range':span(source,token.pos,token.pos+len(token.text))}
+            result={key:(symbol.detail,location(symbol.token))
                     for key,symbol in Index(target,source).members.items() if symbol.public and symbol.kind==3}
+            if 'trait' in source:
+                from moraine import Parser
+                parser=Parser(source,target)
+                parser.file(syntax_only=True)
+                for name,(token,methods) in parser.trait_locations.items():
+                    result[name]=('特征 '+name,location(token))
+                    for key,member in methods.items():
+                        ret=parser.public_traits[name][0][key]
+                        result[name+'.'+key]=(f'{key}(值: Self) 返回 {ret}',location(member))
+            return result
         except (OSError,ValueError,Error,RecursionError):return {}
 
     def diagnostics(self):

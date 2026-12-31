@@ -251,3 +251,35 @@ int main(void) {
                      source.read_text().replace('取出盒(接手)','取末元素(接手)')]:
             bad.write_text(code)
             self.cmd(CLI,'zh','check',bad,code=1)
+
+    def test_navigation(self):
+        import json
+        from moraine_lsp import Server,position
+        archive = self.rules_archive(self.cmd(CLI,'zh','transpile',EX/'provider.zh').stdout,'1.0.0')
+        app = self.root/'editor'
+        app.mkdir()
+        cfg = {'version':1,'name':'demo','entry':'main.mor','capabilities':[],
+               'dependencies':{'rules':{'path':'vendor/rules','version':'1.0.0'}}}
+        (app/'moraine.json').write_text(json.dumps(cfg))
+        src = (EX/'consumer.zh').read_text()
+        path = app/'main.zh'
+        path.write_text(src)
+        (app/'main.mor').write_bytes(self.cmd(CLI,'zh','lower','--project',app,path).stdout)
+        self.cmd(CLI,'package','install','--project',app,'--alias','rules',archive)
+        self.cmd(CLI,'project','lock','--project',app)
+        server = Server(None)
+        server.initialize({'rootUri':app.as_uri()})
+        server.documents[path] = {'text':src,'version':1}
+        server.uris[path] = path.as_uri()
+        def query(method,needle):
+            return server.language('textDocument/'+method,{'textDocument':{'uri':path.as_uri()},
+                'position':position(src,src.index(needle)+len(needle))})
+        target = app/'vendor/rules/main.mor'
+        self.assertEqual([x['label'] for x in query('completion','元素: 规则.')],['数值规则'])
+        self.assertEqual({x['label'] for x in query('completion','若 元素.')},{'翻倍','合法'})
+        self.assertEqual(query('definition','若 元素.合')['uri'],target.as_uri())
+        self.assertIn('bool',query('hover','若 元素.合')['contents']['value'])
+        self.assertIn('合法',query('signatureHelp','若 元素.合法(')['signatures'][0]['label'])
+        target.write_text(target.read_text()+'\n')
+        self.assertFalse(query('completion','若 元素.'))
+        self.assertIsNone(query('definition','若 元素.合'))

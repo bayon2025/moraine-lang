@@ -3177,6 +3177,9 @@ def draft_symbols(rows,depth,cut):
             if len(head)>=8 and head[2]=="<" and head[4]==":" and head[6:8]==[">","("]:
                 frame[head[3]]=("特征 "+head[5],start+tokens[3].col-1)
                 first=8
+            elif len(head)>=10 and head[2]=="<" and head[4]==":" and head[6]=="." and head[8:10]==[">","("]:
+                frame[head[3]]=("特征 "+head[5]+"."+head[7],start+tokens[3].col-1)
+                first=10
             for i in range(first,len(head)-1):
                 if head[i]==")":break
                 if head[i]==":" and ident(head[i-1]):
@@ -3273,7 +3276,9 @@ def complete(text,caret,span=None,resolve=None):
         if name in imports:
             module=imports[name]
             if module.startswith("pkg:"):
-                return items({k:(3,v[0]) for k,v in public_api(module,resolve).items()})
+                constraint=words[-3:-2]==[":"] and "<" in words
+                return items({k:(8 if constraint else 3,v[0]) for k,v in public_api(module,resolve).items()
+                              if "." not in k and v[0].startswith("特征 ")==constraint})
             if module=="std:vector":return items({k:(3,v) for k,v in VECTOR_HINTS.items()})
             return items({k:(3,module+"."+v) for k,v in MEMBERS.get(module,{}).items()})
         if name in models:
@@ -3281,7 +3286,12 @@ def complete(text,caret,span=None,resolve=None):
                 return items({k:(2,v) for k,v in WRITE_HINTS.items()})
             return items({k:(2,v) for k,v in MODEL_HINTS.items()})
         ty=visible.get(name)
-        if ty and ty.startswith("特征 "):return items(traits.get(ty[3:],{}))
+        if ty and ty.startswith("特征 "):
+            alias,sep,trait=ty[3:].partition(".")
+            if sep:
+                api=public_api(imports.get(alias,""),resolve)
+                return items({k.split(".",1)[1]:(2,v[0]) for k,v in api.items() if k.startswith(trait+".")})
+            return items(traits.get(alias,{}))
         members=dict(records.get(ty,{}))
         if ty in models:members["关联查询"]=(2,"关联查询(子模型)")
         return items(members)
@@ -3326,6 +3336,9 @@ def draft_lookup(words,name,symbols,resolve=None):
         owner=visible.get(receiver)
         if owner and owner.startswith("特征 "):
             trait=owner[3:]
+            if "." in trait:
+                alias,member=trait.split(".",1)
+                return public_api(imports.get(alias,""),resolve).get(member+"."+name,(None,None))
             return traits.get(trait,{}).get(name,(None,None))[1],locations.get((trait,name))
         member=records.get(owner,{}).get(name)
         if member:
