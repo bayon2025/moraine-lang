@@ -2,6 +2,8 @@
 
 在源码仓库根目录使用本地 SDK。每次在全新临时目录生成锁定工程，保留生成的 main.mor 供检查。
 
+0.186–0.190 的通道和跨包示例可用 `./moraine skill read zh-systems --start 136` 查看。
+
 0.181–0.185 的泛型、流水线、延后清理和编辑器例子可用 `./moraine skill read zh-systems --start 97` 查看。
 
 ```sh
@@ -170,3 +172,18 @@ cp examples/zh-systems/consumer.zh "$work/app/main.zh"
 ./moraine project lock --project "$work/app"
 ./moraine run --project "$work/app"
 ```
+
+## 0.190.0 包接口与变更检查
+
+接着 0.189 的步骤运行。下面在临时包里把原有公开特征改为模块私有，保留实现函数，演示消费者会遇到的破坏性变更。
+
+```sh
+./moraine package interface "$work/rules.morpkg"
+sed 's/^公开 特征/特征/' examples/zh-systems/provider.zh > "$work/private.zh"
+./moraine zh transpile "$work/private.zh" > "$work/provider/main.mor"
+echo '{"version":1,"name":"rules","package_version":"1.0.1","entry":"main.mor","capabilities":[]}' > "$work/provider/moraine.json"
+./moraine package pack --project "$work/provider" -o "$work/new.morpkg"
+./moraine package compare "$work/rules.morpkg" "$work/new.morpkg"
+```
+
+最后一条命令应报告 removed-trait 并以 3 退出。接口使用编译后的名称。检查通过也需要重新运行消费方测试。

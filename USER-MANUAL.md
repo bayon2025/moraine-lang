@@ -1,20 +1,16 @@
 # Moraine 开发者使用手册
 
-## 0.189.0 · 中文项目跨包特征约束
+## 0.186–0.190 通道、任务与跨包特征
 
-使用锁定的离线包，分别验证中文和原生提供方。 [示例与说明](examples/zh-systems/README.md)
+先运行 `./moraine zh run examples/zh-systems/priority.zh`。更多命令见[运行步骤](examples/zh-systems/README.md)。通道和异步任务需在 64 位宿主的锁定项目中声明 `task.parallel`。
 
-## 0.188.0 · 泛型最小优先队列
-
-按元素类型排序，覆盖八种整数的极值、重复值和空队列。 [示例与说明](examples/zh-systems/README.md)
-
-## 0.187.0 · 异步任务与结果等待
-
-验证预留容量、关闭后投递、纯函数限制和连续运行。 [示例与说明](examples/zh-systems/README.md)
-
-## 0.186.0 · 独立有界消息通道
-
-关闭后可取完剩余消息，释放后旧句柄失效。 [示例与说明](examples/zh-systems/README.md)
+| 版本 | 用法 | 示例 |
+| --- | --- | --- |
+| 0.186 | 创建容量 1 到 4096 的整数消息通道。关闭后可读完队列，释放会丢弃剩余数据。 | [消息通道](examples/zh-systems/channel.zh) |
+| 0.187 | 提交纯函数后可继续做其他工作。每个任务预留一个消息位置，按完成顺序读取结果。 | [异步平方和](examples/zh-systems/async.zh) |
+| 0.188 | 在空整数向量上使用优先入队和取最小，不要混用普通追加、反转或下标写入。 | [优先队列](examples/zh-systems/priority.zh) |
+| 0.189 | 中文模块公开特征和实现函数，调用方通过固定版本的软件包约束泛型。 | [提供方](examples/zh-systems/provider.zh) · [调用方](examples/zh-systems/consumer.zh) |
+| 0.190 | 升级前运行 `moraine package compare 旧包.morpkg 新包.morpkg`。退出码 3 表示有破坏性变更，另请检查 review 列表。 | [包管理手册](PACKAGES.md) |
 
 ## 0.181–0.185 泛型、线程与清理
 

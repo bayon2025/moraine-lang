@@ -1,5 +1,19 @@
 # Validation ledger / 验证记录
 
+## 0.190.0 · 包接口的特征兼容检查
+
+Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_interface_traits`。升级前检查移除的方法、支持类型与实现绑定变更。 [示例与说明](examples/zh-systems/README.md)
+
+本阶段 Intel macOS 源码版分组通过 110 项测试。用互斥锁阻塞八个工作线程，验证第九次提交和过早释放失败，解除阻塞后逐项收回。按示例打包后移除公开特征，比较报告 removed-trait 并以 3 退出。未运行远端 CI 或其他平台安装验收。
+
+```sh
+export PYTHONPATH=tests
+python3 -B -m unittest test_language_stage test_package_interface
+python3 -B -m unittest test_parallel test_task_group test_generic_vector test_vectors test_vector_outcomes
+python3 -B -m unittest test_release test_skill test_sdk_online.HistoricalSDKTests test_lsp test_formatter
+python3 -B -m unittest test_zh_systems test_sdk_responses.SDKResponses.test_custom_json_and_hooks
+```
+
 ## 0.189.0 · 中文项目跨包特征约束
 
 Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_trait_package`。使用锁定的离线包，分别验证中文和原生提供方。 [示例与说明](examples/zh-systems/README.md)

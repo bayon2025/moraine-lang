@@ -1,6 +1,6 @@
 # Moraine
 
-**本地开发版 0.185.0** 提供[泛型向量、跨模块特征、线程流水线和中文编辑器提示](examples/zh-systems/README.md)、[通用编程示例和同机基准](examples/systems/README.md)。使用仓库内的 `./moraine`，下方公网安装命令仍提供 0.163.0。
+**本地开发版 0.190.0** 提供[消息通道、异步任务、整数优先队列和跨包特征](examples/zh-systems/README.md)、[通用编程示例和同机基准](examples/systems/README.md)。使用仓库内的 `./moraine`，下方公网安装命令仍提供 0.163.0。
 
 **0.163.0 开发者预览** 支持独立 CLI 创建带公共中文响应函数的项目，附带与 SDK 同版本的专家技能。参见[Web 手册第 13 章](BACKEND-TUTORIAL.md#13-用中文函数定义自己的-json-响应01630)。
 

@@ -124,13 +124,26 @@ def inspect(archive,dependencies=()):
             for i in range(arity):
                 allowed=sorted({row[i] for row in choices})
                 domain=next((name for name,values in GENERIC_DOMAINS.items() if list(values)==allowed),None)
-                require(domain is not None,"unsupported generic domain")
+                # A trait may admit a strict subset of a numeric domain.
+                if domain is None:
+                    require(set(allowed)<=set(GENERIC_DOMAINS["number"]),"unsupported generic domain")
+                    domain="closed-numeric"
                 domains.append({"domain":domain,"types":allowed})
             product=list(itertools.product(*[d["types"] for d in domains]))
             require(product==[tuple(row) for row in choices],"unsupported incomplete generic domain")
             entries.append({"name":name,"generic_domains":domains,"instances":instances})
         api={"functions":entries,"types":[shape for _,shape in sorted(shapes.items())],
              "capabilities":{"declared":effects["declared"],"required":effects["required"]}}
+        # Omit empty metadata so pre-trait packages retain their fingerprints.
+        traits=modules.trait_exports[entry]
+        if traits:
+            require(len(traits)<=MAX_TYPES,"interface trait limit exceeded")
+            require(sum(len(m)*(1+len(impls)) for m,impls in traits.values())<=MAX_MEMBERS,
+                    "interface trait member limit exceeded")
+            api["traits"]={name:{"methods":methods,
+                "implementations":{ty:{method:target.text for method,target in bindings.items()}
+                                   for ty,bindings in impls.items()}}
+                for name,(methods,impls) in traits.items()}
         link_records=[]
         for path,pkg in sorted(graph.packages.items(),key=lambda item:item[0].relative_to(root).as_posix()):
             if path==root:continue
@@ -174,6 +187,30 @@ def compare(old,new):
     for identity in sorted(a.keys()&b.keys()):
         if a[identity]!=b[identity]:
             breaking.append({"kind":"changed-nominal-type","id":identity,"old":a[identity],"new":b[identity]})
+    a=left.get("traits",{});b=right.get("traits",{})
+    for name in sorted(a.keys()-b.keys()):breaking.append({"kind":"removed-trait","name":name})
+    for name in sorted(b.keys()-a.keys()):additions.append({"kind":"added-trait","name":name})
+    for name in sorted(a.keys()&b.keys()):
+        m=a[name]["methods"];n=b[name]["methods"]
+        for method in sorted(m.keys()-n.keys()):
+            breaking.append({"kind":"removed-trait-method","name":name,"method":method})
+        for method in sorted(n.keys()-m.keys()):
+            additions.append({"kind":"added-trait-method","name":name,"method":method})
+        for method in sorted(m.keys()&n.keys()):
+            if m[method]!=n[method]:
+                breaking.append({"kind":"changed-trait-result","name":name,"method":method,
+                                 "old":m[method],"new":n[method]})
+        x=a[name]["implementations"];y=b[name]["implementations"]
+        for ty in sorted(x.keys()-y.keys()):
+            breaking.append({"kind":"removed-trait-type","name":name,"type":ty})
+        # Additional types force downstream generic bodies to be checked again.
+        for ty in sorted(y.keys()-x.keys()):
+            review.append({"kind":"added-trait-type","name":name,"type":ty})
+        for ty in sorted(x.keys()&y.keys()):
+            for method in sorted(m.keys()&n.keys()):
+                if x[ty][method]!=y[ty][method]:
+                    review.append({"kind":"changed-trait-binding","name":name,"type":ty,
+                                   "method":method,"old":x[ty][method],"new":y[ty][method]})
     for field in ("declared","required"):
         x=set(left["capabilities"][field]);y=set(right["capabilities"][field])
         if y-x:breaking.append({"kind":"capability-broadened","contract":field,"capabilities":sorted(y-x)})

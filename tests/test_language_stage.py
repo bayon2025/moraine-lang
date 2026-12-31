@@ -163,3 +163,67 @@ class Stage(unittest.TestCase):
             self.cmd(CLI,'run','--project',app)
             path.write_text(src.replace('规则.', '未导入.'))
             self.cmd(CLI,'zh','lower','--project',app,path,code=1)
+
+    def test_interface_traits(self):
+        import json
+        def interface(path):
+            return json.loads(self.cmd(CLI,'package','interface',path).stdout)['interface']
+        code = (EX/'policy.mor').read_text()+'\npub fn other(x:i32)->bool {return x>0;}\n'
+        old = self.rules_archive(code.encode(),'1.0.0')
+        self.assertEqual(interface(old)['traits']['Rule']['methods']['twice'],'Self')
+        for i,(updated,section,kind) in enumerate([
+            (code.replace('pub trait','trait'),'breaking','removed-trait'),
+            (code.replace('fn twice(x:Self)->Self;','').replace('twice=signed_twice;','').replace(
+                'twice=unsigned_twice;',''),'breaking','removed-trait-method'),
+            (code.replace('impl i32 {valid=signed_valid; twice=signed_twice;}',''),'breaking','removed-trait-type'),
+            (code.replace('valid=signed_valid;', 'valid=other;'),'review','changed-trait-binding')
+        ],1):
+            new = self.rules_archive(updated.encode(),f'1.0.{i}')
+            report = json.loads(self.cmd(CLI,'package','compare',old,new,code=3 if section=='breaking' else 0).stdout)
+            self.assertIn(kind,{change['kind'] for change in report[section]})
+        exported = self.rules_archive((code+'pub fn twice_rule<T:Rule>(x:T)->T {return T.twice(x);}\n').encode(),'1.1.0')
+        func = next(f for f in interface(exported)['functions'] if f['name']=='twice_rule')
+        self.assertEqual(func['generic_domains'],[{'domain':'closed-numeric','types':['i32','u32']}])
+
+    def test_async_limits(self):
+        # Hold workers at a gate so the ninth submit and premature drop are deterministic.
+        src = self.root/'limits.c'
+        src.write_text('''#include "task.c"
+#include <assert.h>
+static pthread_mutex_t gate=PTHREAD_MUTEX_INITIALIZER;
+static uint32_t delayed(uint32_t v) {
+    pthread_mutex_lock(&gate);
+    pthread_mutex_unlock(&gate);
+    return v;
+}
+int main(void) {
+    uint32_t ch=moraine_task_channel_open(9),value=0,mask=0;
+    assert(ch);
+    assert(moraine_task_channel_wait(ch,&value)==2);
+    pthread_mutex_lock(&gate);
+    for(uint32_t i=0;i<8;i++)assert(!moraine_task_submit(delayed,i,ch));
+    assert(moraine_task_submit(delayed,8,ch)==4);
+    assert(moraine_task_channel_drop(ch)==4);
+    assert(!moraine_task_channel_close(ch));
+    assert(moraine_task_channel_receive(ch,&value)==2);
+    assert(moraine_task_submit(delayed,8,ch)==3);
+    pthread_mutex_unlock(&gate);
+    for(int i=0;i<8;i++) {
+        assert(!moraine_task_channel_wait(ch,&value));
+        assert(value<8);
+        mask|=1u<<value;
+    }
+    assert(mask==255);
+    assert(moraine_task_channel_wait(ch,&value)==3);
+    assert(!moraine_task_channel_drop(ch));
+    assert(!moraine_task_channel_open(0));
+    assert(!moraine_task_channel_open(4097));
+    uint32_t ids[32];
+    for(int i=0;i<32;i++)assert((ids[i]=moraine_task_channel_open(4096))!=0);
+    assert(!moraine_task_channel_open(1));
+    for(int i=0;i<32;i++)assert(!moraine_task_channel_drop(ids[i]));
+    return 0;
+}
+''')
+        self.cmd('cc','-std=c11','-pthread','-I',std.ROOT/'stdlib',src,'-o',self.root/'limits')
+        self.cmd(self.root/'limits')
