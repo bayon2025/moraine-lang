@@ -74,6 +74,9 @@ def report(graph, parsed, project):
                     for cap in IO[name]:mark(cap,t)
                 elif name.startswith('moraine_fs_') and t.origin==STD_MODULES['std:fs']:
                     mark('fs.directory',t)
+                    if name in ('moraine_fs_mkdir_arg','moraine_fs_move_arg','moraine_fs_copy_arg'):
+                        mark('args',t);mark('file.write',t)
+                        if name=='moraine_fs_copy_arg':mark('file.read',t)
                     if name=='moraine_fs_root_arg':mark('args',t)
                     if name=='moraine_fs_open_file':mark('file.read',t)
                     if name.startswith('moraine_fs_atomic_'):mark('file.write',t)

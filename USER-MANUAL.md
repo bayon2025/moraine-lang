@@ -1,5 +1,11 @@
 # Moraine 开发者使用手册
 
+## 通用编程开发版
+
+[分版教程与可运行示例](examples/systems/README.md)。下列能力仅在对应版本及后续开发版中可用。
+
+- 0.164.0 · 目录内复制、移动与建目录
+
 ## 0.163.0 · 公共响应与内置技能
 
 用 `moraine new reply-api --template zh-web --responses` 生成独立项目，在 `公共/响应.zh` 定义统一返回结构。也可使用 zh-admin 或 zh-shop。用 `moraine skill read response-example` 查看实际示例，`moraine skill show --json` 提供内置技能、资料索引与工具参数。具体操作见 [Web 手册第 13 章](BACKEND-TUTORIAL.md#13-用中文函数定义自己的-json-响应01630)。

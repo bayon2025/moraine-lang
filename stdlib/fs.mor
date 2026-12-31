@@ -144,3 +144,18 @@ pub fn atomic_write_chunk(transaction:i32, data:borrow [u8], count:u32)->outcome
     }
     return ok::<u32,u8>(count);
 }
+
+extern "C" fn moraine_fs_mkdir_arg(directory:i32,source:i32)->i32;
+pub fn mkdir_arg(directory:i32,source:i32)->i32 {
+    unsafe {return moraine_fs_mkdir_arg(directory,source);}
+}
+
+extern "C" fn moraine_fs_copy_arg(directory:i32,source:i32,target:i32)->i32;
+pub fn copy_arg(directory:i32,source:i32,target:i32)->i32 {
+    unsafe {return moraine_fs_copy_arg(directory,source,target);}
+}
+
+extern "C" fn moraine_fs_move_arg(directory:i32,source:i32,target:i32)->i32;
+pub fn move_arg(directory:i32,source:i32,target:i32)->i32 {
+    unsafe {return moraine_fs_move_arg(directory,source,target);}
+}

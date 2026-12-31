@@ -1,0 +1,12 @@
+import fs "std:fs";
+fn release(dir:i32)->unit {let ignored:i32=fs.close(dir);}
+export fn moraine_main(argc:i32)->i32 {
+    if argc!=6 {return 1;}
+    let dir:i32=fs.open_arg(1);
+    if dir<0 {return 2;}
+    defer release(dir);
+    if fs.copy_arg(dir,2,3)!=0 {return 3;}
+    if fs.move_arg(dir,3,4)!=0 {return 4;}
+    if fs.mkdir_arg(dir,5)!=0 {return 5;}
+    return 0;
+}

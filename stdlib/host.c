@@ -1,3 +1,6 @@
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
 #define _POSIX_C_SOURCE 200809L
 #define _XOPEN_SOURCE 700
 #ifdef __APPLE__
@@ -1328,4 +1331,69 @@ int main(int argc, char **argv) {
     }
     if (fflush(stdout) && !result) return 5;
     return result;
+}
+
+static const char *fs_leaf(int32_t index) {
+    const char *s = argument(index);
+    return s && *s && !strchr(s,'/') && strcmp(s,".") && strcmp(s,"..") &&
+        strncmp(s,".moraine-stage-",15) && strlen(s)<=FS_COMPONENT ? s : NULL;
+}
+
+int32_t moraine_fs_mkdir_arg(int32_t dir, int32_t name) {
+    struct directory_slot *d=directory(dir);
+    const char *s=fs_leaf(name);
+    if (!d || !s) return FS_INVALID;
+    return mkdirat(dirfd(d->dir),s,0700) ? fs_error(errno) : 0;
+}
+
+int32_t moraine_fs_move_arg(int32_t dir,int32_t from,int32_t to) {
+    struct directory_slot *d=directory(dir);
+    const char *src=fs_leaf(from), *dst=fs_leaf(to);
+    if (!d || !src || !dst) return FS_INVALID;
+    int parent=dirfd(d->dir);
+    struct stat st;
+    if (fstatat(parent,src,&st,AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode)) return FS_INVALID;
+#ifdef __APPLE__
+    return renameatx_np(parent,src,parent,dst,RENAME_EXCL) ? fs_error(errno) : 0;
+#elif defined(__linux__)
+    return renameat2(parent,src,parent,dst,RENAME_NOREPLACE) ? fs_error(errno) : 0;
+#else
+    return FS_IO;
+#endif
+}
+
+int32_t moraine_fs_copy_arg(int32_t dir,int32_t from,int32_t to) {
+    struct directory_slot *d=directory(dir);
+    const char *src=fs_leaf(from);
+    if (!d || !src || !fs_leaf(to)) return FS_INVALID;
+    struct stat st,opened;
+    int parent=dirfd(d->dir);
+    if (fstatat(parent,src,&st,AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode)) return FS_INVALID;
+    if (st.st_size>ATOMIC_MAX) return FS_LIMIT;
+    int fd=openat(parent,src,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+    if (fd<0) return fs_error(errno);
+    if (fstat(fd,&opened) || !same_version(&st,&opened)) {close(fd);return FS_CHANGED;}
+    int32_t txn=moraine_fs_atomic_begin(dir,to);
+    if (txn<0) {close(fd);return txn;}
+    struct atomic_slot *a=atomic_lookup(txn);
+    char buf[16384];
+    while (a->count<(size_t)st.st_size) {
+        ssize_t n=read(fd,buf,sizeof buf);
+        if (n<0 && errno==EINTR) continue;
+        if (n<=0 || n+ a->count>ATOMIC_MAX) goto fail;
+        for (ssize_t i=0;i<n;) {
+            ssize_t wrote=write(a->fd,buf+i,n-i);
+            if (wrote<0 && errno==EINTR) continue;
+            if (wrote<=0) goto fail;
+            i+=wrote;
+        }
+        a->count+=n;
+    }
+    if (fstat(fd,&opened) || !same_version(&st,&opened)) goto fail;
+    close(fd);
+    return moraine_fs_atomic_commit(txn);
+fail:
+    close(fd);
+    moraine_fs_atomic_abort(txn);
+    return FS_IO;
 }
