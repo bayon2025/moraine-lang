@@ -252,3 +252,7 @@ prepare_zh schedule '["task.parallel"]'
 ## 0.201.0 泛型容器
 
 运行 `./moraine zh run examples/zh-systems/generic-owner.zh`。[示例](generic-owner.zh)使用整数类型约束，检查长整数装盒后保留 -9，无符号整数优先队列先取出 2。成功时静默退出。
+
+## 0.202.0 容器错误传播
+
+运行 `./moraine zh run examples/zh-systems/try-owner.zh`。[示例](try-owner.zh)先检查准备队列失败时收到原错误码 7，再检查正常分支，输出 -2。

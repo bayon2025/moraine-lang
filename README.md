@@ -1,5 +1,7 @@
 # Moraine
 
+**0.202.0 泛型容器与错误传播**。独占盒和优先队列支持整数泛型，调用方可以用 `尝试` 接收成功值。[泛型示例](examples/zh-systems/generic-owner.zh) · [错误处理示例](examples/zh-systems/try-owner.zh) · [手册第 18 章](https://bayon2025.github.io/moraine-lang/web.html#ch18)
+
 **0.200.0 有界任务调度**。用 `调度任务` 提交超过 8 个异步计算任务，也可以在编辑器中重命名锁定包的导入别名。[中文示例](examples/zh-systems/schedule.zh) · [手册第 17 章](https://bayon2025.github.io/moraine-lang/web.html#ch17)
 
 **0.198.0 网络安装改进**。SDK 和扩展下载可复用 HTTPS 连接，握手或读取超时后自动重试一次。[升级与恢复](https://bayon2025.github.io/moraine-lang/web.html#ch16)
@@ -8,15 +10,15 @@
 
 **自 0.196.0 起** 支持通过结果移交独占盒和优先队列。在仓库根目录运行 `./moraine zh run examples/zh-systems/transfer.zh`，预期输出 `-2`。见[中文示例](examples/zh-systems/transfer.zh)。
 
-**开发者预览版 0.200.0** 提供[异步取消、独占容器、跨包导航和工程检查](examples/zh-systems/README.md)、[通用编程示例和同机基准](examples/systems/README.md)。
+**开发者预览版 0.202.0** 提供[异步取消、独占容器、跨包导航和工程检查](examples/zh-systems/README.md)、[通用编程示例和同机基准](examples/systems/README.md)。
 
 **0.163.0 开发者预览** 支持独立 CLI 创建带公共中文响应函数的项目，附带与 SDK 同版本的专家技能。参见[Web 手册第 13 章](BACKEND-TUTORIAL.md#13-用中文函数定义自己的-json-响应01630)。
 
 **[0.162.0 独立 MySQL 部署](https://bayon2025.github.io/moraine-lang/web.html#ch12)** 支持中文后台在本机 Socket 和线上 MySQL TCP/TLS 之间切换，提供部署前配置检查和数据库就绪探测。
 
-0.200.0 提供签名源码 SDK 和 Web 0.14.0。由 0.198.0 或更早版本升级，请重新运行[网络安装命令](INSTALL.md#网络安装)。[在线手册第 11 章](https://bayon2025.github.io/moraine-lang/web.html#ch11)介绍升级、回退和新功能。
+0.202.0 提供签名源码 SDK 和 Web 0.14.0。由 0.200.0 或更早版本升级，请重新运行[网络安装命令](INSTALL.md#网络安装)。[在线手册第 11 章](https://bayon2025.github.io/moraine-lang/web.html#ch11)介绍升级、回退和新功能。
 
-开发者预览版 0.200.0 支持中文团队工作台、多团队授权、账号令牌轮换、16 MiB 文件传输和原生 API 导出。在线安装后运行 `moraine doctor --web` 检查工具，准备 Oracle MySQL 8 和 Nginx 后运行 `moraine web office-demo`。详见 [Web 手册第 10 章](BACKEND-TUTORIAL.md)。[在线阅读](https://bayon2025.github.io/moraine-lang/web.html#ch10)
+开发者预览版 0.202.0 支持中文团队工作台、多团队授权、账号令牌轮换、16 MiB 文件传输和原生 API 导出。在线安装后运行 `moraine doctor --web` 检查工具，准备 Oracle MySQL 8 和 Nginx 后运行 `moraine web office-demo`。详见 [Web 手册第 10 章](BACKEND-TUTORIAL.md)。[在线阅读](https://bayon2025.github.io/moraine-lang/web.html#ch10)
 
 **0.161.0 新功能**：成员调动、移除归还名额、成员操作审计、小附件目录。安装后运行 `moraine web office-demo`，按[后端手册第 10 章](BACKEND-TUTORIAL.md#10-中文团队工作台01590)体验。Intel Mac（macOS 13+）现可[独立安装](https://bayon2025.github.io/moraine-lang/portable.html)，无需自行安装 Python、Clang 或 OpenSSL；新版独立安装入口自动配置 zsh 的稳定命令路径，代码工坊与系统终端共用一次安装。Apple Silicon 与 Linux x86_64 的独立包尚待实机验证。源码 SDK 三平台入口仍保留。
 
@@ -37,9 +39,9 @@ moraine add orm
 
 **第一次开发后端？** 直接阅读[从零开发后端 API](BACKEND-TUTORIAL.md)：安装、中文接口、MySQL 模型、登录、分页、事务和本机 HTTPS。
 
-Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.200.0** is a developer SDK preview, not a stable language release or a production operating system.
+Moraine is an experimental, statically typed systems programming language. Its Python compiler emits LLVM IR for native programs and a small i386 kernel/user-space demo. Version **0.202.0** is a developer SDK preview, not a stable language release or a production operating system.
 
-Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.200.0 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
+Moraine 是一款实验性的静态类型系统语言。编译器以 Python 实现，直接生成 LLVM IR；可以写原生命令行工具、处理二进制文件，或在 QEMU 里研究一个小内核。**0.202.0 是开发者 SDK 预览版**，不是稳定的语言规格，也不是生产级操作系统。
 
 使用 `moraine web admin-demo` 运行本机 MySQL 团队管理 API，或用 `moraine new admin --template zh-admin` 创建项目。[登录、权限和事务示例](examples/web/README.md#中文团队管理后台)
 
@@ -128,8 +130,8 @@ Expected output includes `Moraine SDK ready` and `PASS starter-output`. The SDK 
 ```sh
 python3 -m unittest discover -s tests -v
 out="$(mktemp -d)"
-./moraine release build -o "$out/moraine-0.200.0-sdk.tar.gz"
-./moraine release verify "$out/moraine-0.200.0-sdk.tar.gz"
+./moraine release build -o "$out/moraine-0.202.0-sdk.tar.gz"
+./moraine release verify "$out/moraine-0.202.0-sdk.tar.gz"
 ```
 
 The offline SDK has a strict file list and an internal SHA-256 manifest. It does not bundle Python, LLVM, GNU tools or QEMU. See [third-party tooling](THIRD_PARTY_NOTICES.md). Verification checks integrity against the manifest, not who published the archive. Use a trusted source for the archive's outer checksum.

@@ -1,5 +1,13 @@
 # Validation ledger / 验证记录
 
+## 0.202.0 · 中文容器错误传播
+
+Intel macOS 本机通过以下 12 项测试，包含推断与显式标注、移动具名结果、错误码 7 传播、类型冲突拒绝和泛型调用组合。编辑器 3 项测试通过。跨平台结果见本次提交的 CI。
+
+```sh
+PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_try_owners test_try_result test_ownership_flow test_language_stage.Stage.test_generic_owners test_language_stage.Stage.test_container_transfer test_language_stage.Stage.test_try_generic_container
+```
+
 ## 0.201.0 · 整数泛型容器
 
 Intel macOS 本地运行 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_generic_owners test_generic_vector test_vector_outcomes`，10 项通过。覆盖跨模块两类容器的 16 个整数实例、格式化、浮点约束拒绝、类型混用及缺少移动。

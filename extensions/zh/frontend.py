@@ -1012,7 +1012,8 @@ class Frontend:
         inferred=self.call_type(rhs[1:] if attempt else rhs)
         if attempt:
             inferred=inferred[2:inferred.index(",")] if inferred[:1]==["结果"] else []
-            if len(inferred)!=1 and not (len(inferred)==3 and inferred[1]=="."):inferred=[]
+            container=len(inferred)==4 and inferred[0] in CONTAINER_TYPES and inferred[1]=="<" and inferred[3]==">"
+            if not container and len(inferred)!=1 and not (len(inferred)==3 and inferred[1]=="."):inferred=[]
         if inferred:
             annotation=[Tok(v,first.row,first.col,first.end) for v in inferred]
             line.tokens=line.tokens[:line.i]+[Tok(":",eq.row,eq.col,eq.end)]+annotation+line.tokens[line.i:]
@@ -2245,10 +2246,14 @@ class Frontend:
                 if line.peek().text in ("优先队列","独占盒"):
                     if t.text!="设":raise ZhError(t,"独占资源必须使用设")
                     marker=line.take();kind=line.option_type()[1]
+                    native=CONTAINER_TYPES[marker.text]+"_"+kind[0]
                     eq=line.need("=")
-                    if line.accept("移动"):
+                    attempt=line.accept("尝试")
+                    if attempt:
+                        init=[(":",colon),(native,marker),("=",eq),("try",attempt)]+line.expr()
+                    elif line.accept("移动"):
                         src=line.name()
-                        if self.binding_kind(src.text)!=CONTAINER_TYPES[marker.text]+"_"+kind[0]:raise ZhError(src,"资源类型不匹配")
+                        if self.binding_kind(src.text)!=native:raise ZhError(src,"资源类型不匹配")
                         init=[("=",eq),("move",src),(encoded(src.text),src)]
                     else:
                         ctor=line.need(marker.text)
@@ -2256,7 +2261,7 @@ class Frontend:
                         line.need("(");line.need(")")
                         init=[("=",eq),(CONTAINER_TYPES[marker.text]+"::<"+kind[0]+">()",ctor)]
                     line.done()
-                    self.frames[-1][name.text]=CONTAINER_TYPES[marker.text]+"_"+kind[0];self.has_text=True
+                    self.frames[-1][name.text]=native;self.has_text=True
                     parts=[("using",t),(encoded(name.text),name)]
                     self.out.emit(depth,parts+init+[(";",t)]+([(comment.text,comment)] if comment else []))
                     continue

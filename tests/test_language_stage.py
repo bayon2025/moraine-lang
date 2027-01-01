@@ -373,6 +373,41 @@ int main(void) {
             bad.write_text(code)
             self.cmd(CLI,'zh','check',bad,code=1)
 
+    def test_try_owners(self):
+        src=(EX/'try-owner.zh').read_text()
+        path=self.root/'unwrap.zh'
+        bind='设 队列 = 尝试 准备队列(允许)'
+        named='设 待取: 结果<优先队列<整数>, 字节> = 准备队列(允许)\n    设 队列: 优先队列<整数> = 尝试 移动 待取'
+        for variant in (src,src.replace(bind,named),
+                        src.replace('优先队列','独占盒').replace('优先入队','写入盒').replace('取最小','取出盒')):
+            path.write_text(variant)
+            self.assertEqual(self.cmd(CLI,'zh','run',path).stdout,b'-2\n')
+        for bad in (src.replace(bind,named+'\n    匹配 移动 待取\n        成功 另一个\n            返回 取最小(另一个)\n        失败 原因\n            返回 失败(原因)'),
+                    src.replace('设 队列 =','设 队列: 独占盒<整数> ='),
+                    src.replace('设 队列 =','设 队列: 优先队列<长整数> ='),
+                    src.replace('结果<整数, 字节>','结果<整数, 整数>'),
+                    src.replace('取最小','取末元素')):
+            path.write_text(bad)
+            self.cmd(CLI,'zh','check',path,code=1)
+
+    def test_try_generic_container(self):
+        prefix=(EX/'generic-owner.zh').read_text().split('函数 主()')[0]
+        source=prefix+"""函数 最小(甲: 整数, 乙: 整数) 返回 结果<整数, 字节>
+    设 队列: 优先队列<整数> = 尝试 排队::<整数>(甲, 乙)
+    返回 取最小(队列)
+
+函数 主() 返回 整数
+    匹配 最小(4, -3)
+        成功 结果值
+            输出 结果值
+            返回 0
+        失败 错误
+            返回 1
+"""
+        path=self.root/'combined.zh'
+        path.write_text(source)
+        self.assertEqual(self.cmd(CLI,'zh','run',path).stdout,b'-3\n')
+
     def test_generic_owners(self):
         self.cmd(CLI,'zh','run',EX/'generic-owner.zh')
         lib=self.root/'factory.mor'
