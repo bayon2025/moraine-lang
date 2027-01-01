@@ -73,12 +73,15 @@ MEMBERS = {
                       "编码无符号长整数":"integer_u64"},
 }
 
+CONTAINER_NATIVE={prefix+"_"+v[4:] for prefix in CONTAINER_TYPES.values()
+                  for v in VECTOR_NATIVE if v!="vec_string_utf8"}
+
 def result_owner(parts):
     ty="".join(x[0] for x in parts)
     match=re.fullmatch(r"outcome<([^,]+),(?:u8|zh_[0-9a-f]+\.[A-Za-z_][A-Za-z0-9_]*)>",ty)
     if not match:return None
     good=match[1]
-    return good if good in OWNERS.values() or good in VECTOR_NATIVE or re.fullmatch(r"zh_[0-9a-f]+\.[A-Za-z_][A-Za-z0-9_]*",good) else None
+    return good if good in OWNERS.values() or good in VECTOR_NATIVE or good in CONTAINER_NATIVE or re.fullmatch(r"zh_[0-9a-f]+\.[A-Za-z_][A-Za-z0-9_]*",good) else None
 WORDS=set(TYPES)|set(VECTORS)|{"扩为无符号长整数","文本","导入","借用","函数","模块","公开","可变","字节串","切片","设","常量","令","若","否则","当","返回","输出","真","假","参数数量","参数匹配","参数文本有效","结果","匹配","成功","失败","字节数","追加文本","追加参数文本","移动","元素数","追加元素","取末元素","向量","转入文本","取出文本","情形","尝试","且","或","跳出","继续"}
 PUNCT=str.maketrans("（）［］，：＝＋－＊／％＜＞！；","()[],:=+-*/%<>!;")
 NUMBER=re.compile(r'[0-9]+\.[0-9]+(?:[eE][+-]?[0-9]+)?(?:f32|f64)?|[0-9]+(?:[iu](?:8|16|32|64))?')
@@ -260,6 +263,12 @@ class Line:
     def result_payloads(self):
         owned=False
         if self.peek().text=="向量":yes=self.vector_type();owned=True
+        elif self.peek().text in CONTAINER_TYPES:
+            marker=self.take()
+            item,arg=self.option_type()[1]
+            native=CONTAINER_TYPES[marker.text]+"_"+item
+            if native not in CONTAINER_NATIVE:raise ZhError(arg,"容器元素仅支持固定宽度整数")
+            yes=(native,marker);owned=True
         elif self.peek().text in OWNERS:
             owner=self.take();yes=(OWNERS[owner.text],owner);owned=True
         elif self.peek().text in self.aliases:
@@ -388,9 +397,9 @@ class Line:
         elif t.text in VECTOR_OPS and self.peek().text=="(":
             self.need("(");name=self.name()
             kind=self.binding_kind(name.text)
-            if isinstance(kind,str) and kind.startswith("独占盒:"):
+            if isinstance(kind,str) and kind.startswith("box_"):
                 if t.text not in ("写入盒","读取盒","取出盒"):raise ZhError(name,"需要独占盒操作")
-            elif isinstance(kind,str) and kind.startswith("优先队列:"):
+            elif isinstance(kind,str) and kind.startswith("priority_"):
                 if t.text not in ("元素数","优先入队","取最小"):raise ZhError(name,"优先队列禁止普通向量操作")
             elif kind not in VECTOR_NATIVE:raise ZhError(name,"需要具名拥有向量")
             out=[(VECTOR_OPS[t.text],t),("(",t),(encoded(name.text),name)]
@@ -2239,7 +2248,7 @@ class Frontend:
                     eq=line.need("=")
                     if line.accept("移动"):
                         src=line.name()
-                        if self.binding_kind(src.text)!=marker.text+":"+kind[0]:raise ZhError(src,"资源类型不匹配")
+                        if self.binding_kind(src.text)!=CONTAINER_TYPES[marker.text]+"_"+kind[0]:raise ZhError(src,"资源类型不匹配")
                         init=[("=",eq),("move",src),(encoded(src.text),src)]
                     else:
                         ctor=line.need(marker.text)
@@ -2247,7 +2256,7 @@ class Frontend:
                         line.need("(");line.need(")")
                         init=[("=",eq),(CONTAINER_TYPES[marker.text]+"::<"+kind[0]+">()",ctor)]
                     line.done()
-                    self.frames[-1][name.text]=marker.text+":"+kind[0];self.has_text=True
+                    self.frames[-1][name.text]=CONTAINER_TYPES[marker.text]+"_"+kind[0];self.has_text=True
                     parts=[("using",t),(encoded(name.text),name)]
                     self.out.emit(depth,parts+init+[(";",t)]+([(comment.text,comment)] if comment else []))
                     continue

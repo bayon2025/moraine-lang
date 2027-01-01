@@ -252,6 +252,77 @@ int main(void) {
             bad.write_text(code)
             self.cmd(CLI,'zh','check',bad,code=1)
 
+    def test_container_transfer(self):
+        source = EX/'transfer.zh'
+        self.assertEqual(self.cmd(CLI,'zh','run',source).stdout,b'-2\n')
+        bad = self.root/'transfer.zh'
+        for before,after in [
+            ('成功(移动 容器)','成功(容器)'),
+            ('匹配 转交(移动 原件)','设 已转: 结果<独占盒<长整数>, 字节> = 转交(移动 原件)\n    匹配 转交(移动 原件)'),
+            ('结果<独占盒<长整数>', '结果<独占盒<整数>'),
+            ('结果<优先队列<整数>', '结果<独占盒<整数>'),
+            ('取出盒(接手)', '取最小(接手)'),
+            ('取最小(待办)', '取末元素(待办)'),
+            ('优先队列<整数>', '优先队列<布尔>'),
+        ]:
+            with self.subTest(after=after):
+                bad.write_text(source.read_text().replace(before,after,1))
+                self.cmd(CLI,'zh','check',bad,code=1)
+
+    def test_container_widths(self):
+        factories,checks = [],[]
+        for prefix,put,take in [('box','box_set','box_take'),('priority','heap_push','heap_take')]:
+            for sign in 'iu':
+                for width in (8,16,32,64):
+                    ty = sign+str(width)
+                    kind = prefix+'_'+ty
+                    val = (str(2**width-1) if sign=='u' else '-7')+ty
+                    factories.append(f"""fn make_{kind}()->outcome<{kind},u8>{{
+    using b={prefix}::<{ty}>();
+    if !{put}(b,{val}){{return err::<{kind},u8>(1u8);}}
+    return ok::<{kind},u8>(move b);
+}}""")
+                    checks.append(f"""using r_{kind}=make_{kind}();
+match move r_{kind}{{
+    ok(v){{match {take}(v){{ok(n){{if n!={val}{{return 1;}}}}err(e){{return 2;}}}}}}
+    err(e){{return 3;}}
+}}""")
+        app = self.root/'width.mor'
+        app.write_text('\n'.join(factories+['export fn main()->i32 {']+checks+['return 0;}']))
+        binary = self.root/'width'
+        self.cmd(CLI,'build',app,'-o',binary)
+        self.cmd(binary)
+
+    def test_container_module(self):
+        lib = self.root/'producer.mor'
+        lib.write_text("""pub fn make(fail:bool)->outcome<box_u64,u8>{
+    using b=box::<u64>();
+    if !box_set(b,18446744073709551615u64){return err::<box_u64,u8>(1u8);}
+    if fail{return err::<box_u64,u8>(2u8);}
+    return ok::<box_u64,u8>(move b);
+}""")
+        app = self.root/'main.mor'
+        app.write_text("""import producer "producer.mor";
+export fn main()->i32 {
+    using a=producer.make(true);
+    match move a{ok(v){return 1;}err(e){if e!=2u8{return 2;}}}
+    using b=producer.make(false);
+    match move b{
+        ok(v){match box_take(v){
+            ok(n){if n!=18446744073709551615u64{return 3;}return 0;}
+            err(e){return 4;}
+        }}
+        err(e){return 5;}
+    }
+}""")
+        binary = self.root/'transfer'
+        self.cmd(CLI,'build',app,'-o',binary)
+        self.cmd(binary)
+        for op in ('vec_take(v)','heap_take(v)','v[0u32]'):
+            app_bad = self.root/'bad.mor'
+            app_bad.write_text(app.read_text().replace('box_take(v)',op))
+            self.cmd(CLI,'check',app_bad,code=1)
+
     def test_navigation(self):
         import json
         from moraine_lsp import Server,position

@@ -1,5 +1,18 @@
 # Validation ledger / 验证记录
 
+## 0.196.0 · 跨函数容器
+
+Intel macOS 本地分组通过 61 项 Python 测试（含单独运行的整数宽度测试）和 3 项编辑器测试。另用离线安装器在临时管理目录安装 SDK，从仓库外运行随包的 [transfer.zh](examples/zh-systems/transfer.zh)，输出 `-2`。未进行本版远端 CI、公开签名或发布。
+
+```sh
+export PYTHONPATH=tests
+python3 -B -m unittest test_language_stage test_vector_outcomes test_ownership_flow test_try_result test_generic_vector test_vectors test_text_vector
+python3 -B -m unittest test_skill test_release test_sdk_online.HistoricalSDKTests
+(cd editors/vscode && npm test)
+```
+
+覆盖两类容器各八种整数、中文结果参数转交、跨模块成功与失败路径、移动后再用、窄化和容器种类混用。裸容器参数、共享引用及跨平台运行不在本次验证范围。
+
 ## 0.195.0 · 锁定工程只读检查
 
 Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_audit`。核对中文生成入口、依赖、权限与测试用例数量，不运行程序。 [示例与说明](examples/zh-systems/README.md)

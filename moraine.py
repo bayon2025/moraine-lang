@@ -39,7 +39,8 @@ OUTCOME = 'outcome'
 # These leaf descriptors all own one allocation, and share stack unpack,
 # exact element type and deterministic free semantics. Maps/fixed allocations
 # remain outside the affine result family until separately verified.
-RESULT_OWNER_KINDS = VECTOR_OWNERS|{'string_utf8'}
+CONTAINER_RESULTS = frozenset(prefix+'_'+item for prefix in ('box','priority') for item in VECTOR_TYPES)
+RESULT_OWNER_KINDS = VECTOR_OWNERS|CONTAINER_RESULTS|{'string_utf8'}
 def constructor_type(name):
     parts=name.split('$result$',1)
     if len(parts)!=2 or parts[0] not in ('ok','err'):return None
@@ -80,7 +81,7 @@ HOST_TEXT = {
 }
 CHANNELS={'task_cancelled':0,'channel_cancel':1,'channel_timeout':2,'channel_wait':1,'channel_open':1,'channel_send':2,'channel_receive':1,'channel_close':1,'channel_drop':1}
 BUILTINS = set(CHANNELS) | {'to_f32','to_f64','to_i32','to_u32','cstr','argv_at','null_ptr','slice','len','widen_u32','widen_u64','narrow_u32','narrow_u8','widen_i32','unsafe_view_i16','ptr_aligned_i16','buffer_ok','vec_u8','vec_i32','vec_u32','map_u32_u32','map_utf8_u32','map_put','map_get','map_remove','map_clear','map_next','map_key','set_insert','string_utf8','str_append','str_append_slice','str_scalars','str_clear','vec_contains','vec_remove_at','map_contains','box_get','box_set','box_take','heap_push','heap_take','vec_push','vec_pop','vec_take','textvec_push_move','textvec_pop_move','textvec_at_len','textvec_copy_at','textvec_replace_move','textvec_payload_capacity','vec_reserve','vec_clear','vec_capacity','parallel2','parallel_map','parallel_until','parallel_pipe','task_submit','task_first','task_second','ok','err'}
-BUILTINS |= VECTOR_OWNERS
+BUILTINS |= VECTOR_OWNERS | CONTAINER_RESULTS
 RESERVED = {'fn','extern','export','let','var','if','else','while','break','continue','return','unsafe','true','false','struct','enum','import','pub','defer','using','move','alloc_u8','borrow','mut','match','try',OUTCOME} | set(TYPES) | BUILTINS
 
 @dataclass

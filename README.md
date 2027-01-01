@@ -1,5 +1,7 @@
 # Moraine
 
+**本地开发版 0.196.0** 支持通过结果移交独占盒和优先队列。在仓库根目录运行 `./moraine zh run examples/zh-systems/transfer.zh`，预期输出 `-2`。见[中文示例](examples/zh-systems/transfer.zh)。
+
 **开发者预览版 0.195.0** 提供[异步取消、独占容器、跨包导航和工程检查](examples/zh-systems/README.md)、[通用编程示例和同机基准](examples/systems/README.md)。
 
 **0.163.0 开发者预览** 支持独立 CLI 创建带公共中文响应函数的项目，附带与 SDK 同版本的专家技能。参见[Web 手册第 13 章](BACKEND-TUTORIAL.md#13-用中文函数定义自己的-json-响应01630)。
