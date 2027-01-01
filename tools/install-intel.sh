@@ -7,16 +7,16 @@ export PATH
 [ "$#" = 0 ] || { echo "Usage: install-intel.sh (no arguments)" >&2; exit 2; }
 [ "$(uname -s)-$(uname -m)" = Darwin-x86_64 ] || { echo "Intel Mac only" >&2; exit 1; }
 [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 13 ] || { echo "macOS 13+ required" >&2; exit 1; }
-version=0.195.0
+version=0.197.0
 root=$HOME/.local/share/moraine/portable
 dest=$root/$version/sdk
 install_base() (
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     trap 'exit 1' HUP INT TERM
-    curl -qfsS --proto '=https' --tlsv1.2 --max-time 90 --max-filesize 65536 https://bayon2025.github.io/moraine-lang/install-portable-0.195.0.sh -o "$work/install.sh"
+    curl -qfsS --proto '=https' --tlsv1.2 --max-time 90 --max-filesize 65536 https://bayon2025.github.io/moraine-lang/install-portable-0.197.0.sh -o "$work/install.sh"
     hash=$(shasum -a 256 "$work/install.sh" | awk '{print $1}')
-    [ "$hash" = e2477e52f8719e03c55bf12268da0eddf2af186eb7af7f1b4cfbb81a28d8a33f ] || { echo "Signed base installer digest mismatch" >&2; exit 1; }
+    [ "$hash" = fc4ec9f4115195e9d05d4c0e4b04ac1a55a1aa517a890d605a84169a40fd3132 ] || { echo "Signed base installer digest mismatch" >&2; exit 1; }
     /bin/sh "$work/install.sh"
 )
 if [ ! -x "$dest/bin/moraine" ]; then install_base; fi
@@ -38,7 +38,7 @@ cli=$root/$target/bin/moraine
 current=$root/current
 if [ -L "$current" ]; then
   previous=$(readlink "$current")
-  [ "$previous" = "$target" ] || [ "$previous" = "0.161.0/sdk" ] || [ "$previous" = "0.162.0/sdk" ] || [ "$previous" = "0.163.0/sdk" ] || { echo "Another portable SDK is selected; no change made." >&2; exit 1; }
+  [ "$previous" = "$target" ] || [ "$previous" = "0.161.0/sdk" ] || [ "$previous" = "0.162.0/sdk" ] || [ "$previous" = "0.163.0/sdk" ] || [ "$previous" = "0.195.0/sdk" ] || { echo "Another portable SDK is selected; no change made." >&2; exit 1; }
 elif [ -e "$current" ]; then
   echo "Existing portable/current is not a Moraine link; no change made." >&2; exit 1
 fi

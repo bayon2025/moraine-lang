@@ -1,5 +1,19 @@
 # Validation ledger / 验证记录
 
+## 0.197.0 · 单任务协作取消
+
+Intel macOS 本地分组通过 44 项 Python 测试和 3 项编辑器测试。两个任务共用信箱，只取消一个，另一个正常完成。验证运行中重复请求、取消后暂占容量、禁止提前释放、拒绝过期编号、128 次槽位复用、缺失权限和纯工作函数限制。C11 严格警告检查通过。远端平台结果以该提交的 GitHub Actions 为准。
+
+```sh
+export PYTHONPATH=tests
+python3 -B -m unittest test_language_stage test_parallel
+python3 -B -m unittest test_online_site test_release test_skill test_sdk_online.HistoricalSDKTests test_capabilities
+cc -std=c11 -Wall -Wextra -Werror -pthread -fsyntax-only stdlib/task.c
+(cd editors/vscode && npm test)
+```
+
+[运行示例](examples/zh-systems/README.md)需要声明 `task.parallel`。0.196.0 的容器改动随本次发行一起提供。
+
 ## 0.196.0 · 跨函数容器
 
 Intel macOS 本地分组通过 61 项 Python 测试（含单独运行的整数宽度测试）和 3 项编辑器测试。另用离线安装器在临时管理目录安装 SDK，从仓库外运行随包的 [transfer.zh](examples/zh-systems/transfer.zh)，输出 `-2`。未进行本版远端 CI、公开签名或发布。

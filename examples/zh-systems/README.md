@@ -221,3 +221,14 @@ prepare_zh cancel '["task.parallel"]'
 ## 0.196.0 转交独占盒和优先队列
 
 运行 `./moraine zh run examples/zh-systems/transfer.zh`，输出 `-2`。在[示例](transfer.zh)中，创建盒返回拥有结果，转交函数接收整个结果并再次移动，匹配成功后才能取出值。优先队列返回后仍保留堆序。尝试把 `取最小(待办)` 改为 `取末元素(待办)`，编译器会拒绝这次普通向量操作。
+
+## 0.197.0 单任务取消
+
+先执行本页开头的 `prepare_zh` 函数定义，再运行以下命令。
+
+```sh
+prepare_zh single-cancel '["task.parallel"]'
+./moraine run --project "$app"
+```
+
+[示例](single-cancel.zh)启动一个轮询取消状态的长任务，同时提交平方计算。它检查信箱只收到 49，排空后还能发送消息，成功时静默退出。实际业务中请把取消检查放在分批处理数据的循环里，避免空转。

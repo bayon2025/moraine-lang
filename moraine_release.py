@@ -28,6 +28,7 @@ VERSION_RE=re.compile(r'[0-9]{1,4}\.[0-9]{1,4}(?:\.[0-9]{1,4})?\Z')
 REQUIRED=frozenset("""
 examples/zh-systems/box.zh
 examples/zh-systems/transfer.zh
+examples/zh-systems/single-cancel.zh
 examples/zh-systems/queue.zh
 examples/zh-systems/cancel.zh
 examples/zh-systems/provider.zh

@@ -228,6 +228,77 @@ int main(void) {
         self.cmd('cc','-std=c11','-pthread','-I',std.ROOT/'stdlib',src,'-o',self.root/'limits')
         self.cmd(self.root/'limits')
 
+    def test_single_cancel(self):
+        app,_ = self.project('single',(EX/'single-cancel.zh').read_text(),['task.parallel'])
+        self.cmd(CLI,'run','--project',app)
+        bad = self.root/'bad.mor'
+        for expr in ['task_cancel(1)', 'task_cancel()', 'task_start(1u32,2u32,3u32)',
+                     'task_start(work,1,2u32)']:
+            bad.write_text('fn work(x:u32)->u32{return x;} export fn main()->i32{let y:i32='+expr+';return 0;}')
+            self.cmd(CLI,'check',bad,code=1)
+
+    def test_ticket_permissions(self):
+        import json
+        app = self.root/'tasks'
+        self.cmd(CLI,'project','init','--name','tasks','--project',app)
+        (app/'moraine.json').write_text(json.dumps(dict(version=1,name='tasks',entry='main.mor',capabilities=[])))
+        src=app/'main.mor'
+        start='match task_start(work,1u32,1u32){ok(id){return 0;}err(e){return 1;}}'
+        for body in [start,'return task_cancel(1u32);']:
+            src.write_text('fn work(x:u32)->u32{return x;} export fn main()->i32{'+body+'}')
+            self.assertIn(b'missing capabilities: task.parallel',self.cmd(CLI,'project','lock','--project',app,code=1).stderr)
+            report=json.loads(self.cmd(CLI,'project','capabilities','--project',app).stdout)
+            self.assertEqual(report['missing'],['task.parallel'])
+        src.write_text('fn work(x:u32)->u32{let r:i32=task_cancel(x);return x;} export fn main()->i32{'+start+'}')
+        self.assertIn(b'parallel worker',self.cmd(CLI,'check',src,code=1).stderr)
+
+    def test_ticket_lifetime(self):
+        src = self.root/'ticket.c'
+        src.write_text("""#include "task.c"
+#include <assert.h>
+static pthread_mutex_t gate=PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t changed=PTHREAD_COND_INITIALIZER;
+static int ready,go;
+static uint32_t worker(uint32_t v) {
+    pthread_mutex_lock(&gate);
+    ready++;
+    pthread_cond_broadcast(&changed);
+    while(!go)pthread_cond_wait(&changed,&gate);
+    pthread_mutex_unlock(&gate);
+    assert(moraine_task_task_cancelled()==(v==1));
+    return v;
+}
+int main(void) {
+    uint32_t q=moraine_task_channel_open(2),a,b,c,value;
+    assert(!moraine_task_start(worker,1,q,&a));
+    assert(!moraine_task_start(worker,2,q,&b));
+    assert(a && b && a!=b && a!=q && b!=q);
+    pthread_mutex_lock(&gate);
+    while(ready<2)pthread_cond_wait(&changed,&gate);
+    assert(moraine_task_task_cancel(0)==1 && moraine_task_task_cancel(q)==1);
+    assert(!moraine_task_task_cancel(a) && !moraine_task_task_cancel(a));
+    assert(moraine_task_start(worker,3,q,&c)==2 && !c);
+    assert(moraine_task_channel_drop(q)==4);
+    go=1;
+    pthread_cond_broadcast(&changed);
+    pthread_mutex_unlock(&gate);
+    assert(!moraine_task_channel_wait(q,&value) && value==2);
+    assert(moraine_task_channel_wait(q,&value)==2);
+    assert(moraine_task_task_cancel(b)==1);
+    for(unsigned i=0;i<128;i++){
+        assert(!moraine_task_start(worker,3,q,&c) && c>b);
+        assert(moraine_task_task_cancel(a)==1);
+        assert(!moraine_task_channel_wait(q,&value) && value==3);
+        b=c;
+    }
+    assert(!moraine_task_channel_drop(q));
+    return 0;
+}
+""")
+        binary = self.root/'ticket'
+        self.cmd('cc','-std=c11','-pthread','-Wall','-Wextra','-Werror','-I',std.ROOT/'stdlib',src,'-o',binary)
+        self.cmd(binary)
+
     def test_cancel(self):
         app,path = self.project('cancel',(EX/'cancel.zh').read_text(),['task.parallel'])
         self.cmd(CLI,'run','--project',app)

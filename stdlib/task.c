@@ -187,7 +187,7 @@ static struct channel channels[CHANNEL_COUNT];
 static pthread_mutex_t channel_lock=PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t channel_changed=PTHREAD_COND_INITIALIZER;
 static uint32_t next_handle=1;
-static unsigned active_tasks;
+
 static struct channel *lookup_channel(uint32_t id) {
     if(id)for(unsigned i=0;i<CHANNEL_COUNT;i++)
         if(channels[i].handle==id)return &channels[i];
@@ -218,12 +218,33 @@ int32_t moraine_task_channel_send(uint32_t id,uint32_t value) {
     pthread_mutex_unlock(&channel_lock);
     return status;
 }
-static _Thread_local struct channel *current_channel;
+/* A slot stays pinned until its worker has stopped and publication is decided.
+   Tickets share the channel handle sequence, so neither kind can alias the other. */
+struct async_job {
+    uint32_t (*worker)(uint32_t);
+    uint32_t input, ticket;
+    struct channel *destination;
+    int cancelled;
+};
+static struct async_job jobs[GROUP_MAX_THREADS];
+static _Thread_local struct async_job *current_job;
 int32_t moraine_task_task_cancelled(void) {
     pthread_mutex_lock(&channel_lock);
-    int cancelled=current_channel && current_channel->cancelled;
+    int cancelled=current_job && (current_job->cancelled || current_job->destination->cancelled);
     pthread_mutex_unlock(&channel_lock);
     return cancelled;
+}
+int32_t moraine_task_task_cancel(uint32_t ticket) {
+    int32_t status=1;
+    pthread_mutex_lock(&channel_lock);
+    for(unsigned i=0;ticket && i<GROUP_MAX_THREADS;i++) {
+        if(jobs[i].ticket!=ticket)continue;
+        jobs[i].cancelled=1;
+        status=0;
+        break;
+    }
+    pthread_mutex_unlock(&channel_lock);
+    return status;
 }
 int32_t moraine_task_channel_cancel(uint32_t id) {
     pthread_mutex_lock(&channel_lock);
@@ -282,48 +303,49 @@ int32_t moraine_task_channel_timeout(uint32_t id,uint32_t ms,uint32_t *value) {
     if(until.tv_nsec>=1000000000L) {until.tv_nsec-=1000000000L; ++until.tv_sec;}
     return read_channel(id,value,1,&until);
 }
-struct async_job {
-    uint32_t (*worker)(uint32_t);
-    uint32_t input;
-    struct channel *destination;
-};
 static void *finish_async(void *arg) {
-    struct async_job job=*(struct async_job *)arg;
-    free(arg);
-    current_channel=job.destination;
-    uint32_t result=moraine_task_task_cancelled()?0:job.worker(job.input);
-    current_channel=NULL;
+    struct async_job *job=arg;
+    current_job=job;
+    uint32_t result=moraine_task_task_cancelled()?0:job->worker(job->input);
+    current_job=NULL;
     pthread_mutex_lock(&channel_lock);
-    --job.destination->pending;
-    --active_tasks;
-    if(!job.destination->cancelled)push_channel(job.destination,result);
+    struct channel *q=job->destination;
+    --q->pending;
+    if(!q->cancelled && !job->cancelled)push_channel(q,result);
+    *job=(struct async_job){0};
     pthread_cond_broadcast(&channel_changed);
     pthread_mutex_unlock(&channel_lock);
     return NULL;
 }
-/* Reserve space before launch. A pending reservation pins the channel. */
-int32_t moraine_task_submit(uint32_t (*worker)(uint32_t),uint32_t input,uint32_t id) {
+/* Pending work reserves capacity even after a cancellation request. */
+int32_t moraine_task_start(uint32_t (*worker)(uint32_t),uint32_t input,uint32_t id,uint32_t *ticket) {
     pthread_mutex_lock(&channel_lock);
     struct channel *q=lookup_channel(id);
     int32_t status=!q?1:q->closed?3:q->size+q->pending==q->capacity?2:4;
-    if(status==4 && active_tasks<GROUP_MAX_THREADS) {
-        pthread_t thread;
-        pthread_attr_t attr;
-        if(!pthread_attr_init(&attr)) {
-            struct async_job *job=malloc(sizeof *job);
-            if(job) {
-                *job=(struct async_job){worker,input,q};
-                if(pthread_attr_setdetachstate(&attr,PTHREAD_CREATE_DETACHED) ||
-                   pthread_create(&thread,&attr,finish_async,job))free(job);
-                else {
-                    ++active_tasks;
-                    ++q->pending;
-                    status=0;
-                }
+    if(ticket)*ticket=0;
+    if(status==4 && (!ticket || next_handle)) {
+        for(unsigned i=0;i<GROUP_MAX_THREADS;i++) {
+            struct async_job *job=&jobs[i];
+            if(job->destination)continue;
+            pthread_t thread;
+            pthread_attr_t attr;
+            if(pthread_attr_init(&attr))break;
+            *job=(struct async_job){worker,input,ticket?next_handle:0,q,0};
+            if(pthread_attr_setdetachstate(&attr,PTHREAD_CREATE_DETACHED) ||
+               pthread_create(&thread,&attr,finish_async,job)) {
+                *job=(struct async_job){0};
+            } else {
+                if(ticket)*ticket=next_handle++;
+                ++q->pending;
+                status=0;
             }
             pthread_attr_destroy(&attr);
+            break;
         }
     }
     pthread_mutex_unlock(&channel_lock);
     return status;
+}
+int32_t moraine_task_submit(uint32_t (*worker)(uint32_t),uint32_t input,uint32_t id) {
+    return moraine_task_start(worker,input,id,NULL);
 }
