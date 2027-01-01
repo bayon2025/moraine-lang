@@ -20,7 +20,12 @@ from moraine_archive import MAX_ARCHIVE
 
 MAX_CA=262144
 MAX_SECONDS=60
-IO_TIMEOUT=5
+OFFICIAL_SECONDS=180
+OFFICIAL_SITE='https://bayon2025.github.io/moraine-lang'
+IO_TIMEOUT=12
+
+class FetchDeadline(TimeoutError):
+    """The outer alarm must never be consumed as a retryable socket timeout."""
 
 
 def origin(url,allow_loopback,ca):
@@ -56,7 +61,7 @@ def wall_deadline(seconds):
     # CLI runs in main thread. SIGALRM interrupts blocking DNS/TLS/read where OS permits.
     require(not signal.getitimer(signal.ITIMER_REAL)[0],'fetch cannot replace an existing process alarm')
     old=signal.getsignal(signal.SIGALRM)
-    def expired(signum,frame):raise TimeoutError('repository fetch exceeded overall deadline')
+    def expired(signum,frame):raise FetchDeadline('repository fetch exceeded overall deadline')
     signal.signal(signal.SIGALRM,expired);signal.setitimer(signal.ITIMER_REAL,seconds)
     try:yield
     finally:signal.setitimer(signal.ITIMER_REAL,0);signal.signal(signal.SIGALRM,old)
@@ -66,6 +71,9 @@ def public_ip(ip):
     return ip.is_global and not ip.is_multicast and not ip.is_reserved and not ip.is_unspecified and not ip.is_loopback and not ip.is_link_local
 
 def pin_ipv4(host,port,allow_loopback,public_fallback=None):
+    return pinned_addresses(host,port,allow_loopback,public_fallback)[0]
+
+def pinned_addresses(host,port,allow_loopback,public_fallback=None):
     # Resolve once and validate every candidate; connect only to checked sockaddr, preserving TLS SNI.
     answers=socket.getaddrinfo(host,port,socket.AF_INET,socket.SOCK_STREAM, socket.IPPROTO_TCP)
     require(1<=len(answers)<=32,'HTTPS DNS result count outside limit')
@@ -76,14 +84,14 @@ def pin_ipv4(host,port,allow_loopback,public_fallback=None):
         if all(ipaddress.IPv4Address(a[4][0]) in synthetic for a in answers):
             ip=ipaddress.IPv4Address(public_fallback)
             require(public_ip(ip),'non-public HTTPS fallback refused')
-            return socket.AF_INET,socket.SOCK_STREAM,socket.IPPROTO_TCP,(str(ip),port)
+            return [(socket.AF_INET,socket.SOCK_STREAM,socket.IPPROTO_TCP,(str(ip),port))]
     checked=[]
     for family,kind,proto,_,address in answers:
         ip=ipaddress.IPv4Address(address[0])
         require(str(ip)=='127.0.0.1' if allow_loopback else public_ip(ip),
                 'HTTPS DNS resolved to non-public/private address')
         checked.append((family,kind,proto,address))
-    return checked[0]
+    return list(dict.fromkeys(checked))
 
 
 def tls_context(ca):
@@ -107,21 +115,39 @@ def tls_context(ca):
 class Fetcher:
     def __init__(self,host,port,path,pinned,context):
         self.host=host;self.port=port;self.path=path;self.pinned=pinned;self.context=context
+        self.alternates=[]
+        self.connection=None
         self.remaining=MAX_CACHE_BYTES+MAX_INDEX+64
+    @classmethod
+    def for_origin(cls,host,port,path,allow_loopback,public_fallback,context):
+        addresses=pinned_addresses(host,port,allow_loopback,public_fallback)
+        official=host==urlsplit(OFFICIAL_SITE).hostname and port==443 and not allow_loopback
+        if official and public_fallback:
+            # Prefer the known Pages address only when already present in the validated set.
+            addresses.sort(key=lambda a:a[3][0]!=public_fallback)
+        client=cls(host,port,path,addresses[0],context)
+        if official:client.alternates=addresses[1:]
+        return client
     def get(self,name,limit):
         require(name in (INDEX,SIGNATURE) or re.fullmatch(r'[0-9a-f]{64}\.morpkg',name),'unapproved download path')
         return self._get(name,limit,'Moraine-registry/0.49')
     def _get(self,name,limit,user_agent):
-        # A CDN may close an idle or newly opened connection. Retry a single
-        # idempotent GET against the same pinned address within the outer deadline.
-        # Never retry bad HTTP status, malformed content, TLS trust or signature failures.
+        # One fresh connection on transient failure, under the original alarm.
         try:
             return self._once(name,limit,user_agent)
-        except (http.client.RemoteDisconnected,ConnectionResetError,BrokenPipeError,ssl.SSLEOFError):
+        except FetchDeadline:
+            raise
+        except (TimeoutError,http.client.RemoteDisconnected,ConnectionResetError,BrokenPipeError,ssl.SSLEOFError):
+            self.close()
+            if self.alternates:
+                self.alternates.append(self.pinned)
+                self.pinned=self.alternates.pop(0)
             return self._once(name,limit,user_agent)
-    def _once(self,name,limit,user_agent):
-        # The caller must validate the fixed relative filename before entering.
-        require(re.fullmatch(r'[A-Za-z0-9_.-]+',name) and name not in ('.','..'),'unapproved download path')
+    def close(self):
+        if self.connection is not None:
+            self.connection.close()
+            self.connection=None
+    def _connect(self):
         conn=http.client.HTTPSConnection(self.host,self.port,timeout=IO_TIMEOUT,context=self.context)
         family,kind,proto,address=self.pinned
         def connect(_destination,timeout,source_address=None):
@@ -129,8 +155,13 @@ class Fetcher:
             try:sock.connect(address);return sock
             except BaseException:sock.close();raise
         conn._create_connection=connect
+        return conn
+    def _once(self,name,limit,user_agent):
+        require(re.fullmatch(r'[A-Za-z0-9_.-]+',name) and name not in ('.','..'),'unapproved download path')
+        if self.connection is None:self.connection=self._connect()
+        conn=self.connection
         try:
-            conn.request('GET',self.path+name,headers={'Accept-Encoding':'identity','Connection':'close','User-Agent':user_agent})
+            conn.request('GET',self.path+name,headers={'Accept-Encoding':'identity','User-Agent':user_agent})
             response=conn.getresponse()
             require(response.status==200,'HTTPS repository response must be 200 (redirects refused): '+str(response.status))
             headers=response.headers
@@ -147,7 +178,9 @@ class Fetcher:
             require(len(data)==size,'repository response size mismatch')
             self.remaining-=size
             return bytes(data)
-        finally:conn.close()
+        except BaseException:
+            self.close()
+            raise
 
 
 def fetch(url,trust_path,cache,ca=None,allow_loopback=False,*,public_fallback=None):
@@ -156,8 +189,9 @@ def fetch(url,trust_path,cache,ca=None,allow_loopback=False,*,public_fallback=No
     host,port,path=origin(url,allow_loopback,ca);context=tls_context(ca)
     with tempfile.TemporaryDirectory(prefix='moraine-https-fetch-') as td:
         stage=Path(td)/'snapshot';stage.mkdir()
-        with wall_deadline(MAX_SECONDS):
-            pinned=pin_ipv4(host,port,allow_loopback,public_fallback);client=Fetcher(host,port,path,pinned,context)
+        seconds=OFFICIAL_SECONDS if url==OFFICIAL_SITE+"/registry" else MAX_SECONDS
+        with wall_deadline(seconds), contextlib.closing(Fetcher.for_origin(
+                host,port,path,allow_loopback,public_fallback,context)) as client:
             raw=client.get(INDEX,MAX_INDEX);sig=client.get(SIGNATURE,64)
             index=decode_json(raw);index_shape(index)
             require(canonical(index)==raw and index['repo']==trust['repo'],'repository index identity or canonical encoding mismatch')

@@ -1,5 +1,17 @@
 # Validation ledger / 验证记录
 
+## 0.198.0 · 网络安装与重试
+
+Intel macOS 本地测试覆盖真实回环 TLS 连接复用、读取超时丢弃部分响应、单次重试、阶段超时、固定地址切换、证书与签名拒绝、缓存和信任记录保护。新版下载器在隔离目录从官方站点安装并核验 0.197.0，用时约 32 秒，仅为一次实测。此前测试遇到握手、读取与阶段超时。网络条件仍会影响完成时间。
+
+```sh
+export PYTHONPATH=tests
+python3 -B -m unittest test_registry_fetch test_online_site test_release test_skill test_sdk_online.HistoricalSDKTests test_sdk_online.SignedSDKTests.test_install_update_rollback_and_same_sequence test_sdk_online.SignedSDKTests.test_denials_before_archive_and_native_selftest
+(cd editors/vscode && npm test)
+```
+
+[上版发行 CI](https://github.com/bayon2025/moraine-lang/actions/runs/53077881143) 通过 macOS 15 和 Ubuntu 24.04 的 Python 3.11、3.12 矩阵及 Windows x64 核心 ABI。专用 portable 与 strict-linux-deploy 未运行。
+
 ## 0.197.0 · 单任务协作取消
 
 Intel macOS 本地分组通过 44 项 Python 测试和 3 项编辑器测试。两个任务共用信箱，只取消一个，另一个正常完成。验证运行中重复请求、取消后暂占容量、禁止提前释放、拒绝过期编号、128 次槽位复用、缺失权限和纯工作函数限制。C11 严格警告检查通过。远端平台结果以该提交的 GitHub Actions 为准。

@@ -48,25 +48,27 @@ class FetchTests(unittest.TestCase):
                  '--private-key',self.key,'--output',path,*archives)
         return path
     @contextlib.contextmanager
-    def server(self,repo,key=None,cert=None,mutate=None):
+    def server(self,repo,key=None,cert=None,mutate=None,peers=None):
         requests=[]
         class Handler(http.server.BaseHTTPRequestHandler):
             protocol_version='HTTP/1.1'
             def log_message(self,*args):pass
             def do_GET(self):
+                if peers is not None:peers.append(self.client_address)
                 requests.append((self.path,dict(self.headers)))
                 name=self.path.removeprefix('/repo/')
                 path=repo/name
                 if self.path!='/repo/'+name or '/' in name or not path.is_file():
                     self.send_error(404);return
                 data=path.read_bytes();status=200;headers=[('Content-Length',str(len(data))),('Connection','close')]
+                if peers is not None:headers.pop()
                 if mutate:status,headers,data=mutate(name,status,headers,data)
                 try:
                     self.send_response(status)
                     for k,v in headers:self.send_header(k,v)
                     self.end_headers();self.wfile.write(data)
                 except (OSError,ssl.SSLError):pass
-                self.close_connection=True
+                self.close_connection=peers is None
         server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler);server.daemon_threads=True
         context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);context.load_cert_chain(str(cert or self.cert),str(key or self.tls_key))
         server.socket=context.wrap_socket(server.socket,server_side=True)
@@ -222,11 +224,13 @@ class FetchTests(unittest.TestCase):
         with self.server(self.r1,mutate=redirect) as (url,requests):
             self.assertIn(b'redirects refused',self.fetch(url,code=1));self.assertEqual(len(requests),1)
         def delayed(name,status,headers,data):
-            time.sleep(6)
+            time.sleep(2)
             return status,headers,data
         with self.server(self.r1,mutate=delayed) as (url,requests):
-            started=time.monotonic();self.fetch(url,code=1);self.assertLess(time.monotonic()-started,8)
-            self.assertEqual(len(requests),1)
+            from moraine_fetch import fetch
+            with patch('moraine_fetch.IO_TIMEOUT',0.5), self.assertRaises(TimeoutError):
+                fetch(url,self.trust,self.cache,self.cert,True)
+            self.assertEqual([path for path,_ in requests],['/repo/index.json']*2)
         self.assertFalse(self.cache.exists())
         self.assertEqual(json.loads(self.trust.read_text())['sequence'],0)
     def test_archive_failure_preserves_floor_cache_and_lock(self):
@@ -265,6 +269,53 @@ class FetchTests(unittest.TestCase):
         with patch.object(client,'_once',side_effect=ssl.SSLCertVerificationError) as request:
             with self.assertRaises(ssl.SSLCertVerificationError):client.get('index.json',100)
             self.assertEqual(request.call_count,1)
+
+    def test_keepalive_snapshot(self):
+        peers=[]
+        with self.server(self.r2,peers=peers) as (url,requests):
+            self.fetch(url)
+        self.assertEqual(len(peers),4)
+        self.assertEqual(len(set(peers)),1)
+        self.assertEqual(self.cache.joinpath('index.json').read_bytes(),(self.r2/'index.json').read_bytes())
+
+    def test_retry_timeout_with_fresh_connection(self):
+        from moraine_fetch import Fetcher,FetchDeadline
+        from unittest.mock import MagicMock
+        client=Fetcher('example.invalid',443,'/',None,None)
+        first,second=MagicMock(),MagicMock()
+        for conn in (first,second):
+            response=conn.getresponse.return_value
+            response.status=200
+            response.headers.get_all.side_effect=lambda key:['3'] if key=='Content-Length' else None
+        first.getresponse.return_value.read1.side_effect=[b'x',TimeoutError()]
+        second.getresponse.return_value.read1.return_value=b'abc'
+        remaining=client.remaining
+        with patch.object(client,'_connect',side_effect=[first,second]):
+            self.assertEqual(client.get('index.json',100),b'abc')
+        first.close.assert_called_once()
+        self.assertEqual(client.remaining,remaining-3)
+        client.close()
+        second.close.assert_called_once()
+        for error,count in [(FetchDeadline,1),(TimeoutError,2),(ValueError,1)]:
+            with patch.object(client,'_once',side_effect=error) as request:
+                with self.assertRaises(error):client.get('index.json',100)
+                self.assertEqual(request.call_count,count)
+
+    def test_checked_failover_without_reresolution(self):
+        import socket
+        from moraine_fetch import Fetcher
+        def answer(ip):
+            return socket.AF_INET,socket.SOCK_STREAM,socket.IPPROTO_TCP,'',(ip,443)
+        for host,last in [('bayon2025.github.io','8.8.4.4'),('example.invalid','8.8.8.8')]:
+            with patch('socket.getaddrinfo',return_value=[answer('8.8.8.8')]*2+[answer('8.8.4.4')]) as dns:
+                client=Fetcher.for_origin(host,443,'/',False,None,None)
+                with patch.object(client,'_once',side_effect=[TimeoutError(),b'ok']):
+                    self.assertEqual(client.get('index.json',99),b'ok')
+                self.assertEqual(client.pinned[3],(last,443))
+                dns.assert_called_once()
+        with patch('socket.getaddrinfo',return_value=[answer('8.8.8.8'),answer('127.0.0.1')]):
+            with self.assertRaises(ValueError):
+                Fetcher.for_origin('bayon2025.github.io',443,'/',False,None,None)
 
     def test_dns_policy_without_any_external_lookup(self):
         import sys,socket

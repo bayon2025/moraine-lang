@@ -23,7 +23,7 @@ from moraine_release import (MAX_GZIP, MAX_FILE, REQUIRED, ALLOWED, valid_versio
                              parse_json, require, sha, read_file, verified_payload, manifest_for,
                              normalized_mode)
 from moraine_registry import public_der, verify_signature, openssl
-from moraine_fetch import origin, pin_ipv4, tls_context, wall_deadline, Fetcher
+from moraine_fetch import OFFICIAL_SITE, OFFICIAL_SECONDS, MAX_SECONDS, origin, tls_context, wall_deadline, Fetcher
 
 INDEX="sdk-index.json"
 SIGNATURE="sdk-index.sig"
@@ -319,8 +319,10 @@ def signed_fetch(url,key,fingerprint,version,host,state,ca,allow_loopback,public
     require(state is None or state["fingerprint"]==fingerprint,"SDK signing key differs from pinned installation state")
     hostname,port,path=origin(url,allow_loopback,ca)
     context=tls_context(ca)
-    with wall_deadline(60):
-        client=Fetcher(hostname,port,path,pin_ipv4(hostname,port,allow_loopback,public_fallback),context)
+    # The official channel downloads the full SDK before the registry phase.
+    seconds=OFFICIAL_SECONDS if url==OFFICIAL_SITE+"/sdk" else MAX_SECONDS
+    with wall_deadline(seconds), contextlib.closing(Fetcher.for_origin(
+            hostname,port,path,allow_loopback,public_fallback,context)) as client:
         client.remaining=MAX_INDEX+64+MAX_GZIP+MAX_FILE
         raw=client._get(INDEX,MAX_INDEX,"Moraine-sdk/1")
         signature=client._get(SIGNATURE,64,"Moraine-sdk/1")

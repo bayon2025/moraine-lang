@@ -11,12 +11,12 @@
 | 防止重复扣减 | 第 6 章，团队名额事务 | 重复创建返回 409，剩余名额不变 |
 | 本机 TLS 联调 | 第 7 章，HTTPS | 验证证书并检查 /ready |
 | 体验中文团队工作台 | 第 10 章，真实 MySQL 和浏览器 | 切换团队、管理授权和下载文件 |
-| 升级 SDK 和 Web 包 | 第 11 章，升级与回退 | 验证 0.197.0 并完成锁定构建 |
+| 升级 SDK 和 Web 包 | 第 11 章，升级与回退 | 验证 0.198.0 并完成锁定构建 |
 | 从仓库添加依赖 | 第 8 章，签名包 | 锁定检查通过 |
 
 ## 1. 安装和确认环境
 
-从 0.195.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 `moraine versions --verify`。旧版项目请先备份，工作台数据库升级步骤见第 10 章。
+从 0.197.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 `moraine versions --verify`。旧版项目请先备份，工作台数据库升级步骤见第 10 章。
 
 打开[安装页](https://bayon2025.github.io/moraine-lang/)，复制适合当前版本的安装命令。Intel Mac（macOS 13+）推荐独立安装，工具链自带 Python、Clang 兼容编译器及 OpenSSL；其他支持平台的源码 SDK 需要自行准备 Python 3.11/3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。
 
@@ -649,7 +649,7 @@ moraine orm generate selected.json -o selected-models
 
 ## 11. 升级与回退
 
-从 0.195.0 或更早的网络版升级，请在 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行一行安装命令。旧管理器无法识别新增的系统编程示例和技能文件。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供[独立工具链预览](INSTALL.md)，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。
+从 0.197.0 或更早的网络版升级，请在 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行一行安装命令。新版安装器可以复用连接并重试超时请求。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供[独立工具链预览](INSTALL.md)，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。
 
 ### 确认版本和扩展
 
@@ -661,7 +661,7 @@ moraine registry sync
 moraine search web
 ```
 
-使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.197.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
+使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.198.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
 
 ```sh
 moraine update web --online --dry-run
@@ -669,7 +669,7 @@ moraine update web --online
 moraine project build --locked
 ```
 
-需要回退时，先用 `moraine versions --verify` 确认安装记录。若仍保留 0.151.0，可运行 `moraine rollback --version 0.151.0`。切回新版请直接运行 `"$HOME/.local/share/moraine/sdk/versions/0.197.0/moraine" use 0.197.0`。切换 SDK 不会恢复项目文件、锁文件或数据库。
+需要回退时，先用 `moraine versions --verify` 确认安装记录。若仍保留 0.151.0，可运行 `moraine rollback --version 0.151.0`。切回新版请直接运行 `"$HOME/.local/share/moraine/sdk/versions/0.198.0/moraine" use 0.198.0`。切换 SDK 不会恢复项目文件、锁文件或数据库。
 
 ### 处理过载和数据库断线
 
@@ -775,7 +775,7 @@ moraine web export --project . -o ./release --deploy-guide
 
 ## 13. 用中文函数定义自己的 JSON 响应（0.163.0）
 
-本章使用 SDK 0.197.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 `moraine --version` 和 `moraine new --help` 确认本机有 `--responses`。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。
+本章使用 SDK 0.198.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 `moraine --version` 和 `moraine new --help` 确认本机有 `--responses`。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。
 
 ### 13.1 运行第一个示例
 
@@ -901,3 +901,19 @@ moraine skill read zh-systems
 0.197.0 增加了按任务号取消的能力。例如同一信箱接收两个计算任务，调用方只想停止其中一个，可以用 `启动任务` 取得任务号，再调用 `取消单个任务(任务号)`。工作函数应定期检查 `任务已取消()`。旧接口 `取消任务(信箱)` 仍会关闭整个信箱。
 
 [单任务取消示例](examples/zh-systems/single-cancel.zh)验证另一个任务仍能返回 49。运行步骤见[中文系统编程示例](examples/zh-systems/README.md)。异步工作函数只支持受限计算，不可直接访问数据库或网络。
+
+## 16. 网络安装与超时恢复（0.198.0）
+
+从 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行安装命令，使用新版下载策略。SDK 和扩展仓库各自复用 HTTPS 连接。单次套接字操作超时为 12 秒，超时后新建连接重试该文件一次。官方 SDK 和官方扩展仓库各有 180 秒下载时限，其他来源各为 60 秒。两者都包含重试时间。
+
+若仍超时，待网络恢复后重新执行安装命令。已有安装的用户可在终端核对当前版本，确认项目仍可使用。
+
+```sh
+moraine --version
+moraine versions --verify
+moraine search web
+```
+
+若提示证书、签名或摘要错误，请停止安装并核对官方来源。不要关闭校验，也无需删除原有 SDK。
+
+官方站点在一次解析中校验全部 IPv4 地址。若结果中包含已知的官方地址，会优先使用它；重试时可切换到同批校验过的另一地址，仍按原域名验证证书。

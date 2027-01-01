@@ -371,7 +371,7 @@ std:http 复用现有 std:net 127.0.0.1 TCP 有界 deadline。GET HTTP/1.0/1.1�
 
 ## 0.56：显式 HTTPS 可信仓库获取
 
-registry fetch --url HTTPS_BASE --trust FILE --cache DIR 是唯一主动发起远程访问的包命令。参数必须由用户明确提供，HTTPS URL 禁止凭据、query、fragment、redirect、代理、跨源、非ASCII/编码路径/路径穿越。固定同源 GET index.json/index.sig 和签名索引中的 64hex SHA256.morpkg；从不使用索引提供的任意 URL。仅 IPv4：域名一次解析，所有候选必须 global 且非 multicast/reserved/private/loopback/link-local，固定第一个已检查地址连接，TLS SNI/证书主机名仍为显式原 host。公共源认证使用系统 Python SSL CA，TLS>=1.2；可显式 --ca-file 指定独立 PEM CA（不安装到系统）。仅合成/受控本地测试可 --allow-loopback 加 --ca-file 且 URL 字面 127.0.0.1，不开放任意私网或 IPv6。非HTTPS/未授权/错误CA或主机名失败关闭。安全不依赖 TLS 来源单独证明包身份：先读取有限索引/签名，验证独立 v2 trust 的 Ed25519/仓库/epoch/过期/floor，再请求包。每响应200、一个精确Content-Length、禁止 transfer/content encoding；单包6MiB/总32MiB+索引及签名、索引256KiB/签名64B，I/O timeout5秒/整个网络阶段60秒 SIGALRM（OS不可中断操作的硬实时不能保证）。不发送认证、Cookie、上传数据或自动安装；拒绝重定向不访问其目标。下完后每包严格 archive/content hash 校验，再调用既有原子导入及 floor 更新；失败下载不碰缓存、信任或项目锁；导入发布失败遵循0.48先floor后发布、精确重试。现有 package resolve/build/LSP 仍离线，显式 --update/project lock。远程域策略不替代网络沙箱，使用者授权的公网来源仍可恶意响应，故签名核验为独立边界。只在合成回环TLS环境测试，未接触真实线上服务。
+registry fetch --url HTTPS_BASE --trust FILE --cache DIR 是唯一主动发起远程访问的包命令。参数必须由用户明确提供，HTTPS URL 禁止凭据、query、fragment、redirect、代理、跨源、非ASCII/编码路径/路径穿越。固定同源 GET index.json/index.sig 和签名索引中的 64hex SHA256.morpkg；从不使用索引提供的任意 URL。仅 IPv4：域名一次解析，所有候选必须 global 且非 multicast/reserved/private/loopback/link-local，默认固定第一个已检查地址连接（0.198.0 官方站点例外见下文），TLS SNI/证书主机名仍为显式原 host。公共源认证使用系统 Python SSL CA，TLS>=1.2；可显式 --ca-file 指定独立 PEM CA（不安装到系统）。仅合成/受控本地测试可 --allow-loopback 加 --ca-file 且 URL 字面 127.0.0.1，不开放任意私网或 IPv6。非HTTPS/未授权/错误CA或主机名失败关闭。安全不依赖 TLS 来源单独证明包身份：先读取有限索引/签名，验证独立 v2 trust 的 Ed25519/仓库/epoch/过期/floor，再请求包。每响应200、一个精确Content-Length、禁止 transfer/content encoding；单包6MiB/总32MiB+索引及签名、索引256KiB/签名64B，I/O timeout 12秒/整个仓库网络阶段60秒（0.198.0 起官方仓库为180秒） SIGALRM（OS不可中断操作的硬实时不能保证）。不发送认证、Cookie、上传数据或自动安装；拒绝重定向不访问其目标。下完后每包严格 archive/content hash 校验，再调用既有原子导入及 floor 更新；失败下载不碰缓存、信任或项目锁；导入发布失败遵循0.48先floor后发布、精确重试。现有 package resolve/build/LSP 仍离线，显式 --update/project lock。远程域策略不替代网络沙箱，使用者授权的公网来源仍可恶意响应，故签名核验为独立边界。只在合成回环TLS环境测试，未接触真实线上服务。
 
 ## 0.56：发布者静态快照
 
@@ -1025,3 +1025,9 @@ channel_timeout(handle,ms) 使用 u32 毫秒和系统实时时钟的绝对截止
 `task_start(worker, input, channel)` 返回 `outcome<u32,u8>`，要求与 `task_submit` 相同的纯工作函数和两个 u32 参数。两种提交共享 8 个异步槽位。失败码为 1 无效通道、2 容量已满、3 通道关闭、4 资源或编号耗尽。成功返回非零任务号，与通道号共用进程内单调编号，不回收。
 
 `task_cancel(ticket)` 返回 i32。运行库在同一把锁下决定取消或投递。任务仍在登记时返回 0，重复请求也返回 0。任务已结束、编号为零或未知时返回 1。取消不撤回已投递消息，不关闭通道。开始前收到取消可直接跳过工作函数。已开始的任务通过 `task_cancelled()` 检查单任务或整通道取消。取消后的返回值被丢弃，工作线程结束时才归还容量并唤醒等待方。上述操作要求 `task.parallel`。
+
+## 0.198.0 HTTPS 下载
+
+同一轮 SDK 或仓库下载可在原固定地址上复用连接。单次套接字操作超时 12 秒。遇到超时或连接意外断开，关闭旧连接，丢弃未完成的响应，用新连接从头再请求一次。证书、HTTP 状态、响应格式、摘要或签名错误不触发重试。官方 SDK 和官方扩展仓库下载阶段各为 180 秒，其他来源各为 60 秒。阶段总时限覆盖重试，触发后不再重试。
+
+官方站点在一次解析中校验全部 IPv4 地址。若结果中包含已知的官方地址，会优先使用它；重试时可切换到同批校验过的另一地址，仍按原域名验证证书。
