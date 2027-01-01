@@ -7,16 +7,16 @@ export PATH
 [ "$#" = 0 ] || { echo "Usage: install-intel.sh (no arguments)" >&2; exit 2; }
 [ "$(uname -s)-$(uname -m)" = Darwin-x86_64 ] || { echo "Intel Mac only" >&2; exit 1; }
 [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 13 ] || { echo "macOS 13+ required" >&2; exit 1; }
-version=0.200.0
+version=0.202.0
 root=$HOME/.local/share/moraine/portable
 dest=$root/$version/sdk
 install_base() (
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     trap 'exit 1' HUP INT TERM
-    curl -qfsS --proto '=https' --tlsv1.2 --max-time 90 --max-filesize 65536 https://bayon2025.github.io/moraine-lang/install-portable-0.200.0.sh -o "$work/install.sh"
+    curl -qfsS --proto '=https' --tlsv1.2 --max-time 90 --max-filesize 65536 https://bayon2025.github.io/moraine-lang/install-portable-0.202.0.sh -o "$work/install.sh"
     hash=$(shasum -a 256 "$work/install.sh" | awk '{print $1}')
-    [ "$hash" = 033ff6f3774285332ce6b38a17b40984bd8ad69e1cf4f24613188773dc8115ca ] || { echo "Signed base installer digest mismatch" >&2; exit 1; }
+    [ "$hash" = 6f5dbee4efebab71eef0b760cc81770ce6f882c3a86390f6258b3c10427c91a2 ] || { echo "Signed base installer digest mismatch" >&2; exit 1; }
     /bin/sh "$work/install.sh"
 )
 if [ ! -x "$dest/bin/moraine" ]; then install_base; fi
@@ -38,7 +38,7 @@ cli=$root/$target/bin/moraine
 current=$root/current
 if [ -L "$current" ]; then
   previous=$(readlink "$current")
-  [ "$previous" = "$target" ] || [ "$previous" = "0.161.0/sdk" ] || [ "$previous" = "0.162.0/sdk" ] || [ "$previous" = "0.163.0/sdk" ] || [ "$previous" = "0.195.0/sdk" ] || [ "$previous" = "0.197.0/sdk" ] || [ "$previous" = "0.198.0/sdk" ] || { echo "Another portable SDK is selected; no change made." >&2; exit 1; }
+  [ "$previous" = "$target" ] || [ "$previous" = "0.161.0/sdk" ] || [ "$previous" = "0.162.0/sdk" ] || [ "$previous" = "0.163.0/sdk" ] || [ "$previous" = "0.195.0/sdk" ] || [ "$previous" = "0.197.0/sdk" ] || [ "$previous" = "0.198.0/sdk" ] || [ "$previous" = "0.200.0/sdk" ] || { echo "Another portable SDK is selected; no change made." >&2; exit 1; }
 elif [ -e "$current" ]; then
   echo "Existing portable/current is not a Moraine link; no change made." >&2; exit 1
 fi
