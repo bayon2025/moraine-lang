@@ -28,7 +28,11 @@ curl --noproxy '*' -H 'Content-Type: application/json'   -d '{"姓名":"小林",
 moraine web office-demo</code></pre><p>打开终端提示的本机地址。演示使用独立测试数据库，退出自动清理。参阅<a href="web.html#ch10">第 10 章</a>。如果要运行自己新建的 zh-admin 工程，请按<a href="https://github.com/bayon2025/moraine-lang/blob/main/BACKEND-TUTORIAL.md#5-专用数据库与私有配置">专用数据库与私有配置</a>准备空库和私有 JSON；工坊点击运行可直接启动该工程的专用开发库（保留数据），也可选已有配置或查看手册。 “数据库管理”提供 Navicat 所需的 Socket、库名和独立管理账号。zh-web 无需数据库。</p>
 <h2>6. 在线升级与回退</h2><pre><code>moraine upgrade --online --dry-run
 moraine upgrade --online
-moraine versions --verify</code></pre><p>稳定 PATH 不含 SDK 版本号；SDK 升级及回退通过独立工具链内部的 managed/current 生效，无须重新设置 PATH。工坊使用自己已验证的版本，跨版本升级需同步适配。已有两个或更多版本时可执行 <code>moraine rollback</code>，或 <code>moraine use 0.195.0</code> 选择已核验版本。项目锁不会因 SDK 版本切换被修改。</p>
+moraine versions --verify</code></pre><p>稳定 PATH 不含 SDK 版本号；SDK 升级及回退通过独立工具链内部的 managed/current 生效，无须重新设置 PATH。工坊使用自己已验证的版本，跨版本升级需同步适配。同一工具链的 managed 目录内有较旧版本时才可执行 <code>moraine rollback</code>。独立安装的旧工具链不计入此列表。项目锁不会因 SDK 版本切换被修改。</p>
+<p>若回退后旧管理器无法识别新版清单，且当前工具链内仍保留 0.195.0，可用随附的 Python 启动新版管理器。以下命令适用于已配置稳定入口的 Intel Mac。</p>
+<pre><code>base="$HOME/.local/share/moraine/portable/current"
+PATH="$base/engine/bin:$PATH" "$base/python/bin/python3.12" -E -s -S -B -X pycache_prefix=/dev/null "$base/managed/versions/0.195.0/moraine.py" use 0.195.0
+"$base/bin/moraine" versions --verify</code></pre>
 <h2>校验、下载与发行边界</h2><p><a href="moraine-0.161.0-darwin-x86_64-portable.tar.gz">便携归档</a> · <a href="moraine-0.161.0-darwin-x86_64-portable.tar.gz.sha256">归档 SHA-256 文件</a> · <a href="moraine-0.161.0-darwin-x86_64-portable.tar.gz.sig">归档 Ed25519 签名</a> · <a href="install-intel.sh">新安装入口（含 zsh PATH）</a> · <a href="install-intel.sh.sha256">新入口 SHA-256</a> · <a href="install-portable-intel.sh">原签名安装脚本</a> · <a href="install-portable-intel.sh.sig">脚本签名</a> · <a href="install-portable-intel.sh.sha256">脚本摘要</a> · <a href="sdk.pem">发行公钥</a> · <a href="portable-intel-provenance.json">依赖与出处</a></p>
 <p>新版使用 <a href="install-portable-0.195.0.sh">0.195.0 安装脚本</a>和原工具链归档。<a href="web.html#ch13">公共响应与 SDK 专家技能</a>。旧版工坊可继续使用旧脚本。</p><dl><dt>便携归档 SHA-256</dt><dd>4a24f6966f98f86bda7d67f92fc32b33be97b8d7622ed9a84c8d97b2ac08b061</dd><dt>新安装入口 SHA-256</dt><dd>ccd5e2c788e0109fe83018a870a152a81e9f7e5a3403594bf4a2fac8d5d7e183</dd><dt>原独立安装器 SHA-256</dt><dd>ac2d73fdf617f135791a3fca130af7a9d1ec512681a44127d5f0187d8f3ab501</dd><dt>发行者公钥指纹</dt><dd>6bc91c2a0a6e3f4fad95b88240bb59997509e26e2b07f4315b21cea31cd83de5</dd></dl>
 <p>需要独立核验安装器时，通过可信渠道比对上述 SHA-256，再运行下载的脚本：</p>
