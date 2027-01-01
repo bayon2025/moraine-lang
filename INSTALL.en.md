@@ -20,8 +20,9 @@ For an upgrade from 0.129.0 or older, use the independently verified new install
 `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.195.0-install.pyz --managed` and use its printed PATH.
 Run `moraine versions --verify --json` to check all local receipts. Add `--dry-run` to an upgrade command to verify the archive without installing it. Use `moraine rollback` to select the highest installed version below the current one.
 Run `moraine versions` to list installations, `moraine upgrade --archive "$ARCHIVE" --sha256 "$SHA256"`
-with a trusted local SDK tarball and an independently verified checksum, and
-`moraine use 0.195.0` to switch back. Preview removal of an inactive version with
+with a trusted local SDK tarball and an independently verified checksum.
+After rolling back to 0.163.0, the old manager rejects the newer manifest. If 0.195.0 is still installed, run
+`"$HOME/.local/share/moraine/sdk/versions/0.195.0/moraine" use 0.195.0` for a default signed installation, then `moraine versions --verify`. Substitute your managed root for `$HOME/.local/share/moraine/sdk` for offline or custom installations. Preview removal of an inactive version with
 `moraine uninstall VERSION --dry-run`. Omit `--dry-run` to remove that version.
 Offline installs default to `~/.local/share/moraine/offline`. Signed updates use
 a separate root. Manual updates outside the online channel require an explicit URL, version, public key and fingerprint.

@@ -85,6 +85,15 @@ SDK 与扩展仓库的 Ed25519 公钥指纹取 SPKI DER 的 SHA-256。请通过�
 
 ## 多版本安装与切换
 
+**网络安装回退后如何切回新版**。从 0.195.0 回退到 0.163.0 后，旧管理器无法识别新版清单，直接执行 `moraine use 0.195.0` 会报 `invalid installed manifest`。若新版仍在默认签名安装目录中，请用新版管理器切换并复核。
+
+~~~sh
+"$HOME/.local/share/moraine/sdk/versions/0.195.0/moraine" use 0.195.0
+moraine versions --verify
+~~~
+
+自定义目录请将上面的 `$HOME/.local/share/moraine/sdk` 换成原管理目录。离线受管理安装默认使用 `$HOME/.local/share/moraine/offline`。Intel Mac 独立工具链请参阅[便携版说明](https://bayon2025.github.io/moraine-lang/portable.html)。
+
 从 0.114.0 升到 0.195.0 时，新增后台模板与 HTTPS 部署文件；从 0.121.0 升级也新增 HTTPS 部署文件，从 0.122.0 升级新增 Linux 严格验收入口，这些旧版管理器的文件清单不包含新路径。0.124.0 升到 0.125.0 新增后端教程和验收入口；0.125.0 升到 0.126.0 未增加清单路径；0.126.0 升到 0.127.0 新增两个后端实验及验收路径；0.128.0 新增持续负载实验工具（0.130.0 增加网络安装、验收及站点模板），旧管理器需新版安装器。若旧版管理器无法核验，请用核验过的新版安装器执行 `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.195.0-install.pyz --managed`，指定原受管理目录。回退后需要重新选择新版时，用该目录下 `versions/0.195.0/moraine use 0.195.0`。
 
 

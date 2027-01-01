@@ -4,7 +4,11 @@
 
 Intel macOS 源码版通过 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_audit`。核对中文生成入口、依赖、权限与测试用例数量，不运行程序。 [示例与说明](examples/zh-systems/README.md)
 
-本阶段 Intel macOS 源码版分组通过 107 项测试。另用离线安装的 rules 包实测 audit，核对依赖记录和未创建构建目录。C 运行库通过 C11 严格警告检查。跨包导航通过语言服务器测试，未在图形编辑器中手动操作。其他平台与远程 CI 尚未验收。
+本阶段 Intel macOS 源码版分组通过 107 项测试。另用离线安装的 rules 包实测 audit，核对依赖记录和未创建构建目录。C 运行库通过 C11 严格警告检查。跨包导航通过语言服务器测试，未在图形编辑器中手动操作。
+
+[发行提交 bb78bd9 的 GitHub CI](https://github.com/bayon2025/moraine-lang/actions/runs/53070528829) 通过 Ubuntu 24.04 x86_64、macOS 15 Apple Silicon 的 Python 3.11 和 3.12 矩阵，以及 Windows x64 核心 ABI。专用 runner 的 portable 与 strict-linux-deploy 未运行。
+
+Intel Mac 使用官网签名安装器从 0.163.0 升至 0.195.0，回退后用新版管理器切回并核验两个版本。网络测试遇到 TLS 握手和读取超时，重试成功。另在解包的 Intel 工具链中放入这套双版本目录，实测便携页恢复命令。旧管理器直接切回会报清单错误，详见[安装说明](INSTALL.md#多版本安装与切换)。
 
 ```sh
 export PYTHONPATH=tests
