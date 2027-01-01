@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.204.0 · 容器只读借用
+
+Intel Mac 实测 readonly_containers、queue、box、vector 通过。覆盖跨模块、多重只读借用、空队列和非法写入、移动、释放。
+
 ## 0.203.0 · 泛型调用的结果推导
 
 Intel Mac 实测 11 项通过，覆盖显式特化结果、移动推导、类型冲突、重复移动、错误传播和所有权控制流。

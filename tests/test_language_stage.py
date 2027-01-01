@@ -615,3 +615,27 @@ export fn main()->i32 {
         self.assertEqual(json.loads(self.cmd(*run,'--locked').stdout)['frontend'],'native')
         (app/'main.mor').write_text('invalid')
         self.cmd(*run,'--locked',code=1)
+
+    def test_readonly_containers(self):
+        self.cmd(CLI,'zh','run',EX/'borrow-owner.zh')
+        lib=self.root/'read.mor'
+        lib.write_text("""pub fn first(q:borrow priority<i32>)->outcome<i32,u8>{return heap_peek(q);}
+pub fn size(a:borrow priority<i32>,b:borrow priority<i32>)->u32{return len(a)+len(b);}""")
+        path=self.root/'main.mor'
+        path.write_text("""import read "read.mor";
+export fn main()->i32 {
+    using q=priority::<i32>();
+    match read.first(borrow q){ok(x){return 1;}err(e){}}
+    if !heap_push(q,-3){return 2;}
+    if read.size(borrow q,borrow q)!=2u32{return 3;}
+    match read.first(borrow q){ok(x){if x!=-3{return 4;}}err(e){return 5;}}
+    match heap_take(q){ok(x){if x!=-3{return 6;}}err(e){return 7;}}
+    return 0;
+}""")
+        self.cmd(CLI,'fmt',lib)
+        self.cmd(CLI,'build',path,'-o',self.root/'read-test')
+        self.cmd(self.root/'read-test')
+        for op in ('using c=move q;', 'free q;', 'let x:bool=heap_push(q,4);',
+                   'let x:outcome<i32,u8>=heap_take(q);','let x:outcome<i32,u8>=box_get(q);'):
+            path.write_text('fn bad(q:borrow priority<i32>)->u32{'+op+'return len(q);} export fn main()->i32{return 0;}')
+            self.cmd(CLI,'check',path,code=1)

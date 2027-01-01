@@ -23,7 +23,7 @@ OWNERS={"文本":"string_utf8",**VECTORS}
 PURE_STD=frozenset("std:"+n for n in ("vector","core","stats","path","text","bytes","checksum","hash","utf8","json","jsonwrite"))
 HOSTED_STD=frozenset("std:"+n for n in ("ws","fs","cli","sqlite","mysql","net","http","httpclient","time","desktop","desktoptext"))
 CONTAINER_TYPES={"优先队列":"priority","独占盒":"box"}
-VECTOR_OPS={"写入盒":"box_set","读取盒":"box_get","取出盒":"box_take","元素数":"len","追加元素":"vec_push","取末元素":"vec_take","优先入队":"heap_push","取最小":"heap_take"}
+VECTOR_OPS={"查看最小":"heap_peek","写入盒":"box_set","读取盒":"box_get","取出盒":"box_take","元素数":"len","追加元素":"vec_push","取末元素":"vec_take","优先入队":"heap_push","取最小":"heap_take"}
 CHANNELS={"取消单个任务":"task_cancel","任务已取消":"task_cancelled","取消任务":"channel_cancel","限时等待":"channel_timeout","等待消息":"channel_wait","创建通道":"channel_open","发送消息":"channel_send","接收消息":"channel_receive",
           "关闭通道":"channel_close","释放通道":"channel_drop"}
 PARALLEL={"调度任务":"task_schedule","启动任务":"task_start","提交任务":"task_submit","并行流水线":"parallel_pipe","并行映射":"parallel_map","并行直到":"parallel_until"}
@@ -309,6 +309,12 @@ class Line:
         if self.peek().text=="借用":
             t=self.take()
             if not allow_borrow:raise ZhError(t,"借用只能作为函数形参，不能存储或返回")
+            if self.peek().text in CONTAINER_TYPES:
+                marker=self.take()
+                item,arg=self.option_type()[1]
+                native=CONTAINER_TYPES[marker.text]
+                if native+"_"+item not in CONTAINER_NATIVE:raise ZhError(arg,"容器元素仅支持固定宽度整数")
+                return [("borrow",t),(native+"<"+item+">",marker)]
             if self.peek().text in self.aliases:return [("borrow",t),self.qualified_type()]
             text=self.need("文本")
             return [("borrow",t),("[u8]",text)]
@@ -400,7 +406,7 @@ class Line:
             if isinstance(kind,str) and kind.startswith("box_"):
                 if t.text not in ("写入盒","读取盒","取出盒"):raise ZhError(name,"需要独占盒操作")
             elif isinstance(kind,str) and kind.startswith("priority_"):
-                if t.text not in ("元素数","优先入队","取最小"):raise ZhError(name,"优先队列禁止普通向量操作")
+                if t.text not in ("元素数","优先入队","取最小","查看最小"):raise ZhError(name,"优先队列禁止普通向量操作")
             elif kind not in VECTOR_NATIVE:raise ZhError(name,"需要具名拥有向量")
             out=[(VECTOR_OPS[t.text],t),("(",t),(encoded(name.text),name)]
             if t.text in ("追加元素","优先入队","写入盒"):
@@ -476,7 +482,7 @@ class Line:
                 if local_record(self.records, kind)["fields"].get(field.text) != "文本":
                     raise ZhError(field, "结构字段只支持只读借用文本")
                 out = [("borrow",t),(encoded(name.text),name),(".",field),(encoded(field.text),field)]
-            elif not self.is_text(name.text) and kind not in VECTOR_NATIVE and not (isinstance(kind,str) and (kind.startswith("borrow-record:") or re.fullmatch(r"zh_[0-9a-f]+\.[A-Za-z_][A-Za-z0-9_]*",kind))):
+            elif not self.is_text(name.text) and kind not in VECTOR_NATIVE and kind not in CONTAINER_NATIVE and not (isinstance(kind,str) and (kind.startswith("borrow-record:") or re.fullmatch(r"zh_[0-9a-f]+\.[A-Za-z_][A-Za-z0-9_]*",kind))):
                 raise ZhError(name,"借用仅支持已声明的拥有文本或只读借用文本、已知拥有结构")
             else:out=[("borrow",t),(encoded(name.text),name)]
         elif ident(t.text) and t.text not in WORDS:
@@ -2608,6 +2614,8 @@ class Frontend:
                     owner=result_owner(typ)
                     if owner:self.has_text=True
                     bindings[arg.text]="result:"+owner if owner else ("borrow" if typ[1][0]=="[u8]" else "borrow-record:"+typ[1][0]) if typ[0][0]=="borrow" else False
+                    if typ[0][0]=="borrow" and typ[1][0].startswith(("box<","priority<")):
+                        bindings[arg.text]=typ[1][0][:-1].replace("<","_")
                     params.extend([(encoded(arg.text),arg),(":",colon)]+typ)
                     comma=line.accept(",")
                     if not comma:break

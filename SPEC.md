@@ -1041,3 +1041,11 @@ channel_timeout(handle,ms) 使用 u32 毫秒和系统实时时钟的绝对截止
 ## 0.201.0 整数域容器
 
 `box::<T>()` 与 `priority::<T>()` 可使用整数域参数。结果类型可写作 `outcome<box<T>,u8>` 和 `outcome<priority<T>,u8>`。实例化后与相应具体类型的拥有结果相同。浮点域和包含浮点的 number 域不适用。
+
+### 0.204 · Shared container parameters
+
+A parameter of type `borrow priority<i32>` or `borrow box<i32>` takes
+`borrow q` for the duration of the call. Integer generic parameters are allowed.
+`heap_peek(q)` returns the same typed outcome as `heap_take(q)` without
+removing the minimum. Shared views allow reads and shared reborrows.
+They cannot be stored, returned, freed or moved.

@@ -76,7 +76,8 @@ def inspect(archive,dependencies=()):
                 nominal[internal]=(identity,name,path==entry)
         shapes={}
         def type_contract(t):
-            from moraine import record_borrow
+            from moraine import record_borrow,container_view
+            if container_view(t):return {"borrow":"shared","type":t.split(":")[1]}
             if record_borrow(t):return {"borrow":"shared","type":type_contract(record_borrow(t))}
             payload=outcome_types(t)
             if payload and (payload[0] in compiler.owned_records or payload[1] in compiler.enums):

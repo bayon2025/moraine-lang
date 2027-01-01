@@ -34,7 +34,8 @@ OWNER_KINDS = VECTOR_OWNERS | frozenset(('alloc_u8','string_utf8','map_u32_u32',
 BORROWS = tuple(f'borrow{" mut" if mut else ""}[{item}]' for item in VECTOR_TYPES for mut in (False,True))
 def borrow_type(item,mutable):return f'borrow{" mut" if mutable else ""}[{item}]'
 def record_borrow(typ):return typ[7:] if typ not in BORROWS and typ.startswith('borrow ') else None
-def borrowed_type(typ):return typ in BORROWS or record_borrow(typ) is not None
+def container_view(typ):return typ.startswith('borrow:')
+def borrowed_type(typ):return container_view(typ) or typ in BORROWS or record_borrow(typ) is not None
 OUTCOME = 'outcome'
 # These leaf descriptors all own one allocation, and share stack unpack,
 # exact element type and deterministic free semantics. Maps/fixed allocations
@@ -80,7 +81,7 @@ HOST_TEXT = {
     'arg_is': ('moraine_os_arg_equal', None, False, True),
 }
 CHANNELS={'task_cancel':1,'task_cancelled':0,'channel_cancel':1,'channel_timeout':2,'channel_wait':1,'channel_open':1,'channel_send':2,'channel_receive':1,'channel_close':1,'channel_drop':1}
-BUILTINS = set(CHANNELS) | {'to_f32','to_f64','to_i32','to_u32','cstr','argv_at','null_ptr','slice','len','widen_u32','widen_u64','narrow_u32','narrow_u8','widen_i32','unsafe_view_i16','ptr_aligned_i16','buffer_ok','vec_u8','vec_i32','vec_u32','map_u32_u32','map_utf8_u32','map_put','map_get','map_remove','map_clear','map_next','map_key','set_insert','string_utf8','str_append','str_append_slice','str_scalars','str_clear','vec_contains','vec_remove_at','map_contains','box_get','box_set','box_take','heap_push','heap_take','vec_push','vec_pop','vec_take','textvec_push_move','textvec_pop_move','textvec_at_len','textvec_copy_at','textvec_replace_move','textvec_payload_capacity','vec_reserve','vec_clear','vec_capacity','parallel2','parallel_map','parallel_until','parallel_pipe','task_schedule','task_start','task_submit','task_first','task_second','ok','err'}
+BUILTINS = set(CHANNELS) | {'to_f32','to_f64','to_i32','to_u32','cstr','argv_at','null_ptr','slice','len','widen_u32','widen_u64','narrow_u32','narrow_u8','widen_i32','unsafe_view_i16','ptr_aligned_i16','buffer_ok','vec_u8','vec_i32','vec_u32','map_u32_u32','map_utf8_u32','map_put','map_get','map_remove','map_clear','map_next','map_key','set_insert','string_utf8','str_append','str_append_slice','str_scalars','str_clear','vec_contains','vec_remove_at','map_contains','box_get','box_set','box_take','heap_push','heap_take','heap_peek','vec_push','vec_pop','vec_take','textvec_push_move','textvec_pop_move','textvec_at_len','textvec_copy_at','textvec_replace_move','textvec_payload_capacity','vec_reserve','vec_clear','vec_capacity','parallel2','parallel_map','parallel_until','parallel_pipe','task_schedule','task_start','task_submit','task_first','task_second','ok','err'}
 BUILTINS |= VECTOR_OWNERS | CONTAINER_RESULTS
 RESERVED = {'fn','extern','export','let','var','if','else','while','break','continue','return','unsafe','true','false','struct','enum','import','pub','defer','using','move','alloc_u8','borrow','mut','match','try',OUTCOME} | set(TYPES) | BUILTINS
 
@@ -101,6 +102,7 @@ class Owned:
     mapping: bool = False
     textmap: bool = False
     special: str = ""
+    borrowed: bool = False
 
 @dataclass
 class OwnedRecord:
@@ -177,6 +179,8 @@ class Parser:
                 item=self.take();self.need(']')
                 if item.text not in VECTOR_TYPES and self.generic.get(item.text)!='integer':raise Error(item,'borrow elements must be fixed-width integers or integer-domain type parameter')
                 return borrow_type(item.text,mutable)
+            if not mutable and self.peek().text in ('box','priority') and self.tokens[self.i+1].text=='<':
+                return 'borrow:'+self.container_kind(self.take())
             if mutable:raise Error(self.peek(),'mutable owned record borrowing is not supported')
             name=self.name().text
             if self.accept('.'):name+='.'+self.name().text
@@ -384,6 +388,9 @@ class Parser:
                     elif re.fullmatch(r'borrow(?: mut)?\[([A-Za-z_][A-Za-z_0-9]*)\]',ty):
                         elem=ty.split('[',1)[1][:-1]
                         if elem in generic:used.add(elem)
+                    elif container_view(ty):
+                        item=ty.split('_',1)[1]
+                        if item in generic:used.add(item)
                     elif ty in generic:used.add(ty)
                     elif ty not in NUMBERS and ty not in ('bool','unit'):
                         raise Error(n,'generic signatures support only type parameters and scalar integer/float/bool types')
@@ -398,6 +405,7 @@ class Parser:
                 for concrete in itertools.product(*domains):
                     mapping=dict(zip(generic,concrete))
                     def substitute_type(ty):
+                        if container_view(ty):return 'borrow:'+substitute_type(ty.split(':')[1])
                         if ty.startswith(('vec_','box_','priority_')):
                             prefix,item=ty.split('_',1)
                             return prefix+'_'+mapping.get(item,item)
@@ -755,6 +763,7 @@ class Modules:
             alias,member=t.split('.',1)
             return type_aliases.get(alias,{}).get(member) in available
         def public_signature(t):
+            if container_view(t):return True
             record=record_borrow(t)
             if record:return public_nominal(record,public_owned,available_owned)
             payload=outcome_types(t)
@@ -1107,6 +1116,9 @@ class Compiler:
         return typ if self.is_owned_outcome(typ) else None
 
     def validate_type(self,token,typ,signature=False):
+        if container_view(typ):
+            if not signature or typ.split(':')[1] not in CONTAINER_RESULTS:raise Error(token,'container views require an integer container parameter')
+            return
         if record_borrow(typ):
             if not signature:raise Error(token,'borrowed views cannot be stored')
             if self.target.split('-')[0] not in ('x86_64','arm64','aarch64'):raise Error(token,'owned record borrowing requires a supported 64-bit target')
@@ -1128,6 +1140,7 @@ class Compiler:
     def llvm(self,typ):
         if typ in TYPES:return TYPES[typ]
         if typ in self.enums:return '{ i32, i64 }' if typ in self.payload_enums else 'i32'
+        if container_view(typ):return 'ptr'
         if typ in BORROWS:return '{ ptr, i32 }'
         if record_borrow(typ):return self.borrow_record_layout(record_borrow(typ))
         if typ==OUTCOME:return '{ i1, i32 }'
@@ -1255,6 +1268,10 @@ class Compiler:
             elif t in self.owned_records:
                 owner=self.unpack_record(name,t,'%a'+str(i));self.env[-1][name.text]=owner;self.cleanups[-1].append(owner)
             elif record_borrow(t):self.env[-1][name.text]=self.unpack_borrow_record(name,record_borrow(t),'%a'+str(i))
+            elif container_view(t):
+                special,item=t.split(':')[1].split('_',1)
+                # The caller owns the descriptor and its cleanup.
+                self.env[-1][name.text]=Owned('%a'+str(i),'0',vector=True,item=item,special=special,borrowed=True)
             elif t in BORROWS:
                 value='%a'+str(i)
                 pointer=self.result(f'extractvalue {{ ptr, i32 }} {value}, 0')
@@ -1385,6 +1402,8 @@ class Compiler:
         if isinstance(entry,(OwnedRecord,BorrowRecord)):
             for member in entry.members.values():self.access(token,member,mutable)
             return
+        if mutable and isinstance(entry,Owned) and entry.borrowed:
+            raise Error(token,'cannot modify or consume a read-only container')
         modes=self.loans.get(id(entry),[])
         if modes and (mutable or any(modes)):
             raise Error(token,'conflicting borrow: mutable access must be exclusive')
@@ -1460,6 +1479,12 @@ class Compiler:
         if isinstance(owner,Owned):self.live_owned(name,owner)
         elif not isinstance(owner,Borrow):raise Error(name,'borrow requires an owned buffer or borrowed parameter')
         elif mut and not owner.mutable:raise Error(name,'cannot mutably reborrow a read-only view')
+        if container_view(expected):
+            if not isinstance(owner,Owned) or not owner.special or self.owner_kind(owner)!=expected.split(':')[1]:
+                raise Error(name,'borrowed container type mismatch')
+            self.access(name,owner,mut)
+            self.loans.setdefault(id(owner),[]).append(mut)
+            return owner,owner.pointer
         if isinstance(owner,Owned) and (owner.mapping or owner.special or owner.item=='string_utf8'):raise Error(name,'owned maps and resource vectors cannot be borrowed as buffers')
         if isinstance(owner,Owned) and owner.text and mut:raise Error(name,'owned UTF-8 text cannot be mutably borrowed as bytes')
         if borrow_type(owner.item,mut)!=expected:raise Error(t,'borrow element type must match parameter: expected '+expected)
@@ -2309,17 +2334,18 @@ class Compiler:
             tag=self.result(f'icmp ne i32 {status}, 0');value=self.result(f'load i32, ptr {output}')
             error=self.result(f'select i1 {tag}, i8 0, i8 1')
             typ='outcome<u32,u8>';return typ,self.pack(typ,[('bool',tag),('u32',value),('u8',error)])
-        if t.text in ('box_get','box_set','box_take','heap_push','heap_take','vec_push','vec_pop','vec_take','vec_reserve','vec_clear','vec_capacity'):
+        if t.text in ('heap_peek','box_get','box_set','box_take','heap_push','heap_take','vec_push','vec_pop','vec_take','vec_reserve','vec_clear','vec_capacity'):
             binary=t.text in ('box_set','heap_push','vec_push','vec_reserve')
             if len(x)!=(2 if binary else 1) or self.owner_token(x[0]) is None:raise Error(t,'expected a named owned vector')
             owner=self.owned(self.owner_token(x[0]))
             if not owner.vector or owner.text or owner.mapping:raise Error(t,'expected vector, not fixed owned buffer or UTF-8 text')
+            if t.text=='heap_peek' and owner.special!='priority':raise Error(t,'expected priority queue')
             if t.text.startswith('box_') and owner.special!='box':
                 raise Error(t,'expected a unique box')
-            if owner.special and not ((owner.special=='priority' and t.text in ('heap_push','heap_take'))
+            if owner.special and not ((owner.special=='priority' and t.text in ('heap_push','heap_take','heap_peek'))
                                       or (owner.special=='box' and t.text.startswith('box_'))):
                 raise Error(t,'operation not allowed on '+owner.special)
-            self.access(t,owner,t.text!='vec_capacity')
+            self.access(t,owner,t.text not in ('vec_capacity','box_get','heap_peek'))
             slot=owner.pointer
             if t.text=='vec_capacity':
                 layout=self.owner_layout(TEXT_VECTOR) if owner.item=='string_utf8' else self.owner_layout('vec_u8')
@@ -2346,14 +2372,14 @@ class Compiler:
                 value=self.spill(owner.item,val)
                 status=self.result(f'call i32 @moraine_heap_push(ptr {slot}, ptr {value}, i32 {width}, i32 {sign})')
                 return 'bool',self.result(f'icmp ne i32 {status}, 0')
-            if t.text in ('vec_pop','vec_take','heap_take','box_get','box_take'):
+            if t.text in ('vec_pop','vec_take','heap_take','heap_peek','box_get','box_take'):
                 if t.text=='vec_pop' and owner.item=='u8':
                     value=self.result(f'call i32 @moraine_vec_pop(ptr {slot})')
                     tag=self.result(f'icmp sge i32 {value}, 0')
                     payload=self.result(f'select i1 {tag}, i32 {value}, i32 1')
                     return OUTCOME,self.pack(OUTCOME,[('bool',tag),('i32',payload)])
                 llvm=self.llvm(owner.item);output=self.spill(owner.item,'0')
-                if t.text=='box_get':
+                if t.text in ('box_get','heap_peek'):
                     status=self.result(f'call i32 @moraine_box_get(ptr {slot}, ptr {output}, i32 {width})')
                 elif t.text=='heap_take':
                     status=self.result(f'call i32 @moraine_heap_take(ptr {slot}, ptr {output}, i32 {width}, i32 {sign})')
@@ -2647,7 +2673,7 @@ class Compiler:
                     owner.state='moved'
                 elif record_borrow(want):
                     keys,v=self.acquire_record(a,want);acquired.extend(keys)
-                elif want in BORROWS:
+                elif want in BORROWS or container_view(want):
                     owner,v=self.acquire(a,want);acquired.append(id(owner))
                 else:
                     ty,v=self.expr(a); self.need(a[1],ty,want)
