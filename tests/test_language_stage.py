@@ -639,3 +639,30 @@ export fn main()->i32 {
                    'let x:outcome<i32,u8>=heap_take(q);','let x:outcome<i32,u8>=box_get(q);'):
             path.write_text('fn bad(q:borrow priority<i32>)->u32{'+op+'return len(q);} export fn main()->i32{return 0;}')
             self.cmd(CLI,'check',path,code=1)
+
+    def test_mutable_containers(self):
+        self.cmd(CLI,'zh','run',EX/'borrow-owner.zh')
+        path=self.root/'main.mor'
+        source="""fn add(q:borrow mut priority<i32>)->bool{return heap_push(q,4);}
+fn both(a:borrow mut priority<i32>,b:borrow priority<i32>)->bool{
+    return add(borrow mut a) && len(b)==0u32;
+}
+export fn main()->i32{
+    using x=priority::<i32>();
+    using y=priority::<i32>();
+    if !both(borrow mut x,borrow y){return 1;}
+    if len(x)!=1u32{return 2;}
+    return 0;
+}"""
+        path.write_text(source)
+        self.cmd(CLI,'build',path,'-o',self.root/'write-test')
+        self.cmd(self.root/'write-test')
+        for bad in (source.replace('borrow y','borrow x'),
+                    source.replace('borrow mut x','borrow x'),
+                    source.replace('borrow mut a','borrow mut b'),
+                    source.replace('return add','free a;return add'),
+                    source.replace('return add','using z=move a;return add'),
+                    source.replace('using y=priority','using y=box'),
+                    source.replace('using y=priority::<i32>', 'using y=priority::<u32>')):
+            path.write_text(bad)
+            self.cmd(CLI,'check',path,code=1)

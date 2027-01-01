@@ -1049,3 +1049,10 @@ A parameter of type `borrow priority<i32>` or `borrow box<i32>` takes
 `heap_peek(q)` returns the same typed outcome as `heap_take(q)` without
 removing the minimum. Shared views allow reads and shared reborrows.
 They cannot be stored, returned, freed or moved.
+
+### 0.205 · Exclusive container parameters
+
+`borrow mut priority<T>` and `borrow mut box<T>` permit mutation of the
+caller's descriptor via `borrow mut q`. Exclusive loans exclude all other
+loans of the same container for the call. Reborrowing may reduce permissions.
+Even exclusive borrowers cannot move or free the container.

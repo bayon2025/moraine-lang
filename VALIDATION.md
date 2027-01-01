@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.205.0 · 容器可变借用
+
+Intel Mac 通过 mutable_containers、readonly_containers、container_module、container_widths、try_generic_container，含二次借用、互斥、禁止释放和移动。
+
 ## 0.204.0 · 容器只读借用
 
 Intel Mac 实测 readonly_containers、queue、box、vector 通过。覆盖跨模块、多重只读借用、空队列和非法写入、移动、释放。

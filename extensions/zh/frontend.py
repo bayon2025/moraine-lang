@@ -309,12 +309,14 @@ class Line:
         if self.peek().text=="借用":
             t=self.take()
             if not allow_borrow:raise ZhError(t,"借用只能作为函数形参，不能存储或返回")
+            mutable=self.accept("可变")
             if self.peek().text in CONTAINER_TYPES:
                 marker=self.take()
                 item,arg=self.option_type()[1]
                 native=CONTAINER_TYPES[marker.text]
                 if native+"_"+item not in CONTAINER_NATIVE:raise ZhError(arg,"容器元素仅支持固定宽度整数")
-                return [("borrow",t),(native+"<"+item+">",marker)]
+                return [("borrow mut" if mutable else "borrow",t),(native+"<"+item+">",marker)]
+            if mutable:raise ZhError(mutable,"可变借用形参需要独占盒或优先队列")
             if self.peek().text in self.aliases:return [("borrow",t),self.qualified_type()]
             text=self.need("文本")
             return [("borrow",t),("[u8]",text)]
@@ -474,8 +476,8 @@ class Line:
             name=self.name()
             kind=self.binding_kind(name.text)
             if mutable:
-                if kind not in VECTOR_NATIVE or kind=="vec_string_utf8":
-                    raise ZhError(name,"可变借用仅支持具名拥有整数向量")
+                if kind not in VECTOR_NATIVE | CONTAINER_NATIVE or kind=="vec_string_utf8":
+                    raise ZhError(name,"可变借用需要整数向量、独占盒或优先队列")
                 out=[("borrow",t),("mut",mutable),(encoded(name.text),name)]
             elif local_record(self.records, kind) and self.accept("."):
                 field = self.name()
@@ -2614,7 +2616,7 @@ class Frontend:
                     owner=result_owner(typ)
                     if owner:self.has_text=True
                     bindings[arg.text]="result:"+owner if owner else ("borrow" if typ[1][0]=="[u8]" else "borrow-record:"+typ[1][0]) if typ[0][0]=="borrow" else False
-                    if typ[0][0]=="borrow" and typ[1][0].startswith(("box<","priority<")):
+                    if typ[0][0] in ("borrow","borrow mut") and typ[1][0].startswith(("box<","priority<")):
                         bindings[arg.text]=typ[1][0][:-1].replace("<","_")
                     params.extend([(encoded(arg.text),arg),(":",colon)]+typ)
                     comma=line.accept(",")

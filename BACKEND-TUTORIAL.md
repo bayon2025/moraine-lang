@@ -947,3 +947,7 @@ moraine search web
 ### 0.204.0 · 容器只读借用
 
 `函数 读值(盒子: 借用 独占盒<整数>) 返回 结果<整数, 字节>` 用 `读取盒(盒子)` 读值。`查看最小(队列)` 不出队，空队列返回失败。调用时写 `读值(借用 容器)`。运行 `./moraine zh run examples/zh-systems/borrow-owner.zh`。
+
+### 0.205.0 · 容器可变借用
+
+形参 `队列: 借用 可变 优先队列<整数>` 可修改队列，调用时传 `借用 可变 待办`。独占盒同理。一次调用中，同一容器只能有一个可变借用且不能同时只读借用。运行 `./moraine zh run examples/zh-systems/borrow-owner.zh`。

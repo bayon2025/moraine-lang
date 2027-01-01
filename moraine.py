@@ -33,8 +33,8 @@ VECTOR_OWNERS = frozenset('vec_'+item for item in VECTOR_TYPES)|{TEXT_VECTOR}
 OWNER_KINDS = VECTOR_OWNERS | frozenset(('alloc_u8','string_utf8','map_u32_u32','map_utf8_u32'))
 BORROWS = tuple(f'borrow{" mut" if mut else ""}[{item}]' for item in VECTOR_TYPES for mut in (False,True))
 def borrow_type(item,mutable):return f'borrow{" mut" if mutable else ""}[{item}]'
-def record_borrow(typ):return typ[7:] if typ not in BORROWS and typ.startswith('borrow ') else None
-def container_view(typ):return typ.startswith('borrow:')
+def record_borrow(typ):return typ[7:] if typ not in BORROWS and typ.startswith('borrow ') and not container_view(typ) else None
+def container_view(typ):return typ.startswith(('borrow:', 'borrow mut:'))
 def borrowed_type(typ):return container_view(typ) or typ in BORROWS or record_borrow(typ) is not None
 OUTCOME = 'outcome'
 # These leaf descriptors all own one allocation, and share stack unpack,
@@ -102,7 +102,7 @@ class Owned:
     mapping: bool = False
     textmap: bool = False
     special: str = ""
-    borrowed: bool = False
+    view_mode: str = ''
 
 @dataclass
 class OwnedRecord:
@@ -179,8 +179,8 @@ class Parser:
                 item=self.take();self.need(']')
                 if item.text not in VECTOR_TYPES and self.generic.get(item.text)!='integer':raise Error(item,'borrow elements must be fixed-width integers or integer-domain type parameter')
                 return borrow_type(item.text,mutable)
-            if not mutable and self.peek().text in ('box','priority') and self.tokens[self.i+1].text=='<':
-                return 'borrow:'+self.container_kind(self.take())
+            if self.peek().text in ('box','priority') and self.tokens[self.i+1].text=='<':
+                return ('borrow mut:' if mutable else 'borrow:')+self.container_kind(self.take())
             if mutable:raise Error(self.peek(),'mutable owned record borrowing is not supported')
             name=self.name().text
             if self.accept('.'):name+='.'+self.name().text
@@ -405,7 +405,7 @@ class Parser:
                 for concrete in itertools.product(*domains):
                     mapping=dict(zip(generic,concrete))
                     def substitute_type(ty):
-                        if container_view(ty):return 'borrow:'+substitute_type(ty.split(':')[1])
+                        if container_view(ty):return ty.split(':')[0]+':'+substitute_type(ty.split(':')[1])
                         if ty.startswith(('vec_','box_','priority_')):
                             prefix,item=ty.split('_',1)
                             return prefix+'_'+mapping.get(item,item)
@@ -1271,7 +1271,7 @@ class Compiler:
             elif container_view(t):
                 special,item=t.split(':')[1].split('_',1)
                 # The caller owns the descriptor and its cleanup.
-                self.env[-1][name.text]=Owned('%a'+str(i),'0',vector=True,item=item,special=special,borrowed=True)
+                self.env[-1][name.text]=Owned('%a'+str(i),'0',vector=True,item=item,special=special,view_mode=t.split(":")[0])
             elif t in BORROWS:
                 value='%a'+str(i)
                 pointer=self.result(f'extractvalue {{ ptr, i32 }} {value}, 0')
@@ -1402,7 +1402,7 @@ class Compiler:
         if isinstance(entry,(OwnedRecord,BorrowRecord)):
             for member in entry.members.values():self.access(token,member,mutable)
             return
-        if mutable and isinstance(entry,Owned) and entry.borrowed:
+        if mutable and isinstance(entry,Owned) and entry.view_mode=='borrow':
             raise Error(token,'cannot modify or consume a read-only container')
         modes=self.loans.get(id(entry),[])
         if modes and (mutable or any(modes)):
@@ -1513,6 +1513,7 @@ class Compiler:
             if not same_scope:raise Error(n,'owned struct is not a buffer; access one field')
             for member in entry.members.values():self.access(n,member,True)
         elif isinstance(entry,Owned):
+            if same_scope and entry.view_mode:raise Error(n,'cannot consume a borrowed container')
             self.live_owned(n,entry);self.access(n,entry,same_scope)
         else:raise Error(n,'expected an owned buffer')
         if same_scope and ('.' in n.text or any(kind!='if' for kind in self.scope_kinds[i+1:])):
