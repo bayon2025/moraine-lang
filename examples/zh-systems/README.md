@@ -248,3 +248,7 @@ prepare_zh schedule '["task.parallel"]'
 ```
 
 [调度示例](schedule.zh)提交 32 次平方计算，读取所有消息并检查总和为 10416，成功时静默退出。将信箱容量从 32 改为 8 后重新生成并锁定项目，第九次提交会失败，因为示例先提交全部任务，再取消息。
+
+## 0.201.0 泛型容器
+
+运行 `./moraine zh run examples/zh-systems/generic-owner.zh`。[示例](generic-owner.zh)使用整数类型约束，检查长整数装盒后保留 -9，无符号整数优先队列先取出 2。成功时静默退出。

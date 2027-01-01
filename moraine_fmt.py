@@ -46,7 +46,7 @@ def format_source(source):
         if tokens[i][0]!='<':continue
         is_decl=tokens[i-2][0]=='fn'
         is_call=tokens[i-2][0]==tokens[i-1][0]==':'
-        is_result=tokens[i-1][0] in ('outcome','vec','option')
+        is_result=tokens[i-1][0] in ('outcome','vec','option','box','priority')
         if not (is_decl or is_call or is_result):continue
         j=i+1;level=1
         while j<len(tokens) and tokens[j][0] not in ('{',';','('):

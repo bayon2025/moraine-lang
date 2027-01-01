@@ -74,7 +74,7 @@ MEMBERS = {
 }
 
 CONTAINER_NATIVE={prefix+"_"+v[4:] for prefix in CONTAINER_TYPES.values()
-                  for v in VECTOR_NATIVE if v!="vec_string_utf8"}
+                  for v in VECTOR_NATIVE|{"vec_T"} if v!="vec_string_utf8"}
 
 def result_owner(parts):
     ty="".join(x[0] for x in parts)
@@ -2550,6 +2550,7 @@ class Frontend:
                     member=line.name()
                     line.native_trait=member.text.isascii()
                     domain.extend([(".",dot),(member.text if line.native_trait else encoded(member.text),member)])
+                elif trait.text=="整数类型" and trait.text not in self.traits:domain=[("integer",trait)]
                 elif trait.text not in self.traits:raise ZhError(trait,"需要已声明的特征")
                 end=line.need(">")
                 if param.text in self.aliases:raise ZhError(param,"类型参数与导入别名重名")

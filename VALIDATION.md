@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.201.0 · 整数泛型容器
+
+Intel macOS 本地运行 `PYTHONPATH=tests python3 -B -m unittest test_language_stage.Stage.test_generic_owners test_generic_vector test_vector_outcomes`，10 项通过。覆盖跨模块两类容器的 16 个整数实例、格式化、浮点约束拒绝、类型混用及缺少移动。
+
 ## 0.200.0 · 有界任务调度
 
 Intel macOS 本机验证 8 个执行槽位与 64 个等待位置、满载拒绝、按任务号移除排队项、取消其他信箱、关闭后排空、权限检查和 32 项中文计算示例。另将 test_schedule_limits 中的 C 测试连续运行 500 轮，通过 AddressSanitizer 和 UndefinedBehaviorSanitizer 检查。未测多租户公平性或长期生产负载。

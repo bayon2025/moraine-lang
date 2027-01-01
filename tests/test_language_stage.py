@@ -373,6 +373,41 @@ int main(void) {
             bad.write_text(code)
             self.cmd(CLI,'zh','check',bad,code=1)
 
+    def test_generic_owners(self):
+        self.cmd(CLI,'zh','run',EX/'generic-owner.zh')
+        lib=self.root/'factory.mor'
+        app=self.root/'main.mor'
+        source=[]
+        cases=['import f "factory.mor";','export fn main()->i32 {']
+        for kind,put,take in [('box','box_set','box_take'),('priority','heap_push','heap_take')]:
+            source.append(f"""pub fn make_{kind}<T:integer>(x:T)->outcome<{kind}<T>,u8>{{
+    using v={kind}::<T>();
+    if !{put}(v,x){{return err::<{kind}<T>,u8>(1u8);}}
+    return ok::<{kind}<T>,u8>(move v);
+}}""")
+            for width in (8,16,32,64):
+                for sign in 'iu':
+                    ty=sign+str(width)
+                    val=('-7' if sign=='i' else str(2**width-1))+ty
+                    r=kind+'_'+ty+'_result'
+                    cases.append(f"""using {r}=f.make_{kind}::<{ty}>({val});
+match move {r}{{
+    ok(v){{match {take}(v){{ok(n){{if n!={val}{{return 1;}}}}err(e){{return 2;}}}}}}
+    err(e){{return 3;}}
+}}""")
+        lib.write_text('\n'.join(source))
+        app.write_text('\n'.join(cases+['return 0;}']))
+        self.cmd(CLI,'fmt',lib)
+        self.cmd(CLI,'fmt','--check',lib)
+        self.cmd(CLI,'build',app,'-o',self.root/'generic')
+        self.cmd(self.root/'generic')
+        for bad in [source[0].replace('integer','number'),source[1].replace('integer','float'),
+                    source[0].replace('box::<T>','priority::<T>'),source[0].replace('move v','v')]:
+            broken=source.copy()
+            broken[int('make_priority' in bad)]=bad
+            lib.write_text('\n'.join(broken))
+            self.cmd(CLI,'check',app,code=1)
+
     def test_container_transfer(self):
         source = EX/'transfer.zh'
         self.assertEqual(self.cmd(CLI,'zh','run',source).stdout,b'-2\n')

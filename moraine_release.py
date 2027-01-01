@@ -30,6 +30,7 @@ examples/zh-systems/box.zh
 examples/zh-systems/transfer.zh
 examples/zh-systems/single-cancel.zh
 examples/zh-systems/schedule.zh
+examples/zh-systems/generic-owner.zh
 examples/zh-systems/queue.zh
 examples/zh-systems/cancel.zh
 examples/zh-systems/provider.zh

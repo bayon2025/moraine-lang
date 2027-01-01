@@ -165,6 +165,11 @@ class Parser:
     def vector_kind(self,t):
         self.need('<');item=self.take();self.need('>')
         return 'vec_'+self.vector_element(item)
+    def container_kind(self,t):
+        self.need('<');item=self.take();self.need('>')
+        if item.text not in INTEGERS and self.generic.get(item.text)!='integer':
+            raise Error(item,'expected fixed-width integer or integer-domain type parameter')
+        return t.text+'_'+item.text
     def typ(self, unit=False):
         if self.accept('borrow'):
             mutable=bool(self.accept('mut'))
@@ -186,6 +191,7 @@ class Parser:
             self.need(']')
             return f'{item.text}[{int(count.text)}]'
         t=self.take()
+        if t.text in ('box','priority') and self.peek().text=='<':return self.container_kind(t)
         if t.text=='vec' and self.peek().text=='<':return self.vector_kind(t)
         if t.text=='option' and self.accept('<'):
             item=self.take();self.need('>')
@@ -197,7 +203,10 @@ class Parser:
         if not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*',t.text) or (t.text=='unit' and not unit): raise Error(t,'expected a value type' if not unit else 'unknown type')
         return t.text+'.'+self.name().text if self.accept('.') else t.text
     def result_type(self,t,good):
-        spelling=self.vector_kind(good) if good.text=='vec' and self.peek().text=='<' else good.text
+        spelling=good.text
+        if self.peek().text=='<':
+            if good.text=='vec':spelling=self.vector_kind(good)
+            elif good.text in ('box','priority'):spelling=self.container_kind(good)
         if self.accept('.'): spelling+='.'+self.name().text
         self.need(',');bad=self.take();error=bad.text
         if self.accept('.'):error+='.'+self.name().text
@@ -368,7 +377,10 @@ class Parser:
                     payloads=outcome_types(ty)
                     if payloads and ty!=OUTCOME and all(scalar_payload(x,generic) for x in payloads):
                         used.update(x for x in payloads if x in generic)
-                    elif payloads and payloads[0].startswith('vec_') and payloads[0][4:] in generic and generic[payloads[0][4:]]=='integer' and payloads[1]=='u8':used.add(payloads[0][4:])
+                    elif payloads and payloads[0].startswith(('vec_','box_','priority_')) and payloads[1]=='u8':
+                        item=payloads[0].split('_',1)[1]
+                        if generic.get(item)!='integer':raise Error(n,'generic container result requires an integer-domain type parameter')
+                        used.add(item)
                     elif re.fullmatch(r'borrow(?: mut)?\[([A-Za-z_][A-Za-z_0-9]*)\]',ty):
                         elem=ty.split('[',1)[1][:-1]
                         if elem in generic:used.add(elem)
@@ -386,7 +398,9 @@ class Parser:
                 for concrete in itertools.product(*domains):
                     mapping=dict(zip(generic,concrete))
                     def substitute_type(ty):
-                        if ty.startswith('vec_'):return 'vec_'+mapping.get(ty[4:],ty[4:])
+                        if ty.startswith(('vec_','box_','priority_')):
+                            prefix,item=ty.split('_',1)
+                            return prefix+'_'+mapping.get(item,item)
                         b=re.fullmatch(r'(borrow(?: mut)?\[)([A-Za-z_][A-Za-z_0-9]*)(\])',ty)
                         if b:return b[1]+mapping.get(b[2],b[2])+b[3]
                         return mapping.get(ty,ty)
@@ -403,7 +417,9 @@ class Parser:
                                 base,types=text.split('$g$',1)
                                 text=base+'$g$'+'$'.join(mapping.get(x,x) for x in types.split('$'))
                             if '$result$' in text:text='$'.join(substitute_type(x) for x in text.split('$'))
-                            elif text.startswith('$vec$'):text='vec_'+mapping[text[5:]]
+                            elif text.startswith(('$vec$','$priority$','$box$')):
+                                _,prefix,item=text.split('$')
+                                text=prefix+'_'+mapping[item]
                             return Token(text,value.pos,value.origin)
                         if isinstance(value,tuple):return tuple(substitute(v) for v in value)
                         if isinstance(value,list):return [substitute(v) for v in value]
@@ -453,10 +469,10 @@ class Parser:
             else:
                 marker=self.take() if self.peek().text in OWNER_KINDS-{'alloc_u8'} else None
                 if self.peek().text in ('priority','box') and [v.text for v in self.tokens[self.i+1:self.i+4]]==[':',':','<'] and [v.text for v in self.tokens[self.i+5:self.i+8]]==['>','(',')']:
-                    ctor=self.take();self.need(':');self.need(':');self.need('<')
-                    item=self.take();self.need('>')
-                    if item.text not in INTEGERS:raise Error(item,'expected fixed-width integer')
-                    marker=Token(ctor.text+'_'+item.text,ctor.pos,ctor.origin)
+                    ctor=self.take();self.need(':');self.need(':')
+                    kind=self.container_kind(ctor)
+                    item=kind.split('_',1)[1]
+                    marker=Token('$'+ctor.text+'$'+item if item in self.generic else kind,ctor.pos,ctor.origin)
                 elif self.peek().text=='vec' and [token.text for token in self.tokens[self.i+1:self.i+8]][:3]==[':',':','<'] and [token.text for token in self.tokens[self.i+5:self.i+8]]==['>','(',')']:
                     tvec=self.take();self.need(':');self.need(':');kind=self.vector_kind(tvec);marker=Token('$vec$'+kind[4:] if kind[4:] in self.generic else kind,tvec.pos,tvec.origin)
                 if marker:
