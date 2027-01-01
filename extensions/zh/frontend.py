@@ -3444,6 +3444,8 @@ def occurrences(text,caret,resolve,new_name=None):
                 spec=imports.get(words[i-2]) if i>1 else None
                 if not spec or not spec.startswith("pkg:"):continue
                 key=(spec,t.text)
+            elif t.text in imports and words[i+1:i+2]==["."]:
+                key=globals_[t.text]
             elif not level or words[fn:fn+1]==["函数"]:
                 if globals_.get(t.text)!=pos:continue
                 key=pos
@@ -3462,6 +3464,8 @@ def occurrences(text,caret,resolve,new_name=None):
         hit=public_api(key[0],resolve).get(name)
         if not hit:return None
         external=hit[1]
+    if key==globals_.get(name) and imports.get(name,"").startswith("pkg:") and not resolve(imports[name]):
+        return None
     writable=not external and key not in readonly
     if new_name is not None:
         if not writable:raise ValueError("不能修改入口或软件包公开接口")

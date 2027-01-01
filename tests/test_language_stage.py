@@ -394,6 +394,49 @@ export fn main()->i32 {
             app_bad.write_text(app.read_text().replace('box_take(v)',op))
             self.cmd(CLI,'check',app_bad,code=1)
 
+    def test_alias_rename(self):
+        import json
+        from moraine_lsp import Server,position,RpcError,offset
+        archive=self.rules_archive((EX/'policy.mor').read_bytes(),'1.0.0')
+        for zh in (False,True):
+            app=self.root/('zh' if zh else 'native')
+            app.mkdir()
+            cfg={'version':1,'name':'demo','entry':'main.mor','capabilities':[],
+                 'dependencies':{'rules':{'path':'vendor/rules','version':'1.0.0'}}}
+            (app/'moraine.json').write_text(json.dumps(cfg))
+            path=app/('main.zh' if zh else 'main.mor')
+            if zh:
+                src=(EX/'consumer.zh').read_text().replace('数值规则','Rule').replace('合法','valid').replace('翻倍','twice')
+                old,new='规则','策略'
+            else:
+                src=(EX/'consumer.mor').read_text().replace('policy.mor','pkg:rules')+'// policy.Rule\n'
+                old,new='policy','limits'
+            path.write_text(src)
+            if zh:(app/'main.mor').write_bytes(self.cmd(CLI,'zh','lower','--project',app,path).stdout)
+            self.cmd(CLI,'package','install','--project',app,'--alias','rules',archive)
+            self.cmd(CLI,'project','lock','--project',app)
+            server=Server(None)
+            server.initialize({'rootUri':app.as_uri()})
+            server.documents[path]={'text':src,'version':7}
+            server.uris[path]=path.as_uri()
+            params={'textDocument':{'uri':path.as_uri()},'position':position(src,src.index(old+'.Rule')+1)}
+            self.assertEqual(server.refactor('textDocument/prepareRename',params)['placeholder'],old)
+            self.assertEqual(len(server.refactor('textDocument/references',params)),2)
+            with self.assertRaises(RpcError):
+                server.refactor('textDocument/rename',dict(params,newName='主' if zh else 'main'))
+            change=server.refactor('textDocument/rename',dict(params,newName=new))['documentChanges']
+            self.assertEqual(len(change),1)
+            self.assertEqual(change[0]['textDocument'],dict(uri=path.as_uri(),version=7))
+            updated=src
+            for edit in reversed(change[0]['edits']):
+                a,b=(offset(src,edit['range'][v]) for v in ('start','end'))
+                updated=updated[:a]+edit['newText']+updated[b:]
+            self.assertEqual(updated,src.replace(old,new,2))
+            self.assertEqual(path.read_text(),src)
+            target=app/'vendor/rules/main.mor'
+            target.write_text(target.read_text()+'\n')
+            self.assertIsNone(server.refactor('textDocument/prepareRename',params))
+
     def test_navigation(self):
         import json
         from moraine_lsp import Server,position

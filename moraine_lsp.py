@@ -628,23 +628,49 @@ class Server:
             return result
         except (OSError,ValueError,Error,RecursionError):return []
 
+    def package_alias(self,path,text,caret,new):
+        # Only edit the importing entry. Reject ambiguous shadowing and generated files.
+        if path.suffix!='.mor' or any(path.with_suffix(s).exists() for s in frontends.FRONTENDS.values()):
+            return None
+        index=Index(path,text)
+        token=next((t for t in index.tokens if t.pos<=caret<t.pos+len(t.text)),None)
+        if not token or token.text not in index.imports:return None
+        name=token.text
+        declaration,literal=index.imports[name]
+        if not literal.text.startswith('"pkg:') or not self.package_symbols(path,literal.text[1:-1]):return None
+        uses=[]
+        for i,t in enumerate(index.tokens):
+            if t.text!=name:continue
+            if t!=declaration and (i+1==len(index.tokens) or index.tokens[i+1].text!='.' or
+                                   (i and index.tokens[i-1].text=='.')):return None
+            uses.append((t.pos,t.pos+len(name)))
+        if new is not None:
+            from moraine import RESERVED
+            if (len(new)>256 or not re.fullmatch(WORD,new) or new in RESERVED or
+                    (new!=name and any(t.text==new for t in index.tokens))):
+                raise ValueError('Invalid or conflicting package alias')
+        return name,token.pos,declaration.pos,uses,None,True
+
     def refactor(self,method,params):
         path=self.workspace_path(params['textDocument']['uri'])
         doc=self.documents.get(path)
         frontend=frontends.for_suffix(path.suffix)
         refs=method.endswith('/references')
-        if refs and doc and not frontend:
-            return self.package_references(path,doc['text'],offset(doc['text'],params['position']),
-                                           params.get('context',{}).get('includeDeclaration',True))
-        if not doc or not frontend:return [] if refs else None
-        plugin=frontends.load(frontend)
-        if not hasattr(plugin,'occurrences'):return [] if refs else None
+        if not doc:return [] if refs else None
+        if not refs and 'vendor' in path.relative_to(self.project_root(path)).parts[:-1]:return None
         uri=self.uris[path];text=doc['text']
         new=params['newName'] if method.endswith('/rename') else None
         if method.endswith('/rename') and not isinstance(new,str):raise ValueError('expected newName')
         try:
-            hit=plugin.occurrences(text,offset(text,params['position']),
-                lambda spec:self.package_symbols(path,spec),new)
+            caret=offset(text,params['position'])
+            if frontend:
+                plugin=frontends.load(frontend)
+                if not hasattr(plugin,'occurrences'):return [] if refs else None
+                hit=plugin.occurrences(text,caret,lambda spec:self.package_symbols(path,spec),new)
+            else:
+                hit=self.package_alias(path,text,caret,new)
+                if refs and not hit:
+                    return self.package_references(path,text,caret,params.get('context',{}).get('includeDeclaration',True))
         except ValueError as e:raise RpcError(-32803,str(e)) from None
         if not hit:return [] if refs else None
         name,start,key,uses,external,writable=hit
@@ -658,7 +684,16 @@ class Server:
         for a,b in uses:
             chunks.extend((text[last:a],new));last=b
         updated=''.join(chunks)+text[last:]
-        if self.frontend_diagnostics(path,text,frontend) or self.frontend_diagnostics(path,updated,frontend):
+        if not frontend:
+            try:
+                self.validate_text(updated)
+                for source in (text,updated):
+                    graph=self.source_graph(path)
+                    graph.overlays[path]=source
+                    Compiler(graph.parse(path),self.target).compile()
+            except (Error,ValueError,OSError,RecursionError) as err:
+                raise RpcError(-32803,'Cannot verify package alias change: '+str(err)) from None
+        elif self.frontend_diagnostics(path,text,frontend) or self.frontend_diagnostics(path,updated,frontend):
             raise RpcError(-32803,'重命名前后均须通过中文检查，请检查命名冲突和源码诊断')
         edits=[{'range':span(text,a,b),'newText':new} for a,b in uses]
         return {'documentChanges':[{'textDocument':{'uri':uri,'version':doc['version']},'edits':edits}]}

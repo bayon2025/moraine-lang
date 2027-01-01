@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.199.0 · 调用方导入别名重构
+
+Intel macOS 本地运行 `PYTHONPATH=tests python3 -B -m unittest test_lsp test_language_stage.Stage.test_alias_rename test_language_stage.Stage.test_navigation`，40 项通过。覆盖中英文入口、特征约束、版本化编辑、命名冲突和依赖变更。通过语言服务器接口验证，未手工操作图形编辑器。
+
 ## 0.198.0 · 网络安装与重试
 
 Intel macOS 本地测试覆盖真实回环 TLS 连接复用、读取超时丢弃部分响应、单次重试、阶段超时、固定地址切换、证书与签名拒绝、缓存和信任记录保护。新版下载器在隔离目录从官方站点安装并核验 0.197.0，用时约 32 秒，仅为一次实测。此前测试遇到握手、读取与阶段超时。网络条件仍会影响完成时间。
