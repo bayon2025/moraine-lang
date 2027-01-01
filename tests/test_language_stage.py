@@ -378,7 +378,7 @@ int main(void) {
         path=self.root/'unwrap.zh'
         bind='设 队列 = 尝试 准备队列(允许)'
         named='设 待取: 结果<优先队列<整数>, 字节> = 准备队列(允许)\n    设 队列: 优先队列<整数> = 尝试 移动 待取'
-        for variant in (src,src.replace(bind,named),
+        for variant in (src,src.replace(bind,named),src.replace(bind,named.replace("队列: 优先队列<整数>","队列")),
                         src.replace('优先队列','独占盒').replace('优先入队','写入盒').replace('取最小','取出盒')):
             path.write_text(variant)
             self.assertEqual(self.cmd(CLI,'zh','run',path).stdout,b'-2\n')
@@ -407,6 +407,14 @@ int main(void) {
         path=self.root/'combined.zh'
         path.write_text(source)
         self.assertEqual(self.cmd(CLI,'zh','run',path).stdout,b'-3\n')
+
+        for expr in ("尝试 排队::<整数>(甲, 乙)", "尝试 移动 原件"):
+            init="设 原件 = 排队::<整数>(甲, 乙)\n    " if "移动" in expr else ""
+            variant=source.replace("设 队列: 优先队列<整数> = 尝试 排队::<整数>(甲, 乙)",init+"设 队列 = "+expr)
+            path.write_text(variant)
+            self.assertEqual(self.cmd(CLI,'zh','run',path).stdout,b'-3\n')
+            path.write_text(variant.replace("排队::<整数>", "排队::<长整数>"))
+            self.cmd(CLI,'zh','check',path,code=1)
 
     def test_generic_owners(self):
         self.cmd(CLI,'zh','run',EX/'generic-owner.zh')

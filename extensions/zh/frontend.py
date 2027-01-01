@@ -844,7 +844,7 @@ class Frontend:
         self.list_types={};self.list_functions={};self.list_return=None;self.tx_callbacks={};self.tx_wrappers={}
         self.records={};self.receivers={}
         self.line_count=source.count("\n")+1
-        self.rows=scan(source);self.i=0;self.out=Emitter();self.main=False;self.in_main=False;self.output=False;self.functions=set();self.signatures={}
+        self.rows=scan(source);self.i=0;self.out=Emitter();self.main=False;self.in_main=False;self.output=False;self.functions=set();self.signatures={};self.type_params={}
         first=next((tokens for depth,tokens,_ in self.rows if tokens),[])
         self.module_mode=bool(first and first[0].text=="模块")
         self.out.module_mode=self.module_mode;self.public_count=0
@@ -961,6 +961,11 @@ class Frontend:
     def call_type(self,rhs):
         if len(rhs)<3 or rhs[-1].text!=")":return []
         first=rhs[0]
+        param=self.type_params.get(first.text)
+        if param and len(rhs)>=8 and [t.text for t in rhs[1:4]]==[":",":","<"] and rhs[5].text==">":
+            # Only substitute in the declared return type. The native checker
+            # still validates the constraint and every actual argument.
+            return [rhs[4].text if word==param else word for word in self.call_type([first]+rhs[6:])]
         start=3 if rhs[1].text=="." else 1
         if len(rhs)<=start or rhs[start].text!="(":return []
         level=0
@@ -1012,6 +1017,13 @@ class Frontend:
         inferred=self.call_type(rhs[1:] if attempt else rhs)
         if attempt:
             inferred=inferred[2:inferred.index(",")] if inferred[:1]==["结果"] else []
+            if len(rhs)==3 and rhs[1].text=="移动":
+                binding=self.binding_kind(rhs[2].text)
+                if isinstance(binding,str) and binding.startswith("result:") and binding[7:] in CONTAINER_NATIVE:
+                    prefix,item=binding[7:].split("_",1)
+                    marker=next(k for k,v in CONTAINER_TYPES.items() if v==prefix)
+                    element=self.generic if item=="T" else next(k for k,v in TYPES.items() if v==item)
+                    inferred=[marker,"<",element,">"]
             container=len(inferred)==4 and inferred[0] in CONTAINER_TYPES and inferred[1]=="<" and inferred[3]==">"
             if not container and len(inferred)!=1 and not (len(inferred)==3 and inferred[1]=="."):inferred=[]
         if inferred:
@@ -2613,6 +2625,7 @@ class Frontend:
             elif line.peek().text=="无返回":kind=[("unit",line.take())]
             else:kind=line.typ()
             self.signatures[name.text]=line.tokens[start:line.i]
+            if line.generic:self.type_params[name.text]=line.generic
             if not any(list_args) and name.row not in self.receivers and name.text!="主":
                 self.tx_callbacks[name.text]=(tx_types,kind)
             line.done(True)

@@ -939,3 +939,7 @@ moraine search web
 ```
 
 在源码仓库根目录运行 `./moraine zh run examples/zh-systems/try-owner.zh`。[完整示例](examples/zh-systems/try-owner.zh)检查错误码 7，随后输出 -2。
+
+### 0.203.0 · 泛型调用的结果推导
+
+本地泛型函数保留显式类型实参，接收变量可省略类型。例如 `设 待取 = 排队::<整数>(甲, 乙)`，随后 `设 队列 = 尝试 移动 待取`。也可合写为 `设 队列 = 尝试 排队::<整数>(甲, 乙)`。移动后不能再次使用原结果。运行 `./moraine zh run examples/zh-systems/generic-owner.zh`。

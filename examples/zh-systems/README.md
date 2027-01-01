@@ -256,3 +256,7 @@ prepare_zh schedule '["task.parallel"]'
 ## 0.202.0 容器错误传播
 
 运行 `./moraine zh run examples/zh-systems/try-owner.zh`。[示例](try-owner.zh)先检查准备队列失败时收到原错误码 7，再检查正常分支，输出 -2。
+
+## 0.203.0 · 泛型调用的结果推导
+
+本地泛型函数保留显式类型实参，接收变量可省略类型。例如 `设 待取 = 排队::<整数>(甲, 乙)`，随后 `设 队列 = 尝试 移动 待取`。也可合写为 `设 队列 = 尝试 排队::<整数>(甲, 乙)`。移动后不能再次使用原结果。运行 `./moraine zh run examples/zh-systems/generic-owner.zh`。
