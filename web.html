@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="在线安装 Moraine 开发者预览版，创建中文项目，从签名仓库获取 Web 和 ORM 扩展。">
-  <title>Web 开发手册 · Moraine 0.163.0 · 开发者预览版</title>
+  <title>Web 开发手册 · Moraine 0.195.0 · 开发者预览版</title>
   <style>
     :root {
       --ink: #132f33;
@@ -139,7 +139,7 @@
       <a href="https://github.com/bayon2025/moraine-lang">GitHub ↗</a>
     </nav>
   </header>
-  <main class="book"><aside><b>Web · v0.163.0</b><a href="#ch1">1. 安装和确认环境</a><a href="#ch2">2. 第一个中文接口（无数据库）</a><a href="#ch3">3. 后台工程组织</a><a href="#ch4">4. 新增事项模型、读写接口</a><a href="#ch5">5. 专用数据库与私有配置</a><a href="#ch6">6. 运行、登录与验收</a><a href="#ch7">7. 本机 HTTPS 和故障诊断</a><a href="#ch8">8. 从签名仓库添加 Web 和 ORM</a><a href="#ch9">9. 维护者可复验的首次使用闭环</a><a href="#ch10">10. 中文团队工作台（0.159.0）</a><a href="#ch11">11. 升级与回退</a><a href="#ch12">12. 从专用开发库到独立 MySQL 服务器（0.162.0）</a><a href="#ch13">13. 用中文函数定义自己的 JSON 响应（0.163.0）</a></aside><article><h1>Moraine Web 开发手册</h1>
+  <main class="book"><aside><b>Web · v0.195.0</b><a href="#ch1">1. 安装和确认环境</a><a href="#ch2">2. 第一个中文接口（无数据库）</a><a href="#ch3">3. 后台工程组织</a><a href="#ch4">4. 新增事项模型、读写接口</a><a href="#ch5">5. 专用数据库与私有配置</a><a href="#ch6">6. 运行、登录与验收</a><a href="#ch7">7. 本机 HTTPS 和故障诊断</a><a href="#ch8">8. 从签名仓库添加 Web 和 ORM</a><a href="#ch9">9. 维护者可复验的首次使用闭环</a><a href="#ch10">10. 中文团队工作台（0.159.0）</a><a href="#ch11">11. 升级与回退</a><a href="#ch12">12. 从专用开发库到独立 MySQL 服务器（0.162.0）</a><a href="#ch13">13. 用中文函数定义自己的 JSON 响应（0.163.0）</a><a href="#ch14">14. 系统编程与工程检查（0.195.0）</a></aside><article><h1>Moraine Web 开发手册</h1>
 <p>从一个返回 JSON 的中文接口开始，再做一个带角色权限的团队事项后台。前两个章节只用 SDK 和本机工具链。第 3 至 7 章使用专用测试数据库，所有练习请在新目录中完成。第 8 章单独演示网络扩展包。</p>
 <div class="scroll"><table>
 <tr><th>想完成的功能</th><th>从哪里开始</th><th>如何确认</th></tr>
@@ -150,11 +150,11 @@
 <tr><td>防止重复扣减</td><td>第 6 章，团队名额事务</td><td>重复创建返回 409，剩余名额不变</td></tr>
 <tr><td>本机 TLS 联调</td><td>第 7 章，HTTPS</td><td>验证证书并检查 /ready</td></tr>
 <tr><td>体验中文团队工作台</td><td>第 10 章，真实 MySQL 和浏览器</td><td>切换团队、管理授权和下载文件</td></tr>
-<tr><td>升级 SDK 和 Web 包</td><td>第 11 章，升级与回退</td><td>验证 0.163.0 并完成锁定构建</td></tr>
+<tr><td>升级 SDK 和 Web 包</td><td>第 11 章，升级与回退</td><td>验证 0.195.0 并完成锁定构建</td></tr>
 <tr><td>从仓库添加依赖</td><td>第 8 章，签名包</td><td>锁定检查通过</td></tr>
 </table></div>
 <h2 id="ch1">1. 安装和确认环境</h2>
-<p>从 0.162.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 <code>moraine versions --verify</code>。旧版项目请先备份，工作台数据库升级步骤见第 10 章。</p>
+<p>从 0.163.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 <code>moraine versions --verify</code>。旧版项目请先备份，工作台数据库升级步骤见第 10 章。</p>
 <p>打开<a href="index.html">安装页</a>，复制适合当前版本的安装命令。Intel Mac（macOS 13+）推荐独立安装，工具链自带 Python、Clang 兼容编译器及 OpenSSL；其他支持平台的源码 SDK 需要自行准备 Python 3.11/3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。</p>
 <pre><code>moraine --version
 moraine doctor
@@ -556,18 +556,18 @@ cd ../office-api
 moraine orm generate selected.json -o selected-models</code></pre>
 <p>条件相当于 <code>team_id = ? AND (id = ? OR name = ?)</code>。--any 需要两个以上本表条件，全部过滤项合计不超过七个。外键关联条件可放在 --where。项目使用新接口前按第 4 章替换模型包并重新锁定。</p>
 <h2 id="ch11">11. 升级与回退</h2>
-<p>从 0.162.0 或更早的网络版升级，请在 <a href="index.html">安装页</a> 重新运行一行安装命令。旧管理器无法识别新增的公共响应和技能文件。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供<a href="https://github.com/bayon2025/moraine-lang/blob/main/INSTALL.md">独立工具链预览</a>，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。</p>
+<p>从 0.163.0 或更早的网络版升级，请在 <a href="index.html">安装页</a> 重新运行一行安装命令。旧管理器无法识别新增的系统编程示例和技能文件。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供<a href="https://github.com/bayon2025/moraine-lang/blob/main/INSTALL.md">独立工具链预览</a>，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。</p>
 <h3>确认版本和扩展</h3>
 <pre><code>export PATH=&quot;$HOME/.local/share/moraine/sdk/current:$PATH&quot;
 moraine versions --verify
 moraine --version
 moraine registry sync
 moraine search web</code></pre>
-<p>使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.163.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。</p>
+<p>使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.195.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。</p>
 <pre><code>moraine update web --online --dry-run
 moraine update web --online
 moraine project build --locked</code></pre>
-<p>需要回退时，先用 <code>moraine versions --verify</code> 确认安装记录。若仍保留 0.151.0，可运行 <code>moraine rollback --version 0.151.0</code>。切回新版请直接运行 <code>&quot;$HOME/.local/share/moraine/sdk/versions/0.163.0/moraine&quot; use 0.163.0</code>。切换 SDK 不会恢复项目文件、锁文件或数据库。</p>
+<p>需要回退时，先用 <code>moraine versions --verify</code> 确认安装记录。若仍保留 0.151.0，可运行 <code>moraine rollback --version 0.151.0</code>。切回新版请直接运行 <code>&quot;$HOME/.local/share/moraine/sdk/versions/0.195.0/moraine&quot; use 0.195.0</code>。切换 SDK 不会恢复项目文件、锁文件或数据库。</p>
 <h3>处理过载和数据库断线</h3>
 <p>启用 <code>MORAINE_WORKER_QUEUE=1</code> 后，可用 <code>MORAINE_QUEUE_MS=50</code> 将等待限制在 50 毫秒。有效范围为 1 至 100，默认 100。Web 0.12.0 在 503 响应中提示等待一秒。遇到写入超时或提交失败先核对业务记录，避免重复提交。</p>
 <p>原生项目可用 <code>std:mysql</code> 的 <code>pool_replace</code> 替换空闲连接池。需提供新凭据并预留新池所需的连接槽，成功后使用返回的新池编号。详情见<a href="https://github.com/bayon2025/moraine-lang/blob/main/USER-MANUAL.md">使用手册</a>。</p>
@@ -625,7 +625,7 @@ moraine project build --locked
 <p>导出目录包含 api、schema.sql、openapi.json 和 manifest.json（目标平台/CPU、权限、支持的数据库连接方式和文件摘要）。可选 --deploy-guide 要求启用 MySQL TLS 的模板及固定端口，同时生成 database.tls.example.json、moraine-api.service.example、nginx-moraine-api.conf.example 和 DEPLOY.md，所有文件均无真实凭据并列入摘要清单。示例需要更换域名、证书路径及账号，不能直接启用。默认不加此选项时保留原来的四个文件。先核对清单，将 api 安装到受控服务目录，另行配置运行用户拥有的私有 JSON 和 CA 文件。固定监听端口的服务可由 Linux systemd 等进程管理器运行。外部 Nginx / 负载均衡器负责公网 HTTPS、安全的 Host 转发、限流、防火墙、监控和证书续期，API 本体只监听回环。没有自动部署或修改任何线上系统的步骤。</p>
 <p>生产验收仍包括目标 Linux 实机、真实云数据库的网络与 CA、备份恢复、监控告警、负载测试、身份安全和增量迁移。不要把本机回环验收等同于完整生产验收。</p>
 <h2 id="ch13">13. 用中文函数定义自己的 JSON 响应（0.163.0）</h2>
-<p>本章使用 SDK 0.163.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 <code>moraine --version</code> 和 <code>moraine new --help</code> 确认本机有 <code>--responses</code>。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。</p>
+<p>本章使用 SDK 0.195.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 <code>moraine --version</code> 和 <code>moraine new --help</code> 确认本机有 <code>--responses</code>。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。</p>
 <h3>13.1 运行第一个示例</h3>
 <pre><code>moraine new reply-api --template zh-web --responses --port 8765
 cd reply-api
@@ -679,8 +679,15 @@ moraine project build --locked
 <pre><code>moraine skill list
 moraine skill show --json
 moraine skill read response-example --lines 80</code></pre>
-<p>技能随 SDK 一起安装。上面的命令只读取本地资料，既不会调用模型，也不会启动应用或连接数据库。IDE 可根据本机 SDK 版本及工程锁选择参考资料。具体工具是否允许执行由调用方决定。</p></article></main><footer>
-    <span>Moraine · v0.163.0</span>
+<p>技能随 SDK 一起安装。上面的命令只读取本地资料，既不会调用模型，也不会启动应用或连接数据库。IDE 可根据本机 SDK 版本及工程锁选择参考资料。具体工具是否允许执行由调用方决定。</p>
+<h2 id="ch14">14. 系统编程与工程检查（0.195.0）</h2>
+<p>从 0.164 到 0.195，SDK 增加了系统编程示例、异步任务取消、独占容器、跨包导航和工程检查。可从<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/zh-systems/README.md">中文示例</a>入门，也可查看<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/systems/README.md">英文核心示例</a>。</p>
+<p>在已有锁文件的项目根目录执行以下命令。</p>
+<pre><code>moraine --version
+moraine project audit --project . --locked
+moraine skill read zh-systems</code></pre>
+<p>先检查依赖图、能力和测试用例数量，再运行项目测试。工程检查不会启动服务，也不会执行测试。</p></article></main><footer>
+    <span>Moraine · v0.195.0</span>
     <a href="https://github.com/bayon2025/moraine-lang">GitHub 源码与文档 ↗</a>
   </footer>
   <script>
