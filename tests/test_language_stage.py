@@ -244,13 +244,63 @@ int main(void) {
         (app/'moraine.json').write_text(json.dumps(dict(version=1,name='tasks',entry='main.mor',capabilities=[])))
         src=app/'main.mor'
         start='match task_start(work,1u32,1u32){ok(id){return 0;}err(e){return 1;}}'
-        for body in [start,'return task_cancel(1u32);']:
+        for body in [start,start.replace('task_start','task_schedule'),'return task_cancel(1u32);']:
             src.write_text('fn work(x:u32)->u32{return x;} export fn main()->i32{'+body+'}')
             self.assertIn(b'missing capabilities: task.parallel',self.cmd(CLI,'project','lock','--project',app,code=1).stderr)
             report=json.loads(self.cmd(CLI,'project','capabilities','--project',app).stdout)
             self.assertEqual(report['missing'],['task.parallel'])
         src.write_text('fn work(x:u32)->u32{let r:i32=task_cancel(x);return x;} export fn main()->i32{'+start+'}')
         self.assertIn(b'parallel worker',self.cmd(CLI,'check',src,code=1).stderr)
+
+    def test_schedule(self):
+        app,_=self.project('schedule',(EX/'schedule.zh').read_text(),['task.parallel'])
+        self.cmd(CLI,'run','--project',app)
+
+    def test_schedule_limits(self):
+        src=self.root/'schedule.c'
+        src.write_text("""#include "task.c"
+#include <assert.h>
+static pthread_mutex_t gate=PTHREAD_MUTEX_INITIALIZER;
+static uint32_t held(uint32_t n) {
+    pthread_mutex_lock(&gate);
+    pthread_mutex_unlock(&gate);
+    return n;
+}
+static uint32_t identity(uint32_t n) {return n;}
+int main(void) {
+    uint32_t busy=moraine_task_channel_open(8),q=moraine_task_channel_open(65);
+    uint32_t other=moraine_task_channel_open(1),ids[64],ticket,v;
+    pthread_mutex_lock(&gate);
+    for(unsigned i=0;i<8;i++)assert(!moraine_task_submit(held,i,busy));
+    assert(moraine_task_start(identity,0,q,&ticket)==4);
+    for(unsigned i=0;i<64;i++)assert(!moraine_task_schedule(identity,i,q,&ids[i]));
+    assert(moraine_task_schedule(identity,64,q,&ticket)==4 && !ticket);
+    assert(moraine_task_channel_drop(q)==4);
+    assert(!moraine_task_task_cancel(ids[17]));
+    assert(moraine_task_task_cancel(ids[17])==1);
+    assert(!moraine_task_schedule(identity,100,other,&ticket));
+    assert(moraine_task_schedule(identity,101,other,&ticket)==2);
+    assert(!moraine_task_channel_cancel(other));
+    assert(moraine_task_channel_wait(other,&v)==6);
+    assert(!moraine_task_channel_drop(other));
+    assert(!moraine_task_schedule(identity,64,q,&ticket));
+    assert(!moraine_task_channel_close(q));
+    assert(moraine_task_schedule(identity,65,q,&ticket)==3);
+    pthread_mutex_unlock(&gate);
+    uint32_t seen[65]={0};
+    for(unsigned i=0;i<64;i++){
+        assert(!moraine_task_channel_wait(q,&v));
+        assert(v<65 && v!=17 && !seen[v]++);
+    }
+    assert(moraine_task_channel_wait(q,&v)==3);
+    for(unsigned i=0;i<8;i++)assert(!moraine_task_channel_wait(busy,&v));
+    assert(!moraine_task_channel_drop(q) && !moraine_task_channel_drop(busy));
+    return 0;
+}
+""")
+        binary=self.root/'schedule'
+        self.cmd('cc','-std=c11','-pthread','-Wall','-Wextra','-Werror','-I',std.ROOT/'stdlib',src,'-o',binary)
+        self.cmd(binary)
 
     def test_ticket_lifetime(self):
         src = self.root/'ticket.c'

@@ -26,7 +26,7 @@ CONTAINER_TYPES={"优先队列":"priority","独占盒":"box"}
 VECTOR_OPS={"写入盒":"box_set","读取盒":"box_get","取出盒":"box_take","元素数":"len","追加元素":"vec_push","取末元素":"vec_take","优先入队":"heap_push","取最小":"heap_take"}
 CHANNELS={"取消单个任务":"task_cancel","任务已取消":"task_cancelled","取消任务":"channel_cancel","限时等待":"channel_timeout","等待消息":"channel_wait","创建通道":"channel_open","发送消息":"channel_send","接收消息":"channel_receive",
           "关闭通道":"channel_close","释放通道":"channel_drop"}
-PARALLEL={"启动任务":"task_start","提交任务":"task_submit","并行流水线":"parallel_pipe","并行映射":"parallel_map","并行直到":"parallel_until"}
+PARALLEL={"调度任务":"task_schedule","启动任务":"task_start","提交任务":"task_submit","并行流水线":"parallel_pipe","并行映射":"parallel_map","并行直到":"parallel_until"}
 VECTOR_NATIVE={"vec_"+t for t in ("u8","i8","u16","i16","u32","i32","u64","i64","string_utf8")}
 # Aliases are scoped to the resolved standard module, never to a local identifier.
 DATABASE = {
@@ -365,7 +365,7 @@ class Line:
             if t.text in ("发送消息","限时等待"):
                 out += [(",",self.need(","))]+self.expr(1,depth+1)
             out.append((")",self.need(")")))
-        elif t.text in ("提交任务","启动任务") and self.peek().text=="(":
+        elif t.text in ("提交任务","启动任务","调度任务") and self.peek().text=="(":
             start=self.take();worker=self.name()
             out=[(PARALLEL[t.text],t),("(",start),(encoded(worker.text),worker)]
             for _ in range(2):
@@ -3124,6 +3124,7 @@ SYSTEM_HINTS={
     "读取盒":"读取盒(独占盒) 返回 结果<元素, 字节>",
     "取出盒":"取出盒(独占盒) 返回 结果<元素, 字节>",
     "限时等待":"限时等待(通道, 毫秒) 返回 结果<无符号整数, 字节>",
+    "调度任务":"调度任务(纯函数, 输入, 通道) 返回 结果<无符号整数, 字节>",
     "启动任务":"启动任务(纯函数, 输入, 通道) 返回 结果<无符号整数, 字节>",
     "取消单个任务":"取消单个任务(任务号) 返回 整数",
     "取消任务":"取消任务(通道) 返回 整数",

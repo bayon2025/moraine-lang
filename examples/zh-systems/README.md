@@ -236,3 +236,15 @@ prepare_zh single-cancel '["task.parallel"]'
 ## 0.199.0 跨包引用改名
 
 用上面的 0.189 示例准备锁定工程。在编辑器中打开工程的 main.zh，将 [consumer.zh](consumer.zh) 中的导入别名“规则”改为“策略”。预览应只修改导入声明与特征约束，“pkg:rules”和“数值规则”保持不变。
+
+## 0.200.0 有界任务调度
+
+先执行本页开头的 prepare_zh 函数定义，再运行以下命令。
+
+```sh
+prepare_zh schedule '["task.parallel"]'
+./moraine project audit --project "$app" --locked
+./moraine run --project "$app"
+```
+
+[调度示例](schedule.zh)提交 32 次平方计算，读取所有消息并检查总和为 10416，成功时静默退出。将信箱容量从 32 改为 8 后重新生成并锁定项目，第九次提交会失败，因为示例先提交全部任务，再取消息。

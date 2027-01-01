@@ -1,5 +1,18 @@
 # Validation ledger / 验证记录
 
+## 0.200.0 · 有界任务调度
+
+Intel macOS 本机验证 8 个执行槽位与 64 个等待位置、满载拒绝、按任务号移除排队项、取消其他信箱、关闭后排空、权限检查和 32 项中文计算示例。另将 test_schedule_limits 中的 C 测试连续运行 500 轮，通过 AddressSanitizer 和 UndefinedBehaviorSanitizer 检查。未测多租户公平性或长期生产负载。
+
+```sh
+export PYTHONPATH=tests
+python3 -B -m unittest test_language_stage test_parallel test_capabilities test_lsp
+python3 -B -m unittest test_online_site test_release test_skill test_sdk_online.HistoricalSDKTests
+(cd editors/vscode && npm test)
+```
+
+[中文运行步骤](examples/zh-systems/README.md)包含工程锁、权限检查和调度示例。远端平台验证以本次提交的 CI 为准。
+
 ## 0.199.0 · 调用方导入别名重构
 
 Intel macOS 本地运行 `PYTHONPATH=tests python3 -B -m unittest test_lsp test_language_stage.Stage.test_alias_rename test_language_stage.Stage.test_navigation`，40 项通过。覆盖中英文入口、特征约束、版本化编辑、命名冲突和依赖变更。通过语言服务器接口验证，未手工操作图形编辑器。
