@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.222.0 · 核验 C ABI 库包
+
+Intel Mac 实测通过，静态库与动态库、固定摘要、篡改拒绝。
+
 ## 0.221.0 · 浮点标量跨 C ABI
 
 Intel Mac 实测通过，浮点与 C ABI 共 7 项，含混合精度双向调用及 i386 拒绝。

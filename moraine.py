@@ -3158,6 +3158,9 @@ def main(argv=None,package_graph=None,source_map=None):
     if argv and argv[0]=='release':
         from moraine_release import main as release
         return release(argv[1:])
+    if argv and argv[0]=="cabi":
+        from moraine_cabi import main as cabi
+        return cabi(argv[1:],host_triple())
     if argv and argv[0]=='skill':
         from moraine_skill import main as skill
         return skill(argv[1:])
@@ -3199,7 +3202,7 @@ Packages and SDK:
   moraine search/add/list/update/remove/publish
   moraine package, moraine registry, moraine release
   moraine upgrade/versions/use/rollback/uninstall
-Other tools: moraine frontend list, moraine fmt, moraine lsp, moraine sdk, moraine bare, moraine skill
+Other tools: moraine cabi verify, moraine frontend list, moraine fmt, moraine lsp, moraine sdk, moraine bare, moraine skill
 Run 'moraine COMMAND --help' for command options.""")
     ap.add_argument('--version',action='version',version='Moraine '+VERSION)
     ap.add_argument('command',choices=['check','ir','build','obj','shared','header'])

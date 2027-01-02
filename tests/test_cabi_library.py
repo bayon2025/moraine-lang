@@ -101,3 +101,18 @@ int main(void) {
             self.cmd('cc','-Wall','-Werror','main.c','scale.o','-o','demo',cwd=root)
             self.cmd(root/'demo')
             self.cmd(CLI,'check',src,'--target','i386-unknown-none-elf',code=1)
+
+    def test_verify_bundle(self):
+        with tempfile.TemporaryDirectory() as td:
+            project=pathlib.Path(td).resolve()/'example'
+            self.cmd(CLI,'project','init','--template','c-library','--project',project)
+            (project/'lib.mor').write_text('export fn example_half(x:f64)->f64{return x/2.0;}')
+            self.cmd(CLI,'project','lock','--project',project)
+            for mode in ('--library','--shared'):
+                lib=pathlib.Path(self.cmd(CLI,'project','build','--locked',mode,'--project',project).decode().strip())
+                verify=[CLI,'cabi','verify',lib.parent]
+                pin=hashlib.sha256((lib.parent/'abi.json').read_bytes()).hexdigest()
+                self.assertEqual(json.loads(self.cmd(*verify,'--sha256',pin))['library'],lib.name)
+                self.cmd(*verify,'--sha256','0'*64,code=1)
+                lib.write_bytes(lib.read_bytes()+b'!')
+                self.assertIn(b'mismatch',self.cmd(*verify,code=1))

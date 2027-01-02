@@ -148,6 +148,7 @@ tests/test_web_pagination.py
 tests/test_sdk_online.py
 tests/test_deps.py
 moraine_interface.py
+moraine_cabi.py
 moraine_resolve.py
 moraine_registry.py
 moraine_fetch.py
