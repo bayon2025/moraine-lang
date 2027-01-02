@@ -1,0 +1,8 @@
+extern "C" fn measure_scale(count:i32,rate:f64)->f64;
+
+export fn main()->i32 {
+    unsafe {
+        if measure_scale(4,1.25)!=5.0 {return 1;}
+    }
+    return 0;
+}

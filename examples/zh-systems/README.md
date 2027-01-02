@@ -387,3 +387,7 @@ PYTHONPATH=tests python3 -B -m unittest test_zh_systems.Systems.test_records tes
 ## 0.223.0 · 打包第三方静态库
 
 `cabi pack --archive measure.a --declarations examples/cabi/measure.mor --name measure --version 1.0.0 -o bundle` 生成头文件、静态库与清单并打印清单摘要。声明须由开发者对照 C 头文件审核，函数名使用包名前缀。只接受普通静态归档，使用本机目标。见 `examples/cabi/measure.c`。
+
+## 0.224.0 · 锁定项目链接静态库
+
+`project build --locked --c-bundle 目录 --abi-sha256 摘要` 要求显式声明 `ffi` 和 `unsafe`，逐项匹配项目及依赖里的外部声明，链接校验后的静态库副本。仅限本机可执行文件。摘要独立于 `moraine.lock`，应由构建配置另行固定。见 `examples/cabi/main.mor`。

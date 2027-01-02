@@ -194,6 +194,7 @@ def switch(root,version):
 # Paths introduced after the first managed SDK. This only applies to existing
 # receipts. Newly downloaded archives still require the entire active inventory.
 RECEIPT_ADDITIONS = {
+    (0,224,0): {"examples/cabi/main.mor"},
     (0,223,0): {"examples/cabi/measure.c","examples/cabi/measure.mor"},
     (0,222,0): {"moraine_cabi.py"},
     (0,220,0): {"examples/zh-systems/send.zh"},

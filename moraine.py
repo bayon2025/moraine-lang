@@ -2891,6 +2891,8 @@ def project(argv):
     ap.add_argument('--debug-frontend',help='build with source locations from a locked frontend entry')
     ap.add_argument('--project',type=Path,default=Path('.'),help='project directory; run preserves the caller working directory for program arguments')
     ap.add_argument('--locked',action='store_true')
+    ap.add_argument('--c-bundle',type=Path,help='trusted static C ABI bundle for locked host builds')
+    ap.add_argument('--abi-sha256',help='required pinned SHA-256 of the bundle abi.json')
     libraries=ap.add_mutually_exclusive_group()
     libraries.add_argument('--shared',action='store_true',help='build a locked scalar ABI dynamic library with header and abi.json')
     libraries.add_argument('--library',action='store_true',help='build a locked pure scalar C ABI static library bundle')
@@ -2901,6 +2903,13 @@ def project(argv):
     split=argv.index('--') if '--' in argv else len(argv)
     args=ap.parse_args(argv[:split])
     passthrough=argv[split+1:]
+    bundle=None
+    if args.c_bundle is not None or args.abi_sha256 is not None:
+        if not args.c_bundle or not re.fullmatch('[0-9a-f]{64}',args.abi_sha256 or ''):
+            ap.error('--c-bundle requires --abi-sha256 and vice versa')
+        if args.action!='build' or not args.locked or args.profile!='hosted' or args.library or args.shared or args.target:
+            ap.error('--c-bundle requires project build --locked for a native executable')
+        bundle=(args.c_bundle,args.abi_sha256)
     if args.action=='audit' and (not args.locked or args.debug or args.target):
         ap.error('audit requires --locked and uses the native host without --debug')
     if args.debug_frontend is not None:
@@ -2941,6 +2950,8 @@ def project(argv):
             source=source/piece
             if source.is_symlink():raise ValueError('manifest entry may not contain a symbolic link')
         graph=resolve_project(manifest,config,args.locked)
+        if bundle and not {'ffi','unsafe'}<=set(config.get('capabilities',[])):
+            raise ValueError('--c-bundle requires explicit ffi and unsafe capabilities')
         source_map=None
         if args.debug_frontend is not None:
             from moraine_frontends import load
@@ -3003,7 +3014,7 @@ def project(argv):
                 from moraine_bare import main as bare_main
                 result=bare_main(['app-build',str(source),'-o',str(stage)],package_graph=graph)
             else:
-                result=main(['build',str(source),'-o',str(stage),*target,*(['--debug'] if args.debug else [])],package_graph=graph,source_map=source_map)
+                result=main(['build',str(source),'-o',str(stage),*target,*(['--debug'] if args.debug else [])],package_graph=graph,source_map=source_map,c_bundle=bundle)
             if result:return result
             staged_symbols=Path(str(stage)+'.debug')
             if staged_symbols.exists():os.replace(staged_symbols,symbols)
@@ -3133,7 +3144,7 @@ def sdk(argv):
         print('moraine sdk: '+str(err),file=sys.stderr);return 1
 
 
-def main(argv=None,package_graph=None,source_map=None):
+def main(argv=None,package_graph=None,source_map=None,c_bundle=None):
     argv=sys.argv[1:] if argv is None else argv
     from moraine_frontends import FRONTENDS, dispatch
     if argv and (argv[0] in FRONTENDS or argv[0]=='frontend'):
@@ -3259,6 +3270,9 @@ Run 'moraine COMMAND --help' for command options.""")
                 ap.error('debug output cannot overwrite source or link input')
             if not shutil.which('dsymutil'):ap.error('dsymutil is required for linked macOS debug symbols')
         with tempfile.TemporaryDirectory(prefix='moraine-') as d:
+            if c_bundle:
+                from moraine_cabi import link_input
+                args.link.append(link_input(*c_bundle,target,graph.modules,set(STD_MODULES.values()),Path(d)))
             llvm=Path(d)/'module.ll'; llvm.write_text(module,encoding='utf-8')
             debug_flags=['-g','-O0','-fno-omit-frame-pointer'] if args.debug else []
             if llvm_library:

@@ -122,3 +122,24 @@ def main(argv, target):
     except (ValueError, OSError) as err:
         print('moraine cabi:', err, file=sys.stderr)
         return 1
+
+
+def link_input(root, pin, target, modules, trusted, directory):
+    """Check all project and dependency declarations, then stage verified bytes."""
+    info, _, library, data = inspect_bundle(root, target, pin)
+    require(library.endswith('.a'), 'project linking requires a static archive')
+    signatures = {row['name']:(row['parameters'], row['result']) for row in info['exports']}
+    found = False
+    for path, (functions, _, _) in modules.items():
+        if path in trusted:
+            continue
+        for name, params, result, _, mode in functions:
+            if mode != 'extern':
+                continue
+            found = True
+            require(signatures.get(name.text) == ([t for _, t in params], result),
+                    'missing or mismatched C ABI declaration: ' + name.text)
+    require(found, 'project has no external C declarations')
+    staged = directory/'verified.a'
+    staged.write_bytes(data)
+    return staged

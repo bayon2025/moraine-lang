@@ -139,3 +139,31 @@ int main(void) {
             (root/'test.c').write_text('#include "bundle/measure.h"\nint main(void){return measure_scale(4,1.25)!=5.0;}')
             self.cmd('cc','test.c','bundle/libmeasure.a','-o','test',cwd=root)
             self.cmd(root/'test')
+
+    def test_locked_link(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=pathlib.Path(td).resolve()
+            _,pin=self.measure_bundle(root)
+            app=root/'consumer'
+            app.mkdir()
+            (app/'moraine.json').write_text(json.dumps(dict(version=1,name='consumer',entry='main.mor',capabilities=['ffi','unsafe'])))
+            src=app/'main.mor'
+            src.write_bytes((ROOT/'examples/cabi/main.mor').read_bytes())
+            lock=[CLI,'project','lock','--project',app]
+            self.cmd(*lock)
+            build=[CLI,'project','build','--locked','--project',app,'--c-bundle',root/'bundle']
+            self.cmd(*build,code=2)
+            self.cmd(*build,'--abi-sha256','0'*64,code=1)
+            exe=self.cmd(*build,'--abi-sha256',pin).decode().strip()
+            self.cmd(exe)
+            src.write_text(src.read_text().replace('i32,rate','u32,rate').replace('(4,','(4u32,'))
+            self.cmd(*lock)
+            self.assertIn(b'mismatched',self.cmd(*build,'--abi-sha256',pin,code=1))
+            self.cmd(exe)
+            self.cmd(CLI,'project','run','--locked','--project',app,'--c-bundle',root/'bundle','--abi-sha256',pin,code=2)
+            manifest=app/'moraine.json'
+            config=json.loads(manifest.read_text())
+            del config['capabilities']
+            manifest.write_text(json.dumps(config))
+            self.cmd(*lock)
+            self.assertIn(b'explicit ffi',self.cmd(*build,'--abi-sha256',pin,code=1))
