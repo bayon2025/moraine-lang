@@ -1,4 +1,4 @@
-# Install Moraine 0.215.0 (source SDK preview)
+# Install Moraine 0.220.0 (source SDK preview)
 
 The online installer reuses HTTPS connections within a download phase. It retries a timed-out file once on a fresh connection. The socket timeout is 12 seconds. The official SDK and registry each have a 180-second deadline. Other sources have 60 seconds per phase, including retries. Certificate, signature and digest failures stop installation.
 
@@ -19,19 +19,19 @@ For a clean machine, see the [GitHub Pages installer](https://bayon2025.github.i
 From the 0.200.0 or earlier network preview, rerun the [online installer](https://bayon2025.github.io/moraine-lang/) to verify the new SDK inventory. Run `moraine versions --verify`, then `moraine doctor --web`. The new `moraine web office-demo` uses Oracle MySQL 8 and Nginx. See the [Web handbook](https://bayon2025.github.io/moraine-lang/web.html#ch10).
 
 For an upgrade from 0.129.0 or older, use the independently verified new installer; older SDK managers do not allow the newly added deployment/validation/tutorial files. The 0.127.0 SDK added two backend lab examples and their acceptance tests; 0.128.0 added a sustained-load tool; 0.130.0 adds the online installer, tests and site template. Update the verified installer. For managed versions, verify the installer first, then run
-`python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.215.0-install.pyz --managed` and use its printed PATH.
+`python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.220.0-install.pyz --managed` and use its printed PATH.
 Run `moraine versions --verify --json` to check all local receipts. Add `--dry-run` to an upgrade command to verify the archive without installing it. Use `moraine rollback` to select the highest installed version below the current one.
 Run `moraine versions` to list installations, `moraine upgrade --archive "$ARCHIVE" --sha256 "$SHA256"`
 with a trusted local SDK tarball and an independently verified checksum.
-After rolling back to 0.195.0, the old manager rejects the newer manifest. If 0.215.0 is still installed, run
-`"$HOME/.local/share/moraine/sdk/versions/0.215.0/moraine" use 0.215.0` for a default signed installation, then `moraine versions --verify`. Substitute your managed root for `$HOME/.local/share/moraine/sdk` for offline or custom installations. Preview removal of an inactive version with
+After rolling back to 0.195.0, the old manager rejects the newer manifest. If 0.220.0 is still installed, run
+`"$HOME/.local/share/moraine/sdk/versions/0.220.0/moraine" use 0.220.0` for a default signed installation, then `moraine versions --verify`. Substitute your managed root for `$HOME/.local/share/moraine/sdk` for offline or custom installations. Preview removal of an inactive version with
 `moraine uninstall VERSION --dry-run`. Omit `--dry-run` to remove that version.
 Offline installs default to `~/.local/share/moraine/offline`. Signed updates use
 a separate root. Manual updates outside the online channel require an explicit URL, version, public key and fingerprint.
 Use `--root DIR` to manage a different installation.
 
 For the optional single-file installer, verify the trusted distributor's SHA-256 before executing the file.
-Run `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.215.0-install.pyz` and use the printed PATH export in your shell.
+Run `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.220.0-install.pyz` and use the printed PATH export in your shell.
 The installer verifies the bundled SDK archive and runs a native Chinese sample before publishing into a new
 directory (override with `--prefix`). From outside that directory, run `moraine new hello --zh`,
 then `cd hello` and `moraine run`. After editing main.zh, use `moraine run --prepare` to refresh the locked entry.
@@ -43,12 +43,12 @@ Omit `--zh` for a native project. The following steps cover the alternative tar 
 2. Extract into a new private directory. Example commands (replace the path):
 
 ```sh
-ARCHIVE=/absolute/path/moraine-0.215.0-sdk.tar.gz
+ARCHIVE=/absolute/path/moraine-0.220.0-sdk.tar.gz
 shasum -a 256 "$ARCHIVE"       # on Linux: sha256sum "$ARCHIVE"
 # Stop unless the digest matches the independently trusted value.
 install_dir="$(mktemp -d)"
 tar -xzf "$ARCHIVE" -C "$install_dir"
-SDK="$install_dir/moraine-0.215.0"
+SDK="$install_dir/moraine-0.220.0"
 "$SDK/moraine" --version
 "$SDK/moraine" doctor
 ```

@@ -107,3 +107,17 @@ extern "C" fn moraine_os_output_byte(pos:u64)->u64;
 pub fn env_byte(key:i32,pos:u64)->u64 {unsafe {return moraine_os_env_byte(key,pos);}}
 pub fn capture(first:i32,ms:i32)->i32 {unsafe {return moraine_os_capture(first,ms);}}
 pub fn output_byte(pos:u64)->u64 {unsafe {return moraine_os_output_byte(pos);}}
+
+// Parse one decimal TCP/UDP port without accepting signs or trailing bytes.
+pub fn port_arg(index:i32)->i32 {
+    var pos:u64=0u64;
+    var port:i32=0;
+    while pos<=5u64 {
+        let byte:u64=io.arg_byte(index,pos);
+        if byte==256u64 && port>0 && port<=65535 {return port;}
+        if byte<48u64 || byte>57u64 {return -1;}
+        port=port*10+to_i32(to_f64(narrow_u32(byte)-48u32));
+        pos=pos+1u64;
+    }
+    return -1;
+}

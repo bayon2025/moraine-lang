@@ -11,12 +11,12 @@
 | 防止重复扣减 | 第 6 章，团队名额事务 | 重复创建返回 409，剩余名额不变 |
 | 本机 TLS 联调 | 第 7 章，HTTPS | 验证证书并检查 /ready |
 | 体验中文团队工作台 | 第 10 章，真实 MySQL 和浏览器 | 切换团队、管理授权和下载文件 |
-| 升级 SDK 和 Web 包 | 第 11 章，升级与回退 | 验证 0.215.0 并完成锁定构建 |
+| 升级 SDK 和 Web 包 | 第 11 章，升级与回退 | 验证 0.220.0 并完成锁定构建 |
 | 从仓库添加依赖 | 第 8 章，签名包 | 锁定检查通过 |
 
 ## 1. 安装和确认环境
 
-从 0.210.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 `moraine versions --verify`。旧版项目请先备份，工作台数据库升级步骤见第 10 章。
+从 0.215.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 `moraine versions --verify`。旧版项目请先备份，工作台数据库升级步骤见第 10 章。
 
 打开[安装页](https://bayon2025.github.io/moraine-lang/)，复制适合当前版本的安装命令。Intel Mac（macOS 13+）推荐独立安装，工具链自带 Python、Clang 兼容编译器及 OpenSSL；其他支持平台的源码 SDK 需要自行准备 Python 3.11/3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。
 
@@ -649,7 +649,7 @@ moraine orm generate selected.json -o selected-models
 
 ## 11. 升级与回退
 
-从 0.210.0 或更早的网络版升级，请在 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行一行安装命令。新版安装器可以复用连接并重试超时请求。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供[独立工具链预览](INSTALL.md)，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。
+从 0.215.0 或更早的网络版升级，请在 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行一行安装命令。新版安装器可以复用连接并重试超时请求。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供[独立工具链预览](INSTALL.md)，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。
 
 ### 确认版本和扩展
 
@@ -661,7 +661,7 @@ moraine registry sync
 moraine search web
 ```
 
-使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.215.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
+使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.220.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
 
 ```sh
 moraine update web --online --dry-run
@@ -669,7 +669,7 @@ moraine update web --online
 moraine project build --locked
 ```
 
-需要回退时，先用 `moraine versions --verify` 确认安装记录。若仍保留 0.151.0，可运行 `moraine rollback --version 0.151.0`。切回新版请直接运行 `"$HOME/.local/share/moraine/sdk/versions/0.215.0/moraine" use 0.215.0`。切换 SDK 不会恢复项目文件、锁文件或数据库。
+需要回退时，先用 `moraine versions --verify` 确认安装记录。若仍保留 0.151.0，可运行 `moraine rollback --version 0.151.0`。切回新版请直接运行 `"$HOME/.local/share/moraine/sdk/versions/0.220.0/moraine" use 0.220.0`。切换 SDK 不会恢复项目文件、锁文件或数据库。
 
 ### 处理过载和数据库断线
 
@@ -775,7 +775,7 @@ moraine web export --project . -o ./release --deploy-guide
 
 ## 13. 用中文函数定义自己的 JSON 响应（0.163.0）
 
-本章使用 SDK 0.215.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 `moraine --version` 和 `moraine new --help` 确认本机有 `--responses`。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。
+本章使用 SDK 0.220.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 `moraine --version` 和 `moraine new --help` 确认本机有 `--responses`。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。
 
 ### 13.1 运行第一个示例
 
@@ -1029,3 +1029,40 @@ printf '%s\n' '{"version":1,"name":"demo","entry":"main.mor","capabilities":["he
 ### 0.219.0 · 限长文件接收与原子提交
 
 `文件.接收文件(连接, 目录, 文件名参数序号, 限期)` 使用本机参数确定新文件名，不覆盖已有目标。协议为四字节大端长度、最多 1 MiB 原始数据和结束字节 1。返回 0 表示成功，1 表示已提交但临时清理失败，负数表示失败。服务模式传参数需同时授权目录访问。见 `receive.zh`。
+
+### 0.220.0 · 本机文件传输
+
+[发送端](examples/zh-systems/send.zh) 和 [接收端](examples/zh-systems/receive.zh) 只使用 IPv4 回环 TCP。示例仅适用于可信本机测试，接收第一个连接，未提供身份认证、加密或摘要校验。结束字节表示发送端读完且文件元数据复查通过。发送成功不代表对端已经落盘，需要检查接收端退出码和文件内容。
+
+在仓库根目录的 Bash 或 Zsh 中运行以下命令。示例创建独立临时目录和两个锁定工程，不读取已有业务文件。
+
+```sh
+work=$(cd "$(mktemp -d "$HOME/moraine-transfer.XXXXXXXX")" && pwd -P)
+prepare_transfer() {
+    app="$work/$1"
+    ./moraine project init --name "$1" --project "$app" &&
+    cp "examples/zh-systems/$1.zh" "$app/main.zh" &&
+    printf '{"version":1,"name":"%s","entry":"main.mor","capabilities":%s}\n' "$1" "$2" > "$app/moraine.json" &&
+    ./moraine zh lower --project "$app" "$app/main.zh" > "$app/main.mor" &&
+    ./moraine project lock --project "$app"
+}
+prepare_transfer receive '["args","fs.directory","file.write","stdout","stderr","net.loopback"]' &&
+prepare_transfer send '["args","fs.directory","file.read","net.loopback"]' &&
+printf '中文文件传输\n' > "$work/input.txt"
+```
+
+在同一终端启动接收端，等待输出端口后立即发送。接收端有 20 秒总限期，发送端有 5 秒网络限期。文件名来自各自本地参数，只允许单级名称。目标已存在时拒绝覆盖。
+
+```sh
+./moraine zh run --locked --serve --directory --file-write --project "$work/receive" --arg="$work" --arg=copy.txt "$work/receive/main.zh" > "$work/port" &
+receiver=$!
+while [ ! -s "$work/port" ] && kill -0 "$receiver" 2>/dev/null; do sleep 0.1; done
+./moraine zh run --locked --serve --directory --project "$work/send" --arg="$work" --arg=input.txt --arg="$(cat "$work/port")" "$work/send/main.zh" &&
+wait "$receiver" && cmp "$work/input.txt" "$work/copy.txt" && echo '传输完成，内容一致'
+```
+
+若要验证 TCP 连续记录、WebSocket 文本分片、控制帧和关闭握手，可在源码仓库运行以下集成测试。WebSocket 握手仅接受本机工具客户端，路径为 /，不接收 Origin 请求头。
+
+```sh
+PYTHONPATH=tests python3 -B -m unittest test_zh_systems.Systems.test_records test_zh_systems.Systems.test_session test_zh_systems.Systems.test_close_session
+```

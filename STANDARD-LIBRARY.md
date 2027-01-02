@@ -11,6 +11,10 @@
 | map_next、map_key、set_insert | u32 键值映射上的迭代与集合插入 |
 | std:net.udp_bind、udp_receive、udp_peer、udp_send | IPv4 回环、单包 1200 字节上限 |
 | std:ws.upgrade、std:net.ws_receive、ws_send | 本机工具握手及二进制消息，支持分片，最多 1200 字节 |
+| std:net.receive_record、send_record | 两字节大端长度，最多 1200 字节 |
+| std:net.ws_message、ws_write、ws_close、packet_size | UTF-8 文本、二进制消息、关闭握手和当前数据长度 |
+| std:fs.send_file、receive_file | 本机目录参数指定的普通文件，最大 1 MiB，接收不覆盖已有目标 |
+| std:cli.port_arg | 从命令行读取 1～65535 的十进制端口，非法返回 -1 |
 | std:desktop.button_bar、bar_hit、bar_click | SDL2 主线程的等宽按钮组 |
 
 ## 0.163.0 · HTTP JSON 状态与项目响应处理

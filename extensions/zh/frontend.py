@@ -38,11 +38,11 @@ DATABASE = {
 MEMBERS = {
     "std:vector": {"读取":"get","查找":"find","交换":"swap","反转":"reverse"},
     "std:bytes": {"解码Base64":"base64_decode"},
-    "std:cli": {"读取私有文本":"private_text","环境字节":"env_byte","执行并捕获":"capture","输出字节":"output_byte"},
+    "std:cli": {"端口参数":"port_arg","读取私有文本":"private_text","环境字节":"env_byte","执行并捕获":"capture","输出字节":"output_byte"},
     "std:fs": {"打开目录":"open_arg","下一项":"next","类型":"kind","是文件":"is_file",
                "是目录":"is_directory","是符号链接":"is_symlink","文件大小":"file_size",
                "打开子目录":"open_child","关闭":"close","新建目录":"mkdir_arg",
-               "接收文件":"receive_file","复制":"copy_arg","移动":"move_arg"},
+               "发送文件":"send_file","接收文件":"receive_file","复制":"copy_arg","移动":"move_arg"},
     "std:sqlite": DATABASE,
     "std:mysql": {**DATABASE, "创建连接池":"pool_open", "连接池大小":"pool_size", "空闲连接数":"pool_idle", "借出连接":"acquire",
                   "归还连接":"release", "关闭连接池":"pool_close", "加密连接":"open_tls",

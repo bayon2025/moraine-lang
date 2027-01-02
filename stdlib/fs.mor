@@ -164,3 +164,8 @@ extern "C" fn moraine_fs_receive_file(socket:i32,directory:i32,index:i32,before:
 pub fn receive_file(socket:i32,directory:i32,index:i32,before:u64)->i32 {
     unsafe {return moraine_fs_receive_file(socket,directory,index,before);}
 }
+
+extern "C" fn moraine_fs_send_file(socket:i32,directory:i32,index:i32,before:u64)->i32;
+pub fn send_file(socket:i32,directory:i32,index:i32,before:u64)->i32 {
+    unsafe {return moraine_fs_send_file(socket,directory,index,before);}
+}

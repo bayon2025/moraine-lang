@@ -55,7 +55,7 @@ prepare_zh network '["stdout","stderr","net.loopback"]'
 ./moraine zh run --project "$app" --locked "$app/main.zh" --serve
 ```
 
-先输出 UDP 端口，收到一包后原样发回，再输出 TCP 端口，完成 WebSocket 升级并回送一条二进制消息。每次等待 5 秒。仅用于本机非浏览器客户端，路径为 /，不接收 Origin，客户端帧必须掩码且不分片，上限 1200 字节。下面的测试会启动服务并实际发包。
+先输出 UDP 端口，收到一包后原样发回，再输出 TCP 端口，完成 WebSocket 升级并回送一条二进制消息。每次等待 5 秒。仅用于本机非浏览器客户端，路径为 /，不接收 Origin，客户端帧必须掩码且支持分片，上限 1200 字节。下面的测试会启动服务并实际发包。
 
 ```sh
 PYTHONPATH=tests python3 -B -m unittest test_zh_systems.Systems.test_network
@@ -338,3 +338,40 @@ printf '%s\n' '{"version":1,"name":"demo","entry":"main.mor","capabilities":["he
 ## 0.219.0 · 限长文件接收与原子提交
 
 `文件.接收文件(连接, 目录, 文件名参数序号, 限期)` 使用本机参数确定新文件名，不覆盖已有目标。协议为四字节大端长度、最多 1 MiB 原始数据和结束字节 1。返回 0 表示成功，1 表示已提交但临时清理失败，负数表示失败。服务模式传参数需同时授权目录访问。见 `receive.zh`。
+
+## 0.220.0 · 本机文件传输
+
+[发送端](send.zh) 和 [接收端](receive.zh) 只使用 IPv4 回环 TCP。示例仅适用于可信本机测试，接收第一个连接，未提供身份认证、加密或摘要校验。结束字节表示发送端读完且文件元数据复查通过。发送成功不代表对端已经落盘，需要检查接收端退出码和文件内容。
+
+在仓库根目录的 Bash 或 Zsh 中运行以下命令。示例创建独立临时目录和两个锁定工程，不读取已有业务文件。
+
+```sh
+work=$(cd "$(mktemp -d "$HOME/moraine-transfer.XXXXXXXX")" && pwd -P)
+prepare_transfer() {
+    app="$work/$1"
+    ./moraine project init --name "$1" --project "$app" &&
+    cp "examples/zh-systems/$1.zh" "$app/main.zh" &&
+    printf '{"version":1,"name":"%s","entry":"main.mor","capabilities":%s}\n' "$1" "$2" > "$app/moraine.json" &&
+    ./moraine zh lower --project "$app" "$app/main.zh" > "$app/main.mor" &&
+    ./moraine project lock --project "$app"
+}
+prepare_transfer receive '["args","fs.directory","file.write","stdout","stderr","net.loopback"]' &&
+prepare_transfer send '["args","fs.directory","file.read","net.loopback"]' &&
+printf '中文文件传输\n' > "$work/input.txt"
+```
+
+在同一终端启动接收端，等待输出端口后立即发送。接收端有 20 秒总限期，发送端有 5 秒网络限期。文件名来自各自本地参数，只允许单级名称。目标已存在时拒绝覆盖。
+
+```sh
+./moraine zh run --locked --serve --directory --file-write --project "$work/receive" --arg="$work" --arg=copy.txt "$work/receive/main.zh" > "$work/port" &
+receiver=$!
+while [ ! -s "$work/port" ] && kill -0 "$receiver" 2>/dev/null; do sleep 0.1; done
+./moraine zh run --locked --serve --directory --project "$work/send" --arg="$work" --arg=input.txt --arg="$(cat "$work/port")" "$work/send/main.zh" &&
+wait "$receiver" && cmp "$work/input.txt" "$work/copy.txt" && echo '传输完成，内容一致'
+```
+
+若要验证 TCP 连续记录、WebSocket 文本分片、控制帧和关闭握手，可在源码仓库运行以下集成测试。WebSocket 握手仅接受本机工具客户端，路径为 /，不接收 Origin 请求头。
+
+```sh
+PYTHONPATH=tests python3 -B -m unittest test_zh_systems.Systems.test_records test_zh_systems.Systems.test_session test_zh_systems.Systems.test_close_session
+```

@@ -210,3 +210,37 @@ class Systems(unittest.TestCase):
         with self.peer(run,6) as (client,stream):
             client.sendall(bytes(4)+b'\x01')
         self.assertEqual(target.read_bytes(),data)
+
+    def test_transfer(self):
+        receiver=self.locked('receive',['args','fs.directory','file.write','stdout','stderr','net.loopback'])
+        sender=self.locked('send',['args','fs.directory','file.read','net.loopback'])
+        flags=['--directory','--serve','--arg='+str(self.root)]
+        target=self.root/'copy.bin'
+        source=self.root/'source.bin'
+        for data in (b'',bytes(range(256))*4096):
+            source.write_bytes(data)
+            with subprocess.Popen([*receiver,*flags,'--file-write','--arg=copy.bin'],stdout=subprocess.PIPE) as proc:
+                try:
+                    port=int(proc.stdout.readline())
+                    self.cmd(*sender,*flags,'--arg=source.bin','--arg='+str(port))
+                    self.assertEqual(proc.wait(timeout=10),0)
+                finally:
+                    if proc.poll() is None:proc.terminate()
+            self.assertEqual(target.read_bytes(),data)
+            target.unlink()
+        self.cmd(*sender,*flags,'--arg=source.bin','--arg=65536',code=3)
+
+    def test_sender_rejects_nonfiles_and_oversize(self):
+        run=self.locked('send',['args','fs.directory','file.read','net.loopback'])
+        big=self.root/'big'
+        big.write_bytes(bytes(1048577))
+        (self.root/'link').symlink_to(big)
+        with socket.socket() as listener:
+            listener.bind(('127.0.0.1',0))
+            listener.listen()
+            listener.settimeout(5)
+            for name in ('big','link','../big'):
+                self.cmd(*run,'--directory','--serve','--arg='+str(self.root),
+                         '--arg='+name,'--arg='+str(listener.getsockname()[1]),code=6)
+                with listener.accept()[0] as client:
+                    self.assertEqual(client.recv(1),b'')

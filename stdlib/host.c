@@ -1737,3 +1737,34 @@ fail:
     moraine_fs_atomic_abort(txn);
     return status;
 }
+
+int32_t moraine_fs_send_file(int32_t t,int32_t dir,int32_t index,uint64_t until) {
+    struct directory_slot *d=directory(dir);
+    const char *src=fs_leaf(index);
+    if(!d || !src || !net_lookup(t,NET_STREAM))return NET_INVALID;
+    int parent=dirfd(d->dir);
+    struct stat st,opened;
+    if(fstatat(parent,src,&st,AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode))return NET_INVALID;
+    if(st.st_size<0 || st.st_size>ATOMIC_MAX)return NET_LIMIT;
+    int fd=openat(parent,src,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+    if(fd<0)return NET_IO;
+    int status=NET_IO;
+    if(fstat(fd,&opened) || !same_version(&st,&opened))goto done;
+    uint32_t n=(uint32_t)st.st_size;
+    unsigned char header[4]={(unsigned char)(n>>24),(unsigned char)(n>>16),
+                             (unsigned char)(n>>8),(unsigned char)n};
+    unsigned char buf[16384];
+    status=net_write(t,header,4,until);
+    while(!status && n) {
+        ssize_t got=read(fd,buf,n<sizeof buf?n:sizeof buf);
+        if(got<0 && errno==EINTR)continue;
+        if(got<=0){status=NET_IO;break;}
+        status=net_write(t,buf,(size_t)got,until);
+        n-=(uint32_t)got;
+    }
+    if(!status && (fstat(fd,&opened) || !same_version(&st,&opened)))status=NET_IO;
+done:
+    if(close(fd) && !status)status=NET_IO;
+    const unsigned char complete=1;
+    return status?status:net_write(t,&complete,1,until);
+}

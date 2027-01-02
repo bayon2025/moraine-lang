@@ -80,8 +80,9 @@ def report(graph, parsed, project):
                     if name in ('moraine_fs_mkdir_arg','moraine_fs_move_arg','moraine_fs_copy_arg'):
                         mark('args',t);mark('file.write',t)
                         if name=='moraine_fs_copy_arg':mark('file.read',t)
-                    if name=='moraine_fs_receive_file':
-                        mark('args',t);mark('file.write',t);mark('net.loopback',t)
+                    if name in ('moraine_fs_receive_file','moraine_fs_send_file'):
+                        mark('args',t);mark('net.loopback',t)
+                        mark('file.write' if name=='moraine_fs_receive_file' else 'file.read',t)
                     if name=='moraine_fs_root_arg':mark('args',t)
                     if name=='moraine_fs_open_file':mark('file.read',t)
                     if name.startswith('moraine_fs_atomic_'):mark('file.write',t)
