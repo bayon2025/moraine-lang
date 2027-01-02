@@ -191,3 +191,22 @@ class Systems(unittest.TestCase):
             with self.peer(run,4,ws=True) as (client,stream):
                 client.sendall(self.frame(136,data))
                 self.assertEqual(stream.read(),b'')
+
+    def test_receive_file(self):
+        run=self.locked('receive',['args','fs.directory','file.write','stdout','stderr','net.loopback'])
+        run.extend(['--directory','--arg='+str(self.root),'--arg=out.bin'])
+        self.assertIn(b'--file-write',self.cmd(*run,'--serve',code=1).stderr)
+        run.append('--file-write')
+        target=self.root/'out.bin'
+        for data in (b'\x00\x10\x00\x01',b'\0\0\0\x03ab',b'\0\0\0\x01a\x00'):
+            with self.peer(run,6) as (client,stream):
+                client.sendall(data)
+                client.shutdown(socket.SHUT_WR)
+            self.assertFalse(target.exists())
+            self.assertFalse(list(self.root.glob('.moraine-stage-*')))
+        data=bytes(range(256))*100
+        with self.peer(run) as (client,stream):
+            client.sendall(len(data).to_bytes(4,'big')+data+b'\x01')
+        with self.peer(run,6) as (client,stream):
+            client.sendall(bytes(4)+b'\x01')
+        self.assertEqual(target.read_bytes(),data)

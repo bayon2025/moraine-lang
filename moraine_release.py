@@ -32,6 +32,7 @@ examples/zh-systems/single-cancel.zh
 examples/zh-systems/schedule.zh
 examples/zh-systems/generic-owner.zh
 examples/zh-systems/try-owner.zh
+examples/zh-systems/receive.zh
 examples/zh-systems/session.zh
 examples/zh-systems/records.zh
 examples/zh-systems/pipeline.zh

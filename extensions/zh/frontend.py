@@ -42,7 +42,7 @@ MEMBERS = {
     "std:fs": {"打开目录":"open_arg","下一项":"next","类型":"kind","是文件":"is_file",
                "是目录":"is_directory","是符号链接":"is_symlink","文件大小":"file_size",
                "打开子目录":"open_child","关闭":"close","新建目录":"mkdir_arg",
-               "复制":"copy_arg","移动":"move_arg"},
+               "接收文件":"receive_file","复制":"copy_arg","移动":"move_arg"},
     "std:sqlite": DATABASE,
     "std:mysql": {**DATABASE, "创建连接池":"pool_open", "连接池大小":"pool_size", "空闲连接数":"pool_idle", "借出连接":"acquire",
                   "归还连接":"release", "关闭连接池":"pool_close", "加密连接":"open_tls",
@@ -3685,8 +3685,8 @@ def main(argv=None):
             raise ValueError("系统权限仅适用于显式锁定的中文项目 run")
         if args.checked_sources and args.command!="diagnose":
             raise ValueError("--checked-sources 仅用于 zh diagnose")
-        if args.arg and (args.command!="run" or args.serve):
-            raise ValueError("--arg 仅用于非服务中文 run")
+        if args.arg and (args.command!="run" or (args.serve and not args.directory)):
+            raise ValueError("--arg 用于中文 run，服务模式需显式授权 --directory")
         if len(args.arg)>16 or any(len(value.encode("utf-8"))>256 or "\x00" in value for value in args.arg):
             raise ValueError("参数最多16个、每个256 UTF-8字节，不能含NUL")
         if args.private_read and (args.command!="run" or not args.project or not args.locked):

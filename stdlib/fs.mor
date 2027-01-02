@@ -159,3 +159,8 @@ extern "C" fn moraine_fs_move_arg(directory:i32,source:i32,target:i32)->i32;
 pub fn move_arg(directory:i32,source:i32,target:i32)->i32 {
     unsafe {return moraine_fs_move_arg(directory,source,target);}
 }
+
+extern "C" fn moraine_fs_receive_file(socket:i32,directory:i32,index:i32,before:u64)->i32;
+pub fn receive_file(socket:i32,directory:i32,index:i32,before:u64)->i32 {
+    unsafe {return moraine_fs_receive_file(socket,directory,index,before);}
+}

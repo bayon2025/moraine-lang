@@ -1702,3 +1702,38 @@ int32_t moraine_net_send_record(int32_t t,uint64_t until) {
 }
 
 int32_t moraine_net_ws_send(int32_t t,uint64_t until) {return moraine_net_ws_write(t,2,until);}
+
+/* A file uses a uint32 big-endian byte count, raw contents and a final
+   commit byte. Destination names come exclusively from local arguments. */
+int32_t moraine_fs_receive_file(int32_t t,int32_t dir,int32_t index,uint64_t until) {
+    unsigned char header[4],buf[16384];
+    int status=stream_exact(t,header,sizeof header,until);
+    if(status)return status;
+    uint32_t n=0;
+    for(unsigned i=0;i<4;i++)n=n*256u+header[i];
+    if(n>ATOMIC_MAX)return NET_LIMIT;
+    int32_t txn=moraine_fs_atomic_begin(dir,index);
+    if(txn<0)return NET_IO;
+    struct atomic_slot *a=atomic_lookup(txn);
+    while(a->count<n) {
+        size_t chunk=n-a->count;
+        if(chunk>sizeof buf)chunk=sizeof buf;
+        status=stream_exact(t,buf,chunk,until);
+        if(status)goto fail;
+        for(size_t off=0;off<chunk;) {
+            ssize_t wrote=write(a->fd,buf+off,chunk-off);
+            if(wrote<0 && errno==EINTR)continue;
+            if(wrote<=0){status=NET_IO;goto fail;}
+            off+=(size_t)wrote;
+        }
+        a->count+=chunk;
+    }
+    status=stream_exact(t,buf,1,until);
+    if(status)goto fail;
+    if(buf[0]!=1){status=NET_INVALID;goto fail;}
+    status=moraine_fs_atomic_commit(txn);
+    return status<0?NET_IO:status;
+fail:
+    moraine_fs_atomic_abort(txn);
+    return status;
+}
