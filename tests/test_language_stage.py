@@ -695,3 +695,28 @@ export fn main()->i32{
                     source.replace('输出 值','数列.排序()')):
             path.write_text(src)
             self.cmd(CLI,'zh','check',path,code=1)
+
+    def test_fair_schedule(self):
+        src=self.root/'fair.c'
+        src.write_text("""#include "task.c"
+#include <assert.h>
+int main(void) {
+    unsigned slots[]={31,31,31,1,1,5};
+    unsigned order[]={3,5,0,4,1,2};
+    pthread_mutex_lock(&channel_lock);
+    for(unsigned i=0;i<6;i++) {
+        waiting[i].destination=&channels[slots[i]];
+        waiting[i].input=i;
+    }
+    waiting_count=6;
+    for(unsigned i=0;i<6;i++) {
+        unsigned j=select_waiting();
+        assert(waiting[j].input==order[i]);
+        remove_waiting(j);
+    }
+    pthread_mutex_unlock(&channel_lock);
+    return 0;
+}""")
+        binary=self.root/'fair'
+        self.cmd('cc','-std=c11','-pthread','-Wall','-Wextra','-Werror','-I',std.ROOT/'stdlib',src,'-o',binary)
+        self.cmd(binary)

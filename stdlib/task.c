@@ -227,11 +227,28 @@ struct async_job {
     int cancelled;
 };
 static struct async_job jobs[GROUP_MAX_THREADS];
-/* The oldest waiting job inherits the next freed worker slot. All queue
+/* Round-robin channel slots, FIFO within each channel. All queue
    operations and channel reservations are protected by channel_lock. */
 enum { WAIT_LIMIT=64 };
 static struct async_job waiting[WAIT_LIMIT];
 static unsigned waiting_count;
+static unsigned next_channel;
+/* Called with channel_lock held and waiting_count > 0. Each destination
+   points into channels until all its pending reservations are released. */
+static unsigned select_waiting(void) {
+    unsigned best=0, distance=CHANNEL_COUNT;
+    for(unsigned i=0;i<waiting_count;i++) {
+        unsigned slot=(unsigned)(waiting[i].destination-channels);
+        unsigned delta=(slot+CHANNEL_COUNT-next_channel)%CHANNEL_COUNT;
+        if(delta<distance) {
+            best=i;
+            distance=delta;
+            if(!delta)break;
+        }
+    }
+    next_channel=(next_channel+distance+1)%CHANNEL_COUNT;
+    return best;
+}
 static void remove_waiting(unsigned i) {
     --waiting_count;
     memmove(waiting+i,waiting+i+1,(waiting_count-i)*sizeof *waiting);
@@ -339,8 +356,9 @@ static void *finish_async(void *arg) {
         if(!q->cancelled && !job->cancelled)push_channel(q,result);
         int more=waiting_count!=0;
         if(more) {
-            *job=waiting[0];
-            remove_waiting(0);
+            unsigned index=select_waiting();
+            *job=waiting[index];
+            remove_waiting(index);
         } else *job=(struct async_job){0};
         pthread_cond_broadcast(&channel_changed);
         pthread_mutex_unlock(&channel_lock);
