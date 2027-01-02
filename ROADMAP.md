@@ -1,5 +1,9 @@
 # Moraine 1.0 核心验收路线（计划，不是当前能力）
 
+## 0.215.0 · 交互灯光面板
+
+示例见 `examples/zh-systems/controls.zh`，锁定工程后运行 `zh run --desktop --desktop-seconds 60`。详见使用手册。
+
 ## 0.214.0 · 滑块与位置换算
 
 `桌面.滑块(窗口, 左, 上, 宽, 数值, 聚焦, 底色, 强调色)` 高 24 像素，宽至少 32，数值为 0～100。`滑块值(左, 宽, 横坐标)` 把两端外的位置限制在端点。重绘前清除旧画面。见 `examples/zh-systems/controls.zh`。

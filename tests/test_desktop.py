@@ -1,6 +1,7 @@
 """Real optional SDL2 software canvas and events; never open a visible user window."""
 import ctypes.util,json,os,pathlib,shlex,shutil,subprocess,sys,tempfile,unittest
 from test_lsp import Client,p
+import test_zh_stdlib as zh
 ROOT=pathlib.Path(__file__).resolve().parents[1];CLI=ROOT/'moraine';FIX=ROOT/'examples/desktop-canvas'
 def available():
     if sys.platform=='darwin':
@@ -52,12 +53,45 @@ export fn moraine_main(argc:i32)->i32 {
 @unittest.skipUnless(available(),'requires existing SDL2 runtime / macOS SDL2 development ABI; no install')
 class DesktopNative(Base):
     def run_panel(self,name,source):
-        from test_zh_stdlib import ChineseStdlibTests
-        app,path=ChineseStdlibTests.project(self,name,source,['heap','ui.desktop'])
+        app,path=zh.ChineseStdlibTests.project(self,name,source,['heap','ui.desktop'])
         self.cmd(CLI,'zh','run','--desktop','--project',app,'--locked',path)
 
-    def test_checkbox(self):
+    def panel_frame(self):
+        source=(ROOT/'examples/zh-systems/controls.zh').read_text().replace('360, 200, 假','360, 200, 真')
+        before,loop=source.split('    当 空闲 < 150\n')
+        frame=loop.split('        设 事件:')[0]
+        return before+''.join(row[4:] for row in frame.splitlines(True))+'    返回 桌面.关闭(窗口)\n'
+
+    def test_control_loop(self):
         source=(ROOT/'examples/zh-systems/controls.zh').read_text()
+        app,path=zh.ChineseStdlibTests.project(self,'panel',source,['heap','ui.desktop'])
+        run=[CLI,'zh','run','--project',app,'--locked',path]
+        for flags in [('--desktop-seconds','10'),('--desktop','--desktop-seconds','301')]:
+            self.assertIn(b'--desktop-seconds',self.cmd(*run,*flags,code=1).stderr)
+        self.cmd(*run,'--desktop','--desktop-seconds','25')
+
+    def test_panel_replay(self):
+        # Exercise the sample's actual state transitions with deterministic inputs.
+        source=(ROOT/'examples/zh-systems/controls.zh').read_text()
+        events=[(2,32,0,0,0),(2,9,0,0,0),(2,1073741903,0,0,0),
+                (4,0,90,160,1),(7,0,350,160,1),(8,0,0,0,0),
+                (7,0,80,160,1),(4,0,30,150,1),(2,27,0,0,0)]
+        source=source.replace('    当 空闲','    设 步 = 0\n    当 空闲')
+        source=source.replace('        设 事件: 整数 = 桌面.控件事件(窗口, 100)',
+            '        步 += 1\n        若 步 == 4 且 (亮度 != 51 或 开启)\n            返回 20\n        设 事件 = 模拟事件(步)')
+        helpers=[]
+        for index,name in enumerate(['事件','按键','横坐标','纵坐标','鼠标键']):
+            source=source.replace('桌面.'+name+'(窗口)','模拟'+name+'(步)')
+            helpers.append('函数 模拟'+name+'(步骤: 整数) 返回 整数')
+            for n,row in enumerate(events,1):
+                helpers.append(f'    若 步骤 == {n}\n        返回 {row[index]}')
+            helpers.append('    返回 -1')
+        source=source.replace('函数 主()', '\n'.join(helpers)+'\n函数 主()').replace('    返回 桌面.关闭',
+            '    若 !开启 或 拖动 或 焦点 != 0 或 亮度 != 100 或 步 != 9\n        返回 21\n    返回 桌面.关闭')
+        self.run_panel('replay',source)
+
+    def test_checkbox(self):
+        source=self.panel_frame()
         self.run_panel('checks',source.replace('    若 桌面.呈现',"""    若 !桌面.命中复选框(24, 144, 32, 24, 144) 或 桌面.命中复选框(24, 144, 32, 56, 145)
         返回 9
     若 桌面.切换焦点(0, 3, 真) != 2 或 桌面.切换焦点(2, 3, 假) != 0
@@ -69,7 +103,7 @@ class DesktopNative(Base):
     若 桌面.呈现"""))
 
     def test_slider(self):
-        source=(ROOT/'examples/zh-systems/controls.zh').read_text()
+        source=self.panel_frame()
         self.run_panel('slider',source.replace('    若 桌面.呈现',"""    若 桌面.滑块值(80, 256, -1) != 0 或 桌面.滑块值(80, 256, 208) != 50 或 桌面.滑块值(80, 256, 360) != 100
         返回 10
     若 桌面.滑块值(80, 1, 88) != -1 或 桌面.滑块(窗口, 80, 148, 256, 101, 假, 0u32, 0u32) != -1

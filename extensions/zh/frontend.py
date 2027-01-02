@@ -2917,18 +2917,18 @@ def translate_diagnostic(result,path,source,generated,out):
 
 class StopRun(Exception):pass
 
-def run_bounded(binary,cwd,service=False,arguments=(),workers=False):
+def run_bounded(binary,cwd,service=False,arguments=(),workers=False,desktop_seconds=None):
     # A normal user stop must unwind the child even if the launcher gets SIGTERM.
     def stop(_signum,_frame):raise StopRun()
     old=signal.signal(signal.SIGTERM,stop)
-    try:return _run_bounded(binary,cwd,service,arguments,workers)
+    try:return _run_bounded(binary,cwd,service,arguments,workers,desktop_seconds)
     except StopRun:return 143
     finally:signal.signal(signal.SIGTERM,old)
 
-def _run_bounded(binary,cwd,service=False,arguments=(),workers=False):
+def _run_bounded(binary,cwd,service=False,arguments=(),workers=False,desktop_seconds=None):
     # Only this pure/explicit-output program runs. Drain both pipes so an infinite
     # printer cannot block forever or retain unbounded bytes in memory.
-    seconds=30 if service else 5
+    seconds=30 if service else (desktop_seconds or 5)
     deadline=time.monotonic()+seconds
     with subprocess.Popen([str(binary),*arguments],cwd=cwd,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,start_new_session=workers) as proc:
         def kill_owned():
@@ -3669,6 +3669,7 @@ def main(argv=None):
     parser.add_argument("--serve",action="store_true",help="明确许可一次有时间上限的本机回环服务运行")
     parser.add_argument("--mysql-tls",action="store_true",help="允许锁定项目通过校验证书的 MySQL TLS 连接指定主机")
     parser.add_argument("--connect",action="store_true",help="明确许可一次有时间上限的本机HTTP(S)客户端运行")
+    parser.add_argument("--desktop-seconds",type=int,help="桌面运行上限 1～300 秒，默认 5 秒")
     parser.add_argument("--desktop",action="store_true",help="明确许可一次有限时间桌面窗口运行")
     parser.add_argument("--private-read",action="store_true",help="明确许可本次项目读取调用者选定的私有文件")
     parser.add_argument("--arg",action="append",default=[],help="显式传入一个参数；最多16个，每个最多256 UTF-8字节")
@@ -3689,6 +3690,8 @@ def main(argv=None):
             raise ValueError("参数最多16个、每个256 UTF-8字节，不能含NUL")
         if args.private_read and (args.command!="run" or not args.project or not args.locked):
             raise ValueError("--private-read 仅适用于显式锁定中文项目 run")
+        if args.desktop_seconds is not None and (not args.desktop or not 1<=args.desktop_seconds<=300):
+            raise ValueError("--desktop-seconds 需要 --desktop 且范围为 1～300 秒")
         if args.desktop and (args.command!="run" or not args.project or not args.locked or args.serve):
             raise ValueError("--desktop 仅适用于显式锁定中文项目 run，不与 --serve 混用")
         if args.mysql_tls and (args.command!="run" or not args.project or not args.locked):
@@ -3795,7 +3798,7 @@ def main(argv=None):
                     translate_diagnostic(build,args.source,source,path,out);return 1
                 binary=temporary/".moraine"/config["name"]
                 if not binary.is_file() or binary.is_symlink():raise ValueError("项目生成的原生程序缺失")
-                return run_bounded(binary,temporary,service=args.serve,arguments=args.arg,workers="task.worker" in config["capabilities"] or args.spawn)
+                return run_bounded(binary,temporary,service=args.serve,arguments=args.arg,desktop_seconds=args.desktop_seconds,workers="task.worker" in config["capabilities"] or args.spawn)
             path=temporary/"generated.mor";path.write_text(mor,encoding="utf-8")
             check=subprocess.run([sys.executable,"-E","-s","-S","-B","-X","pycache_prefix=/dev/null",str(compiler),"check",str(path)],capture_output=True,text=True,timeout=30)
             if check.returncode:

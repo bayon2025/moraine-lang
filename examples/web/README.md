@@ -1,12 +1,12 @@
 # 中文 Web 与 MySQL 商城
 
-## 公共响应示例（SDK 0.210.0，Web 0.14.0）
+## 公共响应示例（SDK 0.215.0，Web 0.14.0）
 
 在 SDK 目录外运行 `moraine new reply-api --template zh-web --responses --port 8765`。进入 reply-api，执行 `moraine project build --locked` 和 `./.moraine/server`。用 GET /demo、/denied、/missing 分别验证成功、手写错误及框架错误。示例源文件 [responses.zh](responses.zh) 会复制到项目的 公共/响应.zh。修改后执行 `moraine zh prepare --project . --locked main.zh` 再构建。完整流程见 [第 13 章](../../BACKEND-TUTORIAL.md#13-用中文函数定义自己的-json-响应01630)。
 
 **中文团队工作台** · [网络安装](https://bayon2025.github.io/moraine-lang/)后运行 `moraine doctor --web` 和 `moraine web office-demo`。使用 Oracle MySQL 8 与 Nginx，体验多团队权限、审计、文件传输、账号令牌轮换和原生 API 导出。详见[在线手册第 10 章](https://bayon2025.github.io/moraine-lang/web.html#ch10)。
 
-0.210.0 随附 Web 0.14.0 和 ORM 0.13.0，已发布的 0.162.0 随附 Web 0.12.0。在 SDK 目录外运行。原生编译需要 Python、Clang 和 SDK 对应工具链。商城演示还需要已安装的 Oracle MySQL 8.x 服务端、客户端、开发库和 mysql_config。
+0.215.0 随附 Web 0.14.0 和 ORM 0.13.0，已发布的 0.162.0 随附 Web 0.12.0。在 SDK 目录外运行。原生编译需要 Python、Clang 和 SDK 对应工具链。商城演示还需要已安装的 Oracle MySQL 8.x 服务端、客户端、开发库和 mysql_config。
 
 ~~~sh
 moraine web demo
@@ -439,7 +439,7 @@ moraine project build --locked --project .
 
 ## 统一分页与业务 API
 
-0.210.0 商城模板使用 Web 0.14.0 与 ORM 0.13.0（与 0.12.0 表结构相同）。旧的裸数组接口保持不变，新接口明确使用 `page`、`limit`，返回：
+0.215.0 商城模板使用 Web 0.14.0 与 ORM 0.13.0（与 0.12.0 表结构相同）。旧的裸数组接口保持不变，新接口明确使用 `page`、`limit`，返回：
 
 ~~~json
 {"total":4,"page":2,"limit":2,"offset":2,"items":[{"id":3,"name":"用户三"},{"id":4,"name":"用户四"}]}

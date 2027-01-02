@@ -11,12 +11,12 @@
 | 防止重复扣减 | 第 6 章，团队名额事务 | 重复创建返回 409，剩余名额不变 |
 | 本机 TLS 联调 | 第 7 章，HTTPS | 验证证书并检查 /ready |
 | 体验中文团队工作台 | 第 10 章，真实 MySQL 和浏览器 | 切换团队、管理授权和下载文件 |
-| 升级 SDK 和 Web 包 | 第 11 章，升级与回退 | 验证 0.210.0 并完成锁定构建 |
+| 升级 SDK 和 Web 包 | 第 11 章，升级与回退 | 验证 0.215.0 并完成锁定构建 |
 | 从仓库添加依赖 | 第 8 章，签名包 | 锁定检查通过 |
 
 ## 1. 安装和确认环境
 
-从 0.202.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 `moraine versions --verify`。旧版项目请先备份，工作台数据库升级步骤见第 10 章。
+从 0.210.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 `moraine versions --verify`。旧版项目请先备份，工作台数据库升级步骤见第 10 章。
 
 打开[安装页](https://bayon2025.github.io/moraine-lang/)，复制适合当前版本的安装命令。Intel Mac（macOS 13+）推荐独立安装，工具链自带 Python、Clang 兼容编译器及 OpenSSL；其他支持平台的源码 SDK 需要自行准备 Python 3.11/3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。
 
@@ -649,7 +649,7 @@ moraine orm generate selected.json -o selected-models
 
 ## 11. 升级与回退
 
-从 0.202.0 或更早的网络版升级，请在 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行一行安装命令。新版安装器可以复用连接并重试超时请求。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供[独立工具链预览](INSTALL.md)，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。
+从 0.210.0 或更早的网络版升级，请在 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行一行安装命令。新版安装器可以复用连接并重试超时请求。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供[独立工具链预览](INSTALL.md)，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。
 
 ### 确认版本和扩展
 
@@ -661,7 +661,7 @@ moraine registry sync
 moraine search web
 ```
 
-使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.210.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
+使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.215.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
 
 ```sh
 moraine update web --online --dry-run
@@ -669,7 +669,7 @@ moraine update web --online
 moraine project build --locked
 ```
 
-需要回退时，先用 `moraine versions --verify` 确认安装记录。若仍保留 0.151.0，可运行 `moraine rollback --version 0.151.0`。切回新版请直接运行 `"$HOME/.local/share/moraine/sdk/versions/0.210.0/moraine" use 0.210.0`。切换 SDK 不会恢复项目文件、锁文件或数据库。
+需要回退时，先用 `moraine versions --verify` 确认安装记录。若仍保留 0.151.0，可运行 `moraine rollback --version 0.151.0`。切回新版请直接运行 `"$HOME/.local/share/moraine/sdk/versions/0.215.0/moraine" use 0.215.0`。切换 SDK 不会恢复项目文件、锁文件或数据库。
 
 ### 处理过载和数据库断线
 
@@ -775,7 +775,7 @@ moraine web export --project . -o ./release --deploy-guide
 
 ## 13. 用中文函数定义自己的 JSON 响应（0.163.0）
 
-本章使用 SDK 0.210.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 `moraine --version` 和 `moraine new --help` 确认本机有 `--responses`。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。
+本章使用 SDK 0.215.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 `moraine --version` 和 `moraine new --help` 确认本机有 `--responses`。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。
 
 ### 13.1 运行第一个示例
 
@@ -991,3 +991,21 @@ moraine search web
 ### 0.214.0 · 滑块与位置换算
 
 `桌面.滑块(窗口, 左, 上, 宽, 数值, 聚焦, 底色, 强调色)` 高 24 像素，宽至少 32，数值为 0～100。`滑块值(左, 宽, 横坐标)` 把两端外的位置限制在端点。重绘前清除旧画面。见 `examples/zh-systems/controls.zh`。
+
+### 0.215.0 · 交互灯光面板
+
+[灯光面板源码](examples/zh-systems/controls.zh) 在一个 SDL2 窗口中组合复选框、滑块和亮度预览。只绘制示例窗口，不调整系统亮度。单击左下角方框开关灯光，拖动右侧滑块调节亮度。Tab 切换焦点，方框聚焦时按空格切换，滑块聚焦时按左右键调整。失焦取消拖动，Esc 或关闭按钮退出。
+
+使用源码 SDK 和已安装的 SDL2。macOS 构建还需要 pkg-config 和 SDL2 开发文件，Linux 需要 libSDL2-2.0.so.0。Windows 宿主和免依赖桌面打包尚未验证。在源码仓库根目录运行以下命令。
+
+```sh
+app=$(mktemp -d)/demo
+./moraine project init --name demo --project "$app" &&
+cp examples/zh-systems/controls.zh "$app/main.zh" &&
+printf '%s\n' '{"version":1,"name":"demo","entry":"main.mor","capabilities":["heap","ui.desktop"]}' > "$app/moraine.json" &&
+./moraine zh lower --project "$app" "$app/main.zh" > "$app/main.mor" &&
+./moraine project lock --project "$app" &&
+./moraine zh run --locked --desktop --desktop-seconds 60 --project "$app" "$app/main.zh"
+```
+
+示例连续空闲约 15 秒后自行退出。中文前端默认运行上限为 5 秒。显式传入 `--desktop-seconds` 可指定 1～300 秒，仅适用于已锁定且声明桌面权限的 `zh run --desktop`。达到运行上限会终止进程。控件采用即时绘制，调用方保存选中、焦点和拖动状态，每帧清屏后重新绘制。

@@ -304,3 +304,21 @@ prepare_zh schedule '["task.parallel"]'
 ## 0.214.0 · 滑块与位置换算
 
 `桌面.滑块(窗口, 左, 上, 宽, 数值, 聚焦, 底色, 强调色)` 高 24 像素，宽至少 32，数值为 0～100。`滑块值(左, 宽, 横坐标)` 把两端外的位置限制在端点。重绘前清除旧画面。见 `examples/zh-systems/controls.zh`。
+
+## 0.215.0 · 交互灯光面板
+
+[灯光面板源码](controls.zh) 在一个 SDL2 窗口中组合复选框、滑块和亮度预览。只绘制示例窗口，不调整系统亮度。单击左下角方框开关灯光，拖动右侧滑块调节亮度。Tab 切换焦点，方框聚焦时按空格切换，滑块聚焦时按左右键调整。失焦取消拖动，Esc 或关闭按钮退出。
+
+使用源码 SDK 和已安装的 SDL2。macOS 构建还需要 pkg-config 和 SDL2 开发文件，Linux 需要 libSDL2-2.0.so.0。Windows 宿主和免依赖桌面打包尚未验证。在源码仓库根目录运行以下命令。
+
+```sh
+app=$(mktemp -d)/demo
+./moraine project init --name demo --project "$app" &&
+cp examples/zh-systems/controls.zh "$app/main.zh" &&
+printf '%s\n' '{"version":1,"name":"demo","entry":"main.mor","capabilities":["heap","ui.desktop"]}' > "$app/moraine.json" &&
+./moraine zh lower --project "$app" "$app/main.zh" > "$app/main.mor" &&
+./moraine project lock --project "$app" &&
+./moraine zh run --locked --desktop --desktop-seconds 60 --project "$app" "$app/main.zh"
+```
+
+示例连续空闲约 15 秒后自行退出。中文前端默认运行上限为 5 秒。显式传入 `--desktop-seconds` 可指定 1～300 秒，仅适用于已锁定且声明桌面权限的 `zh run --desktop`。达到运行上限会终止进程。控件采用即时绘制，调用方保存选中、焦点和拖动状态，每帧清屏后重新绘制。
