@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="在线安装 Moraine 开发者预览版，创建中文项目，从签名仓库获取 Web 和 ORM 扩展。">
-  <title>Web 开发手册 · Moraine 0.202.0 · 开发者预览版</title>
+  <title>Web 开发手册 · Moraine 0.210.0 · 开发者预览版</title>
   <style>
     :root {
       --ink: #132f33;
@@ -139,7 +139,7 @@
       <a href="https://github.com/bayon2025/moraine-lang">GitHub ↗</a>
     </nav>
   </header>
-  <main class="book"><aside><b>Web · v0.202.0</b><a href="#ch1">1. 安装和确认环境</a><a href="#ch2">2. 第一个中文接口（无数据库）</a><a href="#ch3">3. 后台工程组织</a><a href="#ch4">4. 新增事项模型、读写接口</a><a href="#ch5">5. 专用数据库与私有配置</a><a href="#ch6">6. 运行、登录与验收</a><a href="#ch7">7. 本机 HTTPS 和故障诊断</a><a href="#ch8">8. 从签名仓库添加 Web 和 ORM</a><a href="#ch9">9. 维护者可复验的首次使用闭环</a><a href="#ch10">10. 中文团队工作台（0.159.0）</a><a href="#ch11">11. 升级与回退</a><a href="#ch12">12. 从专用开发库到独立 MySQL 服务器（0.162.0）</a><a href="#ch13">13. 用中文函数定义自己的 JSON 响应（0.163.0）</a><a href="#ch14">14. 系统编程与工程检查（0.195.0）</a><a href="#ch15">15. 转交容器与取消单个任务（0.197.0）</a><a href="#ch16">16. 网络安装与超时恢复（0.198.0）</a><a href="#ch17">17. 导入别名重构与任务调度（0.200.0）</a><a href="#ch18">18. 泛型容器与错误传播（0.202.0）</a></aside><article><h1>Moraine Web 开发手册</h1>
+  <main class="book"><aside><b>Web · v0.210.0</b><a href="#ch1">1. 安装和确认环境</a><a href="#ch2">2. 第一个中文接口（无数据库）</a><a href="#ch3">3. 后台工程组织</a><a href="#ch4">4. 新增事项模型、读写接口</a><a href="#ch5">5. 专用数据库与私有配置</a><a href="#ch6">6. 运行、登录与验收</a><a href="#ch7">7. 本机 HTTPS 和故障诊断</a><a href="#ch8">8. 从签名仓库添加 Web 和 ORM</a><a href="#ch9">9. 维护者可复验的首次使用闭环</a><a href="#ch10">10. 中文团队工作台（0.159.0）</a><a href="#ch11">11. 升级与回退</a><a href="#ch12">12. 从专用开发库到独立 MySQL 服务器（0.162.0）</a><a href="#ch13">13. 用中文函数定义自己的 JSON 响应（0.163.0）</a><a href="#ch14">14. 系统编程与工程检查（0.195.0）</a><a href="#ch15">15. 转交容器与取消单个任务（0.197.0）</a><a href="#ch16">16. 网络安装与超时恢复（0.198.0）</a><a href="#ch17">17. 导入别名重构与任务调度（0.200.0）</a><a href="#ch18">18. 容器借用、集合与调度（0.210.0）</a></aside><article><h1>Moraine Web 开发手册</h1>
 <p>从一个返回 JSON 的中文接口开始，再做一个带角色权限的团队事项后台。前两个章节只用 SDK 和本机工具链。第 3 至 7 章使用专用测试数据库，所有练习请在新目录中完成。第 8 章单独演示网络扩展包。</p>
 <div class="scroll"><table>
 <tr><th>想完成的功能</th><th>从哪里开始</th><th>如何确认</th></tr>
@@ -150,11 +150,11 @@
 <tr><td>防止重复扣减</td><td>第 6 章，团队名额事务</td><td>重复创建返回 409，剩余名额不变</td></tr>
 <tr><td>本机 TLS 联调</td><td>第 7 章，HTTPS</td><td>验证证书并检查 /ready</td></tr>
 <tr><td>体验中文团队工作台</td><td>第 10 章，真实 MySQL 和浏览器</td><td>切换团队、管理授权和下载文件</td></tr>
-<tr><td>升级 SDK 和 Web 包</td><td>第 11 章，升级与回退</td><td>验证 0.202.0 并完成锁定构建</td></tr>
+<tr><td>升级 SDK 和 Web 包</td><td>第 11 章，升级与回退</td><td>验证 0.210.0 并完成锁定构建</td></tr>
 <tr><td>从仓库添加依赖</td><td>第 8 章，签名包</td><td>锁定检查通过</td></tr>
 </table></div>
 <h2 id="ch1">1. 安装和确认环境</h2>
-<p>从 0.200.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 <code>moraine versions --verify</code>。旧版项目请先备份，工作台数据库升级步骤见第 10 章。</p>
+<p>从 0.202.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 <code>moraine versions --verify</code>。旧版项目请先备份，工作台数据库升级步骤见第 10 章。</p>
 <p>打开<a href="index.html">安装页</a>，复制适合当前版本的安装命令。Intel Mac（macOS 13+）推荐独立安装，工具链自带 Python、Clang 兼容编译器及 OpenSSL；其他支持平台的源码 SDK 需要自行准备 Python 3.11/3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。</p>
 <pre><code>moraine --version
 moraine doctor
@@ -556,18 +556,18 @@ cd ../office-api
 moraine orm generate selected.json -o selected-models</code></pre>
 <p>条件相当于 <code>team_id = ? AND (id = ? OR name = ?)</code>。--any 需要两个以上本表条件，全部过滤项合计不超过七个。外键关联条件可放在 --where。项目使用新接口前按第 4 章替换模型包并重新锁定。</p>
 <h2 id="ch11">11. 升级与回退</h2>
-<p>从 0.200.0 或更早的网络版升级，请在 <a href="index.html">安装页</a> 重新运行一行安装命令。新版安装器可以复用连接并重试超时请求。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供<a href="https://github.com/bayon2025/moraine-lang/blob/main/INSTALL.md">独立工具链预览</a>，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。</p>
+<p>从 0.202.0 或更早的网络版升级，请在 <a href="index.html">安装页</a> 重新运行一行安装命令。新版安装器可以复用连接并重试超时请求。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供<a href="https://github.com/bayon2025/moraine-lang/blob/main/INSTALL.md">独立工具链预览</a>，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。</p>
 <h3>确认版本和扩展</h3>
 <pre><code>export PATH=&quot;$HOME/.local/share/moraine/sdk/current:$PATH&quot;
 moraine versions --verify
 moraine --version
 moraine registry sync
 moraine search web</code></pre>
-<p>使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.202.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。</p>
+<p>使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.210.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。</p>
 <pre><code>moraine update web --online --dry-run
 moraine update web --online
 moraine project build --locked</code></pre>
-<p>需要回退时，先用 <code>moraine versions --verify</code> 确认安装记录。若仍保留 0.151.0，可运行 <code>moraine rollback --version 0.151.0</code>。切回新版请直接运行 <code>&quot;$HOME/.local/share/moraine/sdk/versions/0.202.0/moraine&quot; use 0.202.0</code>。切换 SDK 不会恢复项目文件、锁文件或数据库。</p>
+<p>需要回退时，先用 <code>moraine versions --verify</code> 确认安装记录。若仍保留 0.151.0，可运行 <code>moraine rollback --version 0.151.0</code>。切回新版请直接运行 <code>&quot;$HOME/.local/share/moraine/sdk/versions/0.210.0/moraine&quot; use 0.210.0</code>。切换 SDK 不会恢复项目文件、锁文件或数据库。</p>
 <h3>处理过载和数据库断线</h3>
 <p>启用 <code>MORAINE_WORKER_QUEUE=1</code> 后，可用 <code>MORAINE_QUEUE_MS=50</code> 将等待限制在 50 毫秒。有效范围为 1 至 100，默认 100。Web 0.12.0 在 503 响应中提示等待一秒。遇到写入超时或提交失败先核对业务记录，避免重复提交。</p>
 <p>原生项目可用 <code>std:mysql</code> 的 <code>pool_replace</code> 替换空闲连接池。需提供新凭据并预留新池所需的连接槽，成功后使用返回的新池编号。详情见<a href="https://github.com/bayon2025/moraine-lang/blob/main/USER-MANUAL.md">使用手册</a>。</p>
@@ -625,7 +625,7 @@ moraine project build --locked
 <p>导出目录包含 api、schema.sql、openapi.json 和 manifest.json（目标平台/CPU、权限、支持的数据库连接方式和文件摘要）。可选 --deploy-guide 要求启用 MySQL TLS 的模板及固定端口，同时生成 database.tls.example.json、moraine-api.service.example、nginx-moraine-api.conf.example 和 DEPLOY.md，所有文件均无真实凭据并列入摘要清单。示例需要更换域名、证书路径及账号，不能直接启用。默认不加此选项时保留原来的四个文件。先核对清单，将 api 安装到受控服务目录，另行配置运行用户拥有的私有 JSON 和 CA 文件。固定监听端口的服务可由 Linux systemd 等进程管理器运行。外部 Nginx / 负载均衡器负责公网 HTTPS、安全的 Host 转发、限流、防火墙、监控和证书续期，API 本体只监听回环。没有自动部署或修改任何线上系统的步骤。</p>
 <p>生产验收仍包括目标 Linux 实机、真实云数据库的网络与 CA、备份恢复、监控告警、负载测试、身份安全和增量迁移。不要把本机回环验收等同于完整生产验收。</p>
 <h2 id="ch13">13. 用中文函数定义自己的 JSON 响应（0.163.0）</h2>
-<p>本章使用 SDK 0.202.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 <code>moraine --version</code> 和 <code>moraine new --help</code> 确认本机有 <code>--responses</code>。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。</p>
+<p>本章使用 SDK 0.210.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 <code>moraine --version</code> 和 <code>moraine new --help</code> 确认本机有 <code>--responses</code>。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。</p>
 <h3>13.1 运行第一个示例</h3>
 <pre><code>moraine new reply-api --template zh-web --responses --port 8765
 cd reply-api
@@ -703,14 +703,30 @@ moraine search web</code></pre>
 <p>0.199.0 起，在锁定工程的入口文件里对导入别名按 F2，可以一起修改别名声明和使用它的特征约束。编辑器保留 <code>pkg:rules</code> 路径和依赖源码。改名后请保存源文件，按项目流程重新生成入口并更新工程锁。详见<a href="https://github.com/bayon2025/moraine-lang/blob/main/IDE.md">编辑器手册</a>。</p>
 <p>0.200.0 新增 <code>调度任务</code>。当 8 个执行槽位全忙时，可再排队 64 项。信箱容量不足仍会返回错误 2。排队顺序决定领取顺序，完成顺序由实际执行决定。可以按任务号取消，或关闭信箱并等已受理的任务完成。</p>
 <p><a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/zh-systems/schedule.zh">批量计算示例</a>验证 32 项计算的合计值。<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/zh-systems/README.md">运行步骤</a>包含权限声明和工程检查。异步工作函数仍限于纯计算。</p>
-<h2 id="ch18">18. 泛型容器与错误传播（0.202.0）</h2>
+<h2 id="ch18">18. 容器借用、集合与调度（0.210.0）</h2>
 <p>0.201.0 起，用 <code>&lt;元素: 整数类型&gt;</code> 定义函数，同一份代码可以为八种整数类型构造独占盒或优先队列。<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/zh-systems/generic-owner.zh">泛型示例</a>展示了显式类型参数与移动语义。</p>
 <p>0.202.0 起，若上层函数和下层函数返回相同类型的错误，可以用 <code>尝试</code> 接收容器。下层失败时，上层立即返回原错误。成功时，容器归当前作用域所有。</p>
 <pre><code>函数 读取首项(允许: 布尔) 返回 结果&lt;整数, 字节&gt;
     设 队列 = 尝试 准备队列(允许)
     返回 取最小(队列)</code></pre>
-<p>在源码仓库根目录运行 <code>./moraine zh run examples/zh-systems/try-owner.zh</code>。<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/zh-systems/try-owner.zh">完整示例</a>检查错误码 7，随后输出 -2。</p></article></main><footer>
-    <span>Moraine · v0.202.0</span>
+<p>在源码仓库根目录运行 <code>./moraine zh run examples/zh-systems/try-owner.zh</code>。<a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/zh-systems/try-owner.zh">完整示例</a>检查错误码 7，随后输出 -2。</p>
+<h3>0.203.0 · 泛型调用的结果推导</h3>
+<p>本地泛型函数保留显式类型实参，接收变量可省略类型。例如 <code>设 待取 = 排队::&lt;整数&gt;(甲, 乙)</code>，随后 <code>设 队列 = 尝试 移动 待取</code>。也可合写为 <code>设 队列 = 尝试 排队::&lt;整数&gt;(甲, 乙)</code>。移动后不能再次使用原结果。运行 <code>./moraine zh run examples/zh-systems/generic-owner.zh</code>。</p>
+<h3>0.204.0 · 容器只读借用</h3>
+<p><code>函数 读值(盒子: 借用 独占盒&lt;整数&gt;) 返回 结果&lt;整数, 字节&gt;</code> 用 <code>读取盒(盒子)</code> 读值。<code>查看最小(队列)</code> 不出队，空队列返回失败。调用时写 <code>读值(借用 容器)</code>。运行 <code>./moraine zh run examples/zh-systems/borrow-owner.zh</code>。</p>
+<h3>0.205.0 · 容器可变借用</h3>
+<p>形参 <code>队列: 借用 可变 优先队列&lt;整数&gt;</code> 可修改队列，调用时传 <code>借用 可变 待办</code>。独占盒同理。一次调用中，同一容器只能有一个可变借用且不能同时只读借用。运行 <code>./moraine zh run examples/zh-systems/borrow-owner.zh</code>。</p>
+<h3>0.206.0 · 同类型列表批量追加</h3>
+<p><code>名单.追加全部(来源)</code> 按顺序复制整数、文本或结构体列表。清空来源不会影响名单。禁止追加自身和修改正在遍历的目标。运行 <code>./moraine zh run examples/zh-systems/batch.zh</code>。</p>
+<h3>0.207.0 · 文本与整数集合、数值字典</h3>
+<p>主函数可使用 <code>集合&lt;文本&gt;()</code>、<code>集合&lt;无符号整数&gt;()</code>，支持添加、删除、包含、数量与清空。<code>字典&lt;文本, 无符号整数&gt;()</code> 也可使用无符号整数键，写入同键会覆盖，读取返回结果。见 <code>examples/zh-systems/batch.zh</code>。</p>
+<h3>0.208.0 · 整数列表过滤、映射和排序</h3>
+<p><code>数列.过滤(保留)</code> 保序筛选，<code>数列.映射(加倍)</code> 调用同类型本地函数，<code>数列.排序()</code> 使用最小堆升序排列。三者都修改原列表，遍历期间禁止调用。见 <code>examples/zh-systems/transform.zh</code>。</p>
+<h3>0.209.0 · 跨通道轮转调度</h3>
+<p>工作槽位空出时，从上次领取的通道之后循环查找有等待任务的通道。每个通道内按入队顺序领取，完成顺序由运行时间决定。等待超时不取消任务。双通道示例见 <code>examples/zh-systems/schedule.zh</code>。</p>
+<h3>0.210.0 · 万项数据处理验收</h3>
+<p>运行 <code>./moraine zh run examples/zh-systems/pipeline.zh</code>。示例构造从 10000 到 0 的倒序列表，过滤零、升序排列，逐项核对并通过可变借用写入优先队列。最后只读检查最小值和总数。成功退出码为 0，无需数据库或代码工坊。</p></article></main><footer>
+    <span>Moraine · v0.210.0</span>
     <a href="https://github.com/bayon2025/moraine-lang">GitHub 源码与文档 ↗</a>
   </footer>
   <script>
