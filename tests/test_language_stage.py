@@ -720,3 +720,6 @@ int main(void) {
         binary=self.root/'fair'
         self.cmd('cc','-std=c11','-pthread','-Wall','-Wextra','-Werror','-I',std.ROOT/'stdlib',src,'-o',binary)
         self.cmd(binary)
+
+    def test_container_pipeline(self):
+        self.cmd(CLI,'zh','run',EX/'pipeline.zh')

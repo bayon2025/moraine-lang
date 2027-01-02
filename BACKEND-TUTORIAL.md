@@ -11,12 +11,12 @@
 | 防止重复扣减 | 第 6 章，团队名额事务 | 重复创建返回 409，剩余名额不变 |
 | 本机 TLS 联调 | 第 7 章，HTTPS | 验证证书并检查 /ready |
 | 体验中文团队工作台 | 第 10 章，真实 MySQL 和浏览器 | 切换团队、管理授权和下载文件 |
-| 升级 SDK 和 Web 包 | 第 11 章，升级与回退 | 验证 0.202.0 并完成锁定构建 |
+| 升级 SDK 和 Web 包 | 第 11 章，升级与回退 | 验证 0.210.0 并完成锁定构建 |
 | 从仓库添加依赖 | 第 8 章，签名包 | 锁定检查通过 |
 
 ## 1. 安装和确认环境
 
-从 0.200.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 `moraine versions --verify`。旧版项目请先备份，工作台数据库升级步骤见第 10 章。
+从 0.202.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 `moraine versions --verify`。旧版项目请先备份，工作台数据库升级步骤见第 10 章。
 
 打开[安装页](https://bayon2025.github.io/moraine-lang/)，复制适合当前版本的安装命令。Intel Mac（macOS 13+）推荐独立安装，工具链自带 Python、Clang 兼容编译器及 OpenSSL；其他支持平台的源码 SDK 需要自行准备 Python 3.11/3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。
 
@@ -649,7 +649,7 @@ moraine orm generate selected.json -o selected-models
 
 ## 11. 升级与回退
 
-从 0.200.0 或更早的网络版升级，请在 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行一行安装命令。新版安装器可以复用连接并重试超时请求。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供[独立工具链预览](INSTALL.md)，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。
+从 0.202.0 或更早的网络版升级，请在 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行一行安装命令。新版安装器可以复用连接并重试超时请求。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供[独立工具链预览](INSTALL.md)，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。
 
 ### 确认版本和扩展
 
@@ -661,7 +661,7 @@ moraine registry sync
 moraine search web
 ```
 
-使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.202.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
+使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.210.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
 
 ```sh
 moraine update web --online --dry-run
@@ -669,7 +669,7 @@ moraine update web --online
 moraine project build --locked
 ```
 
-需要回退时，先用 `moraine versions --verify` 确认安装记录。若仍保留 0.151.0，可运行 `moraine rollback --version 0.151.0`。切回新版请直接运行 `"$HOME/.local/share/moraine/sdk/versions/0.202.0/moraine" use 0.202.0`。切换 SDK 不会恢复项目文件、锁文件或数据库。
+需要回退时，先用 `moraine versions --verify` 确认安装记录。若仍保留 0.151.0，可运行 `moraine rollback --version 0.151.0`。切回新版请直接运行 `"$HOME/.local/share/moraine/sdk/versions/0.210.0/moraine" use 0.210.0`。切换 SDK 不会恢复项目文件、锁文件或数据库。
 
 ### 处理过载和数据库断线
 
@@ -775,7 +775,7 @@ moraine web export --project . -o ./release --deploy-guide
 
 ## 13. 用中文函数定义自己的 JSON 响应（0.163.0）
 
-本章使用 SDK 0.202.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 `moraine --version` 和 `moraine new --help` 确认本机有 `--responses`。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。
+本章使用 SDK 0.210.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 `moraine --version` 和 `moraine new --help` 确认本机有 `--responses`。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。
 
 ### 13.1 运行第一个示例
 
@@ -926,7 +926,7 @@ moraine search web
 
 [批量计算示例](examples/zh-systems/schedule.zh)验证 32 项计算的合计值。[运行步骤](examples/zh-systems/README.md)包含权限声明和工程检查。异步工作函数仍限于纯计算。
 
-## 18. 泛型容器与错误传播（0.202.0）
+## 18. 容器借用、集合与调度（0.210.0）
 
 0.201.0 起，用 `<元素: 整数类型>` 定义函数，同一份代码可以为八种整数类型构造独占盒或优先队列。[泛型示例](examples/zh-systems/generic-owner.zh)展示了显式类型参数与移动语义。
 
@@ -967,3 +967,7 @@ moraine search web
 ### 0.209.0 · 跨通道轮转调度
 
 工作槽位空出时，从上次领取的通道之后循环查找有等待任务的通道。每个通道内按入队顺序领取，完成顺序由运行时间决定。等待超时不取消任务。双通道示例见 `examples/zh-systems/schedule.zh`。
+
+### 0.210.0 · 万项数据处理验收
+
+运行 `./moraine zh run examples/zh-systems/pipeline.zh`。示例构造从 10000 到 0 的倒序列表，过滤零、升序排列，逐项核对并通过可变借用写入优先队列。最后只读检查最小值和总数。成功退出码为 0，无需数据库或代码工坊。

@@ -484,7 +484,7 @@ class Line:
             kind=self.binding_kind(name.text)
             if mutable:
                 if kind not in VECTOR_NATIVE | CONTAINER_NATIVE or kind=="vec_string_utf8":
-                    raise ZhError(name,"可变借用需要整数向量、独占盒或优先队列")
+                    raise ZhError(name,"可变借用仅支持整数向量、独占盒或优先队列")
                 out=[("borrow",t),("mut",mutable),(encoded(name.text),name)]
             elif local_record(self.records, kind) and self.accept("."):
                 field = self.name()
@@ -977,7 +977,7 @@ class Frontend:
         if len(rhs)<3 or rhs[-1].text!=")":return []
         first=rhs[0]
         param=self.type_params.get(first.text)
-        if param and len(rhs)>=8 and [t.text for t in rhs[1:4]]==[":",":","<"] and rhs[5].text==">":
+        if param and len(rhs)>=8 and rhs[6].text=="(" and [t.text for t in rhs[1:4]]==[":",":","<"] and rhs[5].text==">":
             # Only substitute in the declared return type. The native checker
             # still validates the constraint and every actual argument.
             return [rhs[4].text if word==param else word for word in self.call_type([first]+rhs[6:])]
