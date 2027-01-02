@@ -20,7 +20,8 @@ typedef struct SDL_WindowEvent {Uint32 type,timestamp,windowID; Uint8 event,padd
 typedef struct SDL_KeyboardEvent {Uint32 type,timestamp,windowID; Uint8 state,repeat,padding2,padding3; SDL_Keysym keysym;} SDL_KeyboardEvent;
 typedef struct SDL_TextInputEvent {Uint32 type,timestamp,windowID; char text[32];} SDL_TextInputEvent;
 typedef struct SDL_MouseButtonEvent {Uint32 type,timestamp,windowID,which; Uint8 button,state,clicks,padding1; Sint32 x,y;} SDL_MouseButtonEvent;
-typedef union SDL_Event {Uint32 type; SDL_WindowEvent window; SDL_KeyboardEvent key; SDL_TextInputEvent text; SDL_MouseButtonEvent button; uint64_t align; Uint8 padding[56];} SDL_Event;
+typedef struct SDL_MouseMotionEvent {Uint32 type,timestamp,windowID,which,state; Sint32 x,y,xrel,yrel;} SDL_MouseMotionEvent;
+typedef union SDL_Event {Uint32 type; SDL_WindowEvent window; SDL_KeyboardEvent key; SDL_TextInputEvent text; SDL_MouseButtonEvent button; SDL_MouseMotionEvent motion; uint64_t align; Uint8 padding[56];} SDL_Event;
 #define SDL_INIT_VIDEO 0x20u
 #define SDL_WINDOW_SHOWN 4u
 #define SDL_WINDOW_HIDDEN 8u
@@ -30,6 +31,9 @@ typedef union SDL_Event {Uint32 type; SDL_WindowEvent window; SDL_KeyboardEvent 
 #define SDL_BLENDMODE_BLEND 1
 #define SDL_QUIT 0x100u
 #define SDL_WINDOWEVENT 0x200u
+#define SDL_WINDOWEVENT_EXPOSED 3u
+#define SDL_WINDOWEVENT_FOCUS_LOST 13u
+#define SDL_MOUSEMOTION 0x400u
 #define SDL_WINDOWEVENT_CLOSE 14u
 #define SDL_KEYDOWN 0x300u
 #define SDL_KEYUP 0x301u

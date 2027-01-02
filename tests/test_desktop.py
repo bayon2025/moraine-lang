@@ -85,6 +85,7 @@ class DesktopNative(Base):
 static void set_title(void){assert(moraine_desktop_title_clear()==0);for(const unsigned char*p=(const unsigned char*)"测试😀";*p;p++)assert(moraine_desktop_title_byte(*p)==0);}
 static void post(SDL_Event *e){assert(SDL_PushEvent(e)==1);}
 static int next_event(int h){for(int i=0;i<8;i++){int status=moraine_desktop_poll(h,0);if(status)return status;}return 0;}
+static int ui_event(int h){for(int i=0;i<8;i++){int v=moraine_desktop_poll_ui(h,0);if(v)return v;}return 0;}
 static void *wrong_thread(void *p){assert(moraine_desktop_poll(*(int*)p,0)==-1);return NULL;}
 static void finished(void){assert(!window && !renderer && !SDL_WasInit(SDL_INIT_VIDEO));}
 int main(void){
@@ -107,6 +108,15 @@ int main(void){
  assert(moraine_desktop_poll(h,251)<0);
  pthread_t t;assert(!pthread_create(&t,NULL,wrong_thread,&h));assert(!pthread_join(t,NULL));
  SDL_Event e; memset(&e,0,sizeof e);
+ e.type=SDL_MOUSEMOTION;e.motion.windowID=id;e.motion.x=8;e.motion.y=12;e.motion.state=1;
+ post(&e);assert(next_event(h)==0);
+ e.motion.windowID=id+1;post(&e);e.motion.windowID=id;e.motion.x=320;post(&e);
+ e.motion.x=40;post(&e);assert(ui_event(h)==7);
+ assert(moraine_desktop_event_value(h,1)==40 && moraine_desktop_event_value(h,3)==1);
+ e.type=SDL_WINDOWEVENT;e.window.windowID=id;e.window.event=SDL_WINDOWEVENT_FOCUS_LOST;post(&e);
+ assert(ui_event(h)==8 && moraine_desktop_event_value(h,1)==-1);
+ e.window.event=SDL_WINDOWEVENT_EXPOSED;post(&e);assert(ui_event(h)==9);
+ memset(&e,0,sizeof e);
  e.type=SDL_KEYDOWN;e.key.windowID=id;e.key.keysym.sym=97;post(&e);
  assert(next_event(h)==2);assert(moraine_desktop_event_value(h,0)==97);
  memset(&e,0,sizeof e);e.type=SDL_MOUSEBUTTONDOWN;e.button.windowID=id;e.button.button=1;e.button.x=37;e.button.y=90;post(&e);

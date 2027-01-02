@@ -93,7 +93,7 @@ int32_t moraine_desktop_text_input(int32_t h,int32_t enabled){
 }
 /* 0 no supported event; 1 close; 2 key down; 3 key up;
  * 4 mouse down; 5 mouse up; 6 committed UTF-8 text. 31B maximum. */
-int32_t moraine_desktop_poll(int32_t h,int32_t timeout){
+static int32_t poll_window(int32_t h,int32_t timeout,int controls){
     if(!active(h)||timeout<0||timeout>250)return -1;
     reset_event();SDL_Event event;
     for(unsigned i=0;i<32;i++){
@@ -107,6 +107,16 @@ int32_t moraine_desktop_poll(int32_t h,int32_t timeout){
         if((event.type==SDL_MOUSEBUTTONDOWN||event.type==SDL_MOUSEBUTTONUP)&&event.button.windowID==id&&event.button.x>=0&&event.button.y>=0&&event.button.x<width&&event.button.y<height&&event.button.button>=1&&event.button.button<=5){
             kind=event.type==SDL_MOUSEBUTTONDOWN?4:5;x=event.button.x;y=event.button.y;button=event.button.button;return kind;
         }
+        if(controls && event.type==SDL_WINDOWEVENT && event.window.windowID==id){
+            if(event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)return kind=8;
+            if(event.window.event==SDL_WINDOWEVENT_EXPOSED)return kind=9;
+        }
+        if(controls && event.type==SDL_MOUSEMOTION && event.motion.windowID==id &&
+           event.motion.x>=0 && event.motion.y>=0 && event.motion.x<width && event.motion.y<height){
+            x=event.motion.x;y=event.motion.y;
+            button=(event.motion.state&1u)?1:0;
+            return kind=7;
+        }
         if(event.type==SDL_TEXTINPUT&&event.text.windowID==id&&text_enabled){
             const unsigned char *p=(const unsigned char*)event.text.text;
             size_t n=strnlen((const char*)p,sizeof event.text.text);
@@ -116,12 +126,14 @@ int32_t moraine_desktop_poll(int32_t h,int32_t timeout){
     }
     return 0;
 }
+int32_t moraine_desktop_poll(int32_t h,int32_t timeout){return poll_window(h,timeout,0);}
+int32_t moraine_desktop_poll_ui(int32_t h,int32_t timeout){return poll_window(h,timeout,1);}
 int32_t moraine_desktop_event_value(int32_t h,int32_t field){
     if(!active(h))return -1;
     if(field==4)return width;
     if(field==5)return height;
     if(kind==2||kind==3)return field==0?key:-1;
-    if(kind==4||kind==5)return field==1?x:field==2?y:field==3?button:-1;
+    if(kind==4||kind==5||kind==7)return field==1?x:field==2?y:field==3?button:-1;
     return -1;
 }
 uint64_t moraine_desktop_text_size(int32_t h){return active(h)&&kind==6?textlen:UINT64_MAX;}

@@ -8,6 +8,7 @@ extern "C" fn moraine_desktop_rect(window: i32, x: i32, y: i32, w: i32, h: i32, 
 extern "C" fn moraine_desktop_present(window: i32) -> i32;
 extern "C" fn moraine_desktop_pixel(window: i32, x: i32, y: i32) -> i64;
 extern "C" fn moraine_desktop_text_input(window: i32, enabled: i32) -> i32;
+extern "C" fn moraine_desktop_poll_ui(window:i32,timeout_ms:i32)->i32;
 extern "C" fn moraine_desktop_poll(window: i32, timeout_ms: i32) -> i32;
 extern "C" fn moraine_desktop_event_value(window: i32, field: i32) -> i32;
 extern "C" fn moraine_desktop_text_size(window: i32) -> u64;
@@ -310,4 +311,9 @@ pub fn outline(window:i32,left:i32,top:i32,w:i32,h:i32,color:u32)->i32 {
     if rect(window,left,top,w,1,color)!=0 || rect(window,left,top+h-1,w,1,color)!=0 {return -2;}
     if rect(window,left,top,1,h,color)!=0 || rect(window,left+w-1,top,1,h,color)!=0 {return -2;}
     return 0;
+}
+
+// Also report in-window pointer motion (7), focus loss (8) and expose (9).
+pub fn poll_ui(window:i32,timeout_ms:i32)->i32 {
+    unsafe {return moraine_desktop_poll_ui(window,timeout_ms);}
 }
