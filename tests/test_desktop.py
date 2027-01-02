@@ -68,6 +68,16 @@ class DesktopNative(Base):
         返回 12
     若 桌面.呈现"""))
 
+    def test_slider(self):
+        source=(ROOT/'examples/zh-systems/controls.zh').read_text()
+        self.run_panel('slider',source.replace('    若 桌面.呈现',"""    若 桌面.滑块值(80, 256, -1) != 0 或 桌面.滑块值(80, 256, 208) != 50 或 桌面.滑块值(80, 256, 360) != 100
+        返回 10
+    若 桌面.滑块值(80, 1, 88) != -1 或 桌面.滑块(窗口, 80, 148, 256, 101, 假, 0u32, 0u32) != -1
+        返回 11
+    若 桌面.像素(窗口, 208, 154) != 1022081791i64 或 桌面.像素(窗口, 332, 158) != 859985919i64
+        返回 12
+    若 桌面.呈现"""))
+
     def test_window_layout(self):
         source=(ROOT/'examples/zh-systems/buttons.zh').read_text()
         self.run_panel('layout',source.replace('    若 桌面.像素',"""    若 桌面.边框(窗口, 319, 1, 2, 10, 0u32) == 0 或 桌面.像素(窗口, 8, 112) != 4294967295i64

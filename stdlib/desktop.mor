@@ -338,3 +338,20 @@ pub fn checkbox(window:i32,left:i32,top:i32,size:i32,checked:bool,focused:bool,b
     }
     return 0;
 }
+
+// Fixed 24 px interaction height. End stops align with the 12 px thumb.
+pub fn slider_value(left:i32,w:i32,px:i32)->i32 {
+    if left<0 || left>1280 || w<32 || w>1280 {return -1;}
+    if px<=left+6 {return 0;}
+    if px>=left+w-6 {return 100;}
+    return ((px-left-6)*100+(w-12)/2)/(w-12);
+}
+pub fn slider(window:i32,left:i32,top:i32,w:i32,value:i32,focused:bool,base:u32,accent:u32)->i32 {
+    if value<0 || value>100 || w<32 || !fits(window,left,top,w,24) {return -1;}
+    let offset:i32=((w-12)*value+50)/100;
+    if rect(window,left,top+10,w,4,base)!=0 {return -2;}
+    if offset>0 && rect(window,left,top+10,offset,4,accent)!=0 {return -2;}
+    if rect(window,left+offset,top+3,12,18,accent)!=0 {return -2;}
+    if focused {return outline(window,left,top,w,24,accent);}
+    return 0;
+}

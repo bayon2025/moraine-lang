@@ -50,7 +50,7 @@ MEMBERS = {
                   "绑定无符号长整数":"bind_u64", "读取无符号长整数":"read_u64", "影响行数":"affected"},
     "std:desktop": {"窗口宽度":"width","窗口高度":"height","边框":"outline","打开":"open","关闭":"close","清屏":"clear","矩形":"rect","呈现":"present",
                     "像素":"pixel","等待事件":"poll","控件事件":"poll_ui","鼠标键":"button","按键":"key","横坐标":"x","纵坐标":"y",
-                    "切换焦点":"next_focus","复选框":"checkbox","命中复选框":"check_hit","按钮组":"button_bar","命中按钮":"bar_hit","点击按钮":"bar_click",
+                    "滑块":"slider","滑块值":"slider_value","切换焦点":"next_focus","复选框":"checkbox","命中复选框":"check_hit","按钮组":"button_bar","命中按钮":"bar_hit","点击按钮":"bar_click",
                     "文本输入":"text_input","读取文本":"read_text","绘制图片":"blit_png"},
     "std:ws": {"升级":"upgrade"},
     "std:net": {"绑定数据报":"udp_bind","接收数据报":"udp_receive","发送数据报":"udp_send",
