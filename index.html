@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="在线安装 Moraine 开发者预览版，创建中文项目，从签名仓库获取 Web 和 ORM 扩展。">
-  <title>安装 Moraine 0.210.0 · 开发者预览版</title>
+  <title>安装 Moraine 0.215.0 · 开发者预览版</title>
   <style>
     :root {
       --ink: #132f33;
@@ -153,7 +153,7 @@
         <path fill="#0d5751" d="m245 240 60-34 45-12 6-62 52 39 34-7 38-36v112z"/>
         <path fill="#123e40" d="m280 240 85-12 16-15 54-5 45-26v58z"/>
       </svg>
-      <div class="release">开发者预览版 · v0.210.0</div>
+      <div class="release">开发者预览版 · v0.215.0</div>
       <h1>安装 Moraine</h1>
       <p>用中文编写 Web API，从第一个 JSON 接口到多团队后台。<a href="web.html">阅读 Web 开发手册 →</a></p>
       <div class="platform">darwin-arm64, darwin-x86_64, linux-x86_64</div>
@@ -168,8 +168,9 @@
       </div>
       <div class="links">
         <p>源码 SDK 环境要求 · Python 3.11 或 3.12、Clang、OpenSSL 3、curl</p>
-        <a href="https://bayon2025.github.io/moraine-lang/install-0.210.0.pyz" download>下载安装器 ↓</a>
+        <a href="https://bayon2025.github.io/moraine-lang/install-0.215.0.pyz" download>下载安装器 ↓</a>
       </div>
+      <p><a href="web.html#ch19">第 19 章 · 桌面窗口与控件</a></p>
       <p><a href="web.html#ch18">第 18 章 · 容器借用、集合与调度</a></p>
       <p><a href="web.html#ch17">第 17 章 · 导入别名重构与任务调度</a></p>
       <p><a href="web.html#ch16">第 16 章 · 网络安装与超时恢复</a></p>
@@ -178,7 +179,7 @@
       <p><a href="web.html#ch13">第 13 章 · 公共响应函数与 SDK 专家技能</a></p>
       <p><a href="web.html#ch12">第 12 章 · 配置已有 MySQL 数据库并部署中文后台</a></p>
       <p><strong>免系统工具依赖的独立工具链：</strong>Intel Mac（macOS 13+）独立工具链开发者预览已公开，包含 Python、编译器及 OpenSSL，自动配置 zsh 稳定命令路径；其他平台独立包尚待实机验证。<a href="https://bayon2025.github.io/moraine-lang/portable.html">从零独立安装 →</a></p>
-      <p>从 0.202.0 或更早的网络版升级，请重新运行上方命令，再执行 <code>moraine versions --verify</code>。<a href="web.html#ch11">升级、回退与新版功能</a>。快速安装会执行<a href="install.sh">本站脚本</a>，并为当前终端设置 PATH。<a href="web.html#ch1">新终端配置</a></p>
+      <p>从 0.210.0 或更早的网络版升级，请重新运行上方命令，再执行 <code>moraine versions --verify</code>。<a href="web.html#ch11">升级、回退与新版功能</a>。快速安装会执行<a href="install.sh">本站脚本</a>，并为当前终端设置 PATH。<a href="web.html#ch1">新终端配置</a></p>
       <details>
         <summary>手动校验安装器</summary>
         <p>通过独立可信渠道核对<a href="#verify">安装器 SHA-256</a> 及下方命令中的摘要，再运行命令。</p>
@@ -191,8 +192,8 @@
   d=$(mktemp -d) || exit 1
   trap &#x27;rm -rf &quot;$d&quot;&#x27; EXIT
   cd &quot;$d&quot; || exit 1
-  curl -q -fsS --proto &#x27;=https&#x27; --max-time 90 https://bayon2025.github.io/moraine-lang/install-0.210.0.pyz -o install.pyz &amp;&amp;
-  python3 -I -S -c &#x27;import hashlib,sys; sys.exit(hashlib.sha256(open(&quot;install.pyz&quot;,&quot;rb&quot;).read()).hexdigest() != &quot;39fe001fc7d22a6e8c28671e3a230dda1c2c59b030f316faa5365a00c0cfa3bd&quot;)&#x27; ||
+  curl -q -fsS --proto &#x27;=https&#x27; --max-time 90 https://bayon2025.github.io/moraine-lang/install-0.215.0.pyz -o install.pyz &amp;&amp;
+  python3 -I -S -c &#x27;import hashlib,sys; sys.exit(hashlib.sha256(open(&quot;install.pyz&quot;,&quot;rb&quot;).read()).hexdigest() != &quot;0246e42793187b38d016e0fcf02fff5ada295f8120e22765693bdefca2c69915&quot;)&#x27; ||
     { echo &quot;Moraine: download or SHA-256 verification failed&quot; &gt;&amp;2; exit 1; }
   python3 -E -s -S -B -X pycache_prefix=/dev/null install.pyz
 ) &amp;&amp; export PATH=&quot;$HOME/.local/share/moraine/sdk/current:$PATH&quot;</code></pre>
@@ -207,7 +208,7 @@ cd hello-api
 moraine project build --locked
 ./.moraine/server</code></pre>
         <p>编辑 <code>main.zh</code>，<a href="web.html#ch2">添加自己的路由 →</a></p>
-        <p><a href="moraine-language-0.210.0.vsix" download>下载 VS Code 扩展</a> · <a href="moraine-language-0.210.0.vsix.sha256">SHA-256</a> · <a href="moraine-language-0.210.0.vsix.sig" download>签名</a></p>
+        <p><a href="moraine-language-0.215.0.vsix" download>下载 VS Code 扩展</a> · <a href="moraine-language-0.215.0.vsix.sha256">SHA-256</a> · <a href="moraine-language-0.215.0.vsix.sig" download>签名</a></p>
       </section>
       <section>
         <h2>测试第一个接口</h2>
@@ -235,15 +236,15 @@ moraine web office-demo</code></pre>
       <h2>校验信息</h2>
       <p>安装器、SDK 和扩展仓库分别列出摘要或公钥指纹。请与发布者在其他可信渠道提供的值对照。</p>
       <dl>
-        <dt>安装器 SHA-256</dt><dd>39fe001fc7d22a6e8c28671e3a230dda1c2c59b030f316faa5365a00c0cfa3bd</dd>
+        <dt>安装器 SHA-256</dt><dd>0246e42793187b38d016e0fcf02fff5ada295f8120e22765693bdefca2c69915</dd>
         <dt>SDK 公钥指纹</dt><dd>6bc91c2a0a6e3f4fad95b88240bb59997509e26e2b07f4315b21cea31cd83de5</dd>
         <dt>扩展仓库公钥指纹</dt><dd>38c55cc82560d1f7a1c6612b98ddcc821c0cda6d88ba959da77e63190d9e0100</dd>
-        <dt>签名索引有效期至</dt><dd>2027-03-23 09:00 UTC</dd>
+        <dt>签名索引有效期至</dt><dd>2027-03-23 09:14 UTC</dd>
       </dl>
     </section>
   </main>
   <footer>
-    <span>Moraine · v0.210.0</span>
+    <span>Moraine · v0.215.0</span>
     <a href="https://github.com/bayon2025/moraine-lang">GitHub 源码与文档 ↗</a>
   </footer>
   <script>
