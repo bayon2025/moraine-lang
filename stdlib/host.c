@@ -1470,14 +1470,14 @@ int32_t moraine_os_capture(int32_t first,int32_t ms) {
 /* Per-handle datagrams, separate from the TCP read-ahead buffer. */
 enum { PACKET_LIMIT=1200 };
 static struct packet {
-    int32_t token,port;
+    int32_t token,port,ws_state;
     uint32_t size;
     unsigned char data[PACKET_LIMIT+1];
 } packets[NET_SLOTS];
 static struct packet *packet_for(int32_t token) {
     if (!net_lookup(token,NET_DATAGRAM) && !net_lookup(token,NET_STREAM)) return NULL;
     struct packet *p=&packets[token%NET_SLOTS];
-    if (p->token!=token) {p->token=token;p->size=0;p->port=0;}
+    if (p->token!=token) {p->token=token;p->size=0;p->port=0;p->ws_state=0;}
     return p;
 }
 int32_t moraine_net_udp_bind(int32_t port) {
@@ -1549,14 +1549,28 @@ static int ws_utf8(const unsigned char *data,uint32_t n) {
     }
     return 1;
 }
+static int ws_code(unsigned code) {
+    return (code>=1000 && code<=1014 && code!=1004 && code!=1005 && code!=1006) ||
+           (code>=3000 && code<=4999);
+}
+int32_t moraine_net_ws_close(int32_t t,int32_t code,uint64_t until) {
+    struct packet *p=packet_for(t);
+    if(!p || !net_lookup(t,NET_STREAM) || !ws_code((unsigned)code))return NET_INVALID;
+    if(p->ws_state)return -5;
+    const unsigned char frame[4]={136,2,(unsigned char)(code>>8),(unsigned char)code};
+    p->ws_state=1;
+    return net_write(t,frame,sizeof frame,until);
+}
 static int32_t ws_receive_message(int32_t t,uint64_t until,int mixed) {
     if (!net_lookup(t,NET_STREAM)) return NET_INVALID;
     struct packet *p=packet_for(t);
     p->size=0;
+    if(p->ws_state==2)return -5;
     uint32_t used=0;
     int fragmented=0,message=0;
     for (int frames=0;frames<64;frames++) {
         uint64_t first=moraine_net_read_byte(t,until);
+        if(first==258)return NET_TIMEOUT;
         if (first>255 || (first&112)) return NET_INVALID;
         int final=(first&128)!=0, op=(int)(first&15);
         int control=op>=8;
@@ -1569,12 +1583,14 @@ static int32_t ws_receive_message(int32_t t,uint64_t until,int mixed) {
             message=op;
         }
         uint64_t header=moraine_net_read_byte(t,until);
+        if(header==258)return NET_TIMEOUT;
         if (header<128 || header>254) return NET_INVALID;
         uint32_t n=(uint32_t)header-128;
         if (n==126) {
             if (control) return NET_INVALID;
             uint64_t hi=moraine_net_read_byte(t,until);
             uint64_t lo=moraine_net_read_byte(t,until);
+            if(hi==258 || lo==258)return NET_TIMEOUT;
             if (hi>255 || lo>255) return NET_IO;
             n=(uint32_t)(hi*256+lo);
             if (n<126) return NET_INVALID;
@@ -1584,19 +1600,28 @@ static int32_t ws_receive_message(int32_t t,uint64_t until,int mixed) {
         unsigned char *out=control ? reply+2 : p->data+used;
         for (uint32_t i=0;i<n+4;i++) {
             uint64_t b=moraine_net_read_byte(t,until);
+            if(b==258)return NET_TIMEOUT;
             if (b>255) return NET_IO;
             if (i<4) mask[i]=(unsigned char)b;
             else out[i-4]=(unsigned char)b^mask[i%4];
         }
         if (op==8) {
             if (n==1) return NET_INVALID;
-            const unsigned char close_frame[2]={136,0};
-            return net_write(t,close_frame,2,until) ? NET_IO : -5;
+            if(n>=2) {
+                unsigned code=out[0]*256u+out[1];
+                if(!ws_code(code) || !ws_utf8(out+2,n-2))return NET_INVALID;
+            }
+            int respond=p->ws_state==0;
+            p->ws_state=2;
+            reply[0]=136;
+            int status=respond?net_write(t,reply,n+2,until):0;
+            return status?status:-5;
         }
         if (control) {
             if (op==9 && net_write(t,reply,n+2,until)) return NET_IO;
             continue;
         }
+        if(p->ws_state)return NET_INVALID;
         used+=n;
         if(final) {
             if(message==1 && !ws_utf8(p->data,used))return NET_INVALID;
@@ -1616,6 +1641,7 @@ int32_t moraine_net_packet_size(int32_t t) {
 int32_t moraine_net_ws_write(int32_t t,int32_t kind,uint64_t until) {
     struct packet *p=packet_for(t);
     if (!p || !net_lookup(t,NET_STREAM)) return NET_INVALID;
+    if(p->ws_state)return -5;
     if(kind!=1 && kind!=2)return NET_INVALID;
     if(kind==1 && !ws_utf8(p->data,p->size))return NET_INVALID;
     unsigned char frame[PACKET_LIMIT+4]={(unsigned char)(128+kind),(unsigned char)p->size};

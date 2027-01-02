@@ -174,6 +174,20 @@ class Systems(unittest.TestCase):
             self.assertEqual(stream.read(len(msg)+2),bytes([129,len(msg)])+msg)
             client.sendall(self.frame(130,b'\xff')+self.frame(129,b''))
             self.assertEqual(stream.read(5),b'\x82\x01\xff\x81\0')
+            self.assertEqual(stream.read(4),b'\x88\x02\x03\xe8')
+            client.sendall(self.frame(136,b'\x03\xe8'))
+            self.assertEqual(stream.read(),b'')
         with self.peer(run,4,ws=True) as (client,stream):
             client.sendall(self.frame(129,b'\xed\xa0\x80'))
             self.assertEqual(stream.read(),b'')
+
+    def test_close_session(self):
+        run=self.locked('session',['stdout','stderr','net.loopback'])
+        reason=b'\x03\xe8'+'完成'.encode()
+        with self.peer(run,ws=True) as (client,stream):
+            client.sendall(self.frame(136,reason))
+            self.assertEqual(stream.read(),bytes([136,len(reason)])+reason)
+        for data in (b'x',b'\x03\xed',b'\x03\xe8\xff'):
+            with self.peer(run,4,ws=True) as (client,stream):
+                client.sendall(self.frame(136,data))
+                self.assertEqual(stream.read(),b'')

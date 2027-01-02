@@ -55,7 +55,7 @@ MEMBERS = {
     "std:ws": {"升级":"upgrade"},
     "std:net": {"绑定数据报":"udp_bind","接收数据报":"udp_receive","发送数据报":"udp_send",
                 "对方端口":"udp_peer","数据字节":"packet_byte","追加字节":"packet_push",
-                "数据长度":"packet_size","接收消息":"ws_message","发送消息":"ws_write",
+                "数据长度":"packet_size","关闭会话":"ws_close","接收消息":"ws_message","发送消息":"ws_write",
                 "清空数据":"packet_reset","接收二进制帧":"ws_receive","发送二进制帧":"ws_send",
                 "接收记录":"receive_record","发送记录":"send_record","监听":"listen", "本机端口":"local_port", "接受连接":"accept",
                 "轮换工作进程":"worker_rotate", "下一工作请求":"worker_next",

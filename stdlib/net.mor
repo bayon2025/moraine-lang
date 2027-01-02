@@ -270,3 +270,5 @@ extern "C" fn moraine_net_packet_size(socket:i32)->i32;
 pub fn ws_message(socket:i32,before:u64)->i32 {unsafe {return moraine_net_ws_message(socket,before);}}
 pub fn ws_write(socket:i32,kind:i32,before:u64)->i32 {unsafe {return moraine_net_ws_write(socket,kind,before);}}
 pub fn packet_size(socket:i32)->i32 {unsafe {return moraine_net_packet_size(socket);}}
+extern "C" fn moraine_net_ws_close(socket:i32,code:i32,before:u64)->i32;
+pub fn ws_close(socket:i32,code:i32,before:u64)->i32 {unsafe {return moraine_net_ws_close(socket,code,before);}}

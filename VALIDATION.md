@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.218.0 · WebSocket 双向关闭
+
+Intel Mac 实测通过，三项会话测试，含双向关闭、非法状态码、无效原因、原生分片与握手限制。
+
 ## 0.217.0 · WebSocket 文本与二进制消息
 
 Intel Mac 实测通过，中文跨帧、Ping、空消息、二进制和非法 UTF-8，原有二进制接口复测。
