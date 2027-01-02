@@ -7,16 +7,16 @@ export PATH
 [ "$#" = 0 ] || { echo "Usage: install-intel.sh (no arguments)" >&2; exit 2; }
 [ "$(uname -s)-$(uname -m)" = Darwin-x86_64 ] || { echo "Intel Mac only" >&2; exit 1; }
 [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 13 ] || { echo "macOS 13+ required" >&2; exit 1; }
-version=0.220.0
+version=0.225.0
 root=$HOME/.local/share/moraine/portable
 dest=$root/$version/sdk
 install_base() (
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     trap 'exit 1' HUP INT TERM
-    curl -qfsS --proto '=https' --tlsv1.2 --max-time 90 --max-filesize 65536 https://bayon2025.github.io/moraine-lang/install-portable-0.220.0.sh -o "$work/install.sh"
+    curl -qfsS --proto '=https' --tlsv1.2 --max-time 90 --max-filesize 65536 https://bayon2025.github.io/moraine-lang/install-portable-0.225.0.sh -o "$work/install.sh"
     hash=$(shasum -a 256 "$work/install.sh" | awk '{print $1}')
-    [ "$hash" = 43d774b38e9cd38c569c27eb820edf6b8c1a37cffd1a1107153c09c8895d76ec ] || { echo "Signed base installer digest mismatch" >&2; exit 1; }
+    [ "$hash" = 2f46261d50a85882c114e13587c027aebc652e185460e1108bc048b064752cd9 ] || { echo "Signed base installer digest mismatch" >&2; exit 1; }
     /bin/sh "$work/install.sh"
 )
 if [ ! -x "$dest/bin/moraine" ]; then install_base; fi
