@@ -2953,6 +2953,9 @@ def project(argv):
         if bundle and not {'ffi','unsafe'}<=set(config.get('capabilities',[])):
             raise ValueError('--c-bundle requires explicit ffi and unsafe capabilities')
         source_map=None
+        if bundle and (source.with_suffix('.zh').exists() or source.with_suffix('.zh').is_symlink()):
+            from moraine_frontends import load
+            load('zh').debug_map(root,graph)
         if args.debug_frontend is not None:
             from moraine_frontends import load
             hook=getattr(load(args.debug_frontend),'debug_map',None)
@@ -3217,7 +3220,7 @@ Packages and SDK:
   moraine search/add/list/update/remove/publish
   moraine package, moraine registry, moraine release
   moraine upgrade/versions/use/rollback/uninstall
-Other tools: moraine cabi {verify,pack}, moraine frontend list, moraine fmt, moraine lsp, moraine sdk, moraine bare, moraine skill
+Other tools: moraine cabi {verify,pack,bind}, moraine frontend list, moraine fmt, moraine lsp, moraine sdk, moraine bare, moraine skill
 Run 'moraine COMMAND --help' for command options.""")
     ap.add_argument('--version',action='version',version='Moraine '+VERSION)
     ap.add_argument('command',choices=['check','ir','build','obj','shared','header'])

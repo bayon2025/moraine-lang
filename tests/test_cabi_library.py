@@ -167,3 +167,25 @@ int main(void) {
             manifest.write_text(json.dumps(config))
             self.cmd(*lock)
             self.assertIn(b'explicit ffi',self.cmd(*build,'--abi-sha256',pin,code=1))
+
+    def test_chinese_bridge(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=pathlib.Path(td).resolve()
+            _,pin=self.measure_bundle(root)
+            self.cmd(CLI,'cabi','bind',root/'bundle','--sha256',pin,'-o',root/'wrapper')
+            self.cmd(CLI,'package','pack','--project',root/'wrapper','-o',root/'measure.morpkg')
+            app=root/'client'
+            self.cmd(CLI,'project','init','--project',app)
+            cfg=app/'moraine.json'
+            cfg.write_text(json.dumps(dict(version=1,name='client',entry='main.mor',dependencies={'measure':{'path':'vendor/measure','version':'1.0.0'}},capabilities=['ffi','unsafe'])))
+            source=app/'main.zh'
+            source.write_bytes((ROOT/'examples/cabi/main.zh').read_bytes())
+            self.cmd(CLI,'package','install','--project',app,'--alias','measure',root/'measure.morpkg')
+            (app/'main.mor').write_bytes(self.cmd(CLI,'zh','lower','--project',app,source))
+            self.cmd(CLI,'project','lock','--project',app)
+            self.cmd(CLI,'zh','check','--project',app,'--locked',source)
+            self.assertIn(b'--c-bundle',self.cmd(CLI,'zh','run','--project',app,'--locked',source,code=1))
+            build=[CLI,'project','build','--locked','--project',app,'--c-bundle',root/'bundle','--abi-sha256',pin]
+            self.cmd(self.cmd(*build).decode().strip())
+            source.write_text(source.read_text().replace('1.25','2.25'))
+            self.assertIn('不一致'.encode(),self.cmd(*build,code=1))

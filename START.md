@@ -664,7 +664,7 @@ fn fahrenheit(celsius: f64) -> f64 {
     return celsius * 1.8 + 32.0;
 }
 ```
-`1.25` 默认 f64；`1.25f32` 明确 binary32。没有隐式转换，用 to_f64 / to_f32；to_i32/to_u32 在非有限或超范围时陷阱，而非生成不确定结果。浮点除以零按 IEEE 生成无穷或 NaN，不同于整数除零。当前仅标量与内部函数，不支持浮点集合、C ABI、泛型或浮点内核。
+`1.25` 默认 f64；`1.25f32` 明确 binary32。没有隐式转换，用 to_f64 / to_f32；to_i32/to_u32 在非有限或超范围时陷阱，而非生成不确定结果。浮点除以零按 IEEE 生成无穷或 NaN，不同于整数除零。0.221.0 起，64 位浮点标量和 32 位浮点标量均可用于受支持的 64 位目标 C ABI。内核配置仍禁用浮点。
 复制 SDK 中 examples/morfloat 到新目录：
 
     moraine project lock --project .

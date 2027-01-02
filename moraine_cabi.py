@@ -100,6 +100,39 @@ def pack(args, target):
     return 0
 
 
+def bind(args,target):
+    from moraine import RESERVED
+    from moraine_packages import MAX_SOURCE
+    info, pin, library, _ = inspect_bundle(args.bundle, target, args.sha256)
+    require(library.endswith('.a'), 'bindings require a static archive')
+    config = dict(version=1, name=info['package'], package_version=info['package_version'],
+                  entry='lib.mor', capabilities=['ffi','unsafe'])
+    lines = ['// Reviewed ABI pin: ' + pin]
+    symbols = {item['name'] for item in info['exports']}
+    for row in info['exports']:
+        name, result = row['name'], row['result']
+        wrapper = 'call_' + name
+        require(name not in RESERVED and wrapper not in symbols, 'binding name collision: ' + name)
+        params = ','.join(f'p{i}:{t}' for i,t in enumerate(row['parameters']))
+        values = ','.join(f'p{i}' for i in range(len(row['parameters'])))
+        lines.append(f'extern "C" fn {name}({params})->{result};')
+        call = f'{name}({values});'
+        if result != 'unit':
+            call = 'return ' + call
+        lines.append(f'pub fn {wrapper}({params})->{result} {{unsafe {{{call}}}}}')
+    source = ('\n'.join(lines)+'\n').encode()
+    require(len(source)<=MAX_SOURCE, 'binding too large')
+    args.output.mkdir(mode=0o700)
+    try:
+        (args.output/'moraine.json').write_bytes(canonical(config))
+        (args.output/'lib.mor').write_bytes(source)
+    except OSError:
+        shutil.rmtree(args.output)
+        raise
+    print(args.output)
+    return 0
+
+
 def main(argv, target):
     parser = argparse.ArgumentParser(prog='moraine cabi')
     commands = parser.add_subparsers(dest='action', required=True)
@@ -112,8 +145,13 @@ def main(argv, target):
     bundle.add_argument('--name', required=True)
     bundle.add_argument('--version', required=True)
     bundle.add_argument('-o','--output', required=True, type=Path)
+    binding = commands.add_parser('bind', help='generate a reviewable native wrapper package')
+    binding.add_argument('bundle',type=Path)
+    binding.add_argument('--sha256', required=True)
+    binding.add_argument('-o','--output',required=True,type=Path)
     args = parser.parse_args(argv)
     try:
+        if args.action == 'bind':return bind(args,target)
         if args.action == 'pack':
             return pack(args, target)
         info, checksum, library, _ = inspect_bundle(args.bundle, target, args.sha256)

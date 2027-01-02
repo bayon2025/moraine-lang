@@ -1,5 +1,9 @@
 # Moraine 1.0 核心验收路线（计划，不是当前能力）
 
+## 0.225.0 · 中文项目调用 C 静态库
+
+示例见 `examples/cabi/main.zh`。通过 cabi bind 生成源码包，允许 zh lower 和 zh check，使用 project build --locked 显式指定库和清单摘要。完整步骤见手册第 21 章。
+
 ## 0.224.0 · 锁定项目链接静态库
 
 `project build --locked --c-bundle 目录 --abi-sha256 摘要` 要求显式声明 `ffi` 和 `unsafe`，逐项匹配项目及依赖里的外部声明，链接校验后的静态库副本。仅限本机可执行文件。摘要独立于 `moraine.lock`，应由构建配置另行固定。见 `examples/cabi/main.mor`。

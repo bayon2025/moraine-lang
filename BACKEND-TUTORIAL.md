@@ -11,12 +11,12 @@
 | 防止重复扣减 | 第 6 章，团队名额事务 | 重复创建返回 409，剩余名额不变 |
 | 本机 TLS 联调 | 第 7 章，HTTPS | 验证证书并检查 /ready |
 | 体验中文团队工作台 | 第 10 章，真实 MySQL 和浏览器 | 切换团队、管理授权和下载文件 |
-| 升级 SDK 和 Web 包 | 第 11 章，升级与回退 | 验证 0.220.0 并完成锁定构建 |
+| 升级 SDK 和 Web 包 | 第 11 章，升级与回退 | 验证 0.225.0 并完成锁定构建 |
 | 从仓库添加依赖 | 第 8 章，签名包 | 锁定检查通过 |
 
 ## 1. 安装和确认环境
 
-从 0.215.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 `moraine versions --verify`。旧版项目请先备份，工作台数据库升级步骤见第 10 章。
+从 0.220.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 `moraine versions --verify`。旧版项目请先备份，工作台数据库升级步骤见第 10 章。
 
 打开[安装页](https://bayon2025.github.io/moraine-lang/)，复制适合当前版本的安装命令。Intel Mac（macOS 13+）推荐独立安装，工具链自带 Python、Clang 兼容编译器及 OpenSSL；其他支持平台的源码 SDK 需要自行准备 Python 3.11/3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。
 
@@ -649,7 +649,7 @@ moraine orm generate selected.json -o selected-models
 
 ## 11. 升级与回退
 
-从 0.215.0 或更早的网络版升级，请在 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行一行安装命令。新版安装器可以复用连接并重试超时请求。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供[独立工具链预览](INSTALL.md)，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。
+从 0.220.0 或更早的网络版升级，请在 [安装页](https://bayon2025.github.io/moraine-lang/) 重新运行一行安装命令。新版安装器可以复用连接并重试超时请求。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供[独立工具链预览](INSTALL.md)，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。
 
 ### 确认版本和扩展
 
@@ -661,7 +661,7 @@ moraine registry sync
 moraine search web
 ```
 
-使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.220.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
+使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.225.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。
 
 ```sh
 moraine update web --online --dry-run
@@ -669,7 +669,7 @@ moraine update web --online
 moraine project build --locked
 ```
 
-需要回退时，先用 `moraine versions --verify` 确认安装记录。若仍保留 0.151.0，可运行 `moraine rollback --version 0.151.0`。切回新版请直接运行 `"$HOME/.local/share/moraine/sdk/versions/0.220.0/moraine" use 0.220.0`。切换 SDK 不会恢复项目文件、锁文件或数据库。
+需要回退时，先用 `moraine versions --verify` 确认安装记录。若仍保留 0.151.0，可运行 `moraine rollback --version 0.151.0`。切回新版请直接运行 `"$HOME/.local/share/moraine/sdk/versions/0.225.0/moraine" use 0.225.0`。切换 SDK 不会恢复项目文件、锁文件或数据库。
 
 ### 处理过载和数据库断线
 
@@ -775,7 +775,7 @@ moraine web export --project . -o ./release --deploy-guide
 
 ## 13. 用中文函数定义自己的 JSON 响应（0.163.0）
 
-本章使用 SDK 0.220.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 `moraine --version` 和 `moraine new --help` 确认本机有 `--responses`。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。
+本章使用 SDK 0.225.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 `moraine --version` 和 `moraine new --help` 确认本机有 `--responses`。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。
 
 ### 13.1 运行第一个示例
 
@@ -1086,3 +1086,35 @@ PYTHONPATH=tests python3 -B -m unittest test_zh_systems.Systems.test_records tes
 ### 0.224.0 · 锁定项目链接静态库
 
 `project build --locked --c-bundle 目录 --abi-sha256 摘要` 要求显式声明 `ffi` 和 `unsafe`，逐项匹配项目及依赖里的外部声明，链接校验后的静态库副本。仅限本机可执行文件。摘要独立于 `moraine.lock`，应由构建配置另行固定。见 `examples/cabi/main.mor`。
+
+### 0.225.0 · 中文项目调用 C 静态库
+
+[计量示例](examples/cabi/main.zh) 调用 [C 函数](examples/cabi/measure.c) 验证 4 × 1.25 的结果为 5.0。生成的源码包只包含包装函数和声明。静态库另行存放，构建时显式传入清单摘要。普通 `zh run` 不加载原生库。
+
+在 macOS 或 Linux 的仓库或源码 SDK 根目录运行以下命令。需要本机 C 编译器、ar、Clang 和 Python 3。请只使用自己编译或独立验证过的库。原生代码能访问当前进程的资源，声明与真实 C 函数不匹配可能导致崩溃。打包只记录人工提供的声明与本机目标，无法从二进制反推出实际参数类型。
+
+```sh
+(
+set -eu
+work=$(mktemp -d "$HOME/moraine-cabi.XXXXXXXX")
+cc -c examples/cabi/measure.c -o "$work/measure.o"
+ar rcs "$work/measure.a" "$work/measure.o"
+pin=$(./moraine cabi pack --name measure --version 1.0.0 --archive "$work/measure.a" --declarations examples/cabi/measure.mor -o "$work/bundle")
+./moraine cabi verify "$work/bundle" --sha256 "$pin"
+./moraine cabi bind "$work/bundle" --sha256 "$pin" -o "$work/wrapper"
+./moraine package pack --project "$work/wrapper" -o "$work/measure.morpkg"
+app="$work/client"
+./moraine project init --project "$app"
+printf '%s\n' '{"version":1,"name":"client","entry":"main.mor","capabilities":["ffi","unsafe"],"dependencies":{"measure":{"path":"vendor/measure","version":"1.0.0"}}}' > "$app/moraine.json"
+./moraine package install --project "$app" --alias measure "$work/measure.morpkg"
+cp examples/cabi/main.zh "$app/main.zh"
+./moraine zh lower --project "$app" "$app/main.zh" > "$app/main.mor"
+./moraine project lock --project "$app"
+./moraine zh check --project "$app" --locked "$app/main.zh"
+./moraine project build --project "$app" --locked --c-bundle "$work/bundle" --abi-sha256 "$pin"
+"$app/.moraine/client"
+echo "C 调用验证成功。示例目录 $work"
+)
+```
+
+使用已有第三方库时，先核对头文件与 [声明文件](examples/cabi/measure.mor)，固定受信的 `abi.json` 摘要。上面在本机自行编译，直接使用打包输出的摘要。部署时不要从待验证的库包重新计算信任值。一次构建只接入一个标量静态库，函数名使用包名前缀。暂不支持可变参数、结构体传值、指针参数和动态加载。更改中文源码后重新执行 lower、检查生成的 main.mor 并重新锁定，再构建。

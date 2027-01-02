@@ -2891,7 +2891,7 @@ class DebugMap:
 
 def debug_map(root,graph):
     from moraine_packages import safe_read
-    root,config=load_project(root)
+    root,config=load_project(root,allow_ffi=True)
     validate_locked_dependencies(graph)
     path=graph.project.entry.with_suffix(".zh")
     source=safe_read(root,path.relative_to(root),65536).decode("utf-8")
@@ -2899,7 +2899,7 @@ def debug_map(root,graph):
     try:out=Frontend(source,config.get("dependencies",{}),root).compile()
     except ZhError as e:raise ValueError(f"{path}:{e.token.row}:{e.token.col}: {e.message}") from None
     if out.source().encode("utf-8")!=graph.read_source(graph.project.entry):
-        raise ValueError("中文调试入口与锁定源码不一致，请先执行 zh prepare --locked")
+        raise ValueError("中文调试入口与锁定源码不一致，请重新生成并锁定入口")
     return DebugMap(path,source,out)
 
 
@@ -2975,7 +2975,7 @@ def _run_bounded(binary,cwd,service=False,arguments=(),workers=False,desktop_sec
 SYSTEM_FLAGS = {"directory":"fs.directory", "file-write":"file.write",
                 "env-read":"env.read", "spawn":"process.spawn"}
 
-def load_project(root):
+def load_project(root,allow_ffi=False):
     from moraine_packages import read_json,valid_config,VERSION
     if root.is_symlink():raise ValueError("项目根目录不能是符号链接")
     root=root.resolve(strict=True)
@@ -2983,7 +2983,11 @@ def load_project(root):
     deps=valid_config(config)
     if any(not VERSION.fullmatch(dep["version"]) for dep in deps.values()):
         raise ValueError("中文实验项目要求依赖使用精确版本，不接受版本范围")
-    if "capabilities" not in config or not set(config["capabilities"])<=set(SYSTEM_FLAGS.values()) | {"stdout","stderr","heap","net.loopback","args","task.parallel","task.worker","db.local","net.loopback.client","db.mysql.local","db.mysql.tls","ui.desktop","file.read","file.private.read","clock.read"}:
+    native=set()
+    if {"ffi","unsafe"}<=set(config.get("capabilities",[])):
+        if not allow_ffi:raise ValueError("原生库项目请使用 zh lower、zh check 和 project build --locked --c-bundle")
+        native={"ffi","unsafe"}
+    if "capabilities" not in config or not set(config["capabilities"])<=native | set(SYSTEM_FLAGS.values()) | {"stdout","stderr","heap","net.loopback","args","task.parallel","task.worker","db.local","net.loopback.client","db.mysql.local","db.mysql.tls","ui.desktop","file.read","file.private.read","clock.read"}:
         raise ValueError("中文实验项目必须显式声明 capabilities，只允许 stdout/stderr/heap/net.loopback/args/task.parallel/task.worker/db.local/net.loopback.client/db.mysql.local/db.mysql.tls/ui.desktop/file.read/file.private.read/clock.read/fs.directory/file.write/env.read/process.spawn")
     if "file.read" in config["capabilities"] and not {"file.private.read","fs.directory"}.intersection(config["capabilities"]):
         raise ValueError("只允许为 file.private.read 或 fs.directory 声明 file.read")
@@ -3705,7 +3709,7 @@ def main(argv=None):
         if args.project:
             if args.command=="lower" and args.locked:raise ValueError("lower 仅生成可审阅源码，不读取锁")
             if args.command!="lower" and not args.locked:raise ValueError("中文项目检查与运行必须显式 --locked")
-            root,config=load_project(args.project)
+            root,config=load_project(args.project,allow_ffi=args.command in ("lower","check","diagnose"))
             if args.command=="run":
                 for flag,cap in SYSTEM_FLAGS.items():
                     if (cap in config["capabilities"]) != (cap in granted):

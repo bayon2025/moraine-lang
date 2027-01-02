@@ -1,5 +1,37 @@
 # Moraine 开发者使用手册
 
+## 0.225.0 · 中文项目调用 C 静态库
+
+[计量示例](examples/cabi/main.zh) 调用 [C 函数](examples/cabi/measure.c) 验证 4 × 1.25 的结果为 5.0。生成的源码包只包含包装函数和声明。静态库另行存放，构建时显式传入清单摘要。普通 `zh run` 不加载原生库。
+
+在 macOS 或 Linux 的仓库或源码 SDK 根目录运行以下命令。需要本机 C 编译器、ar、Clang 和 Python 3。请只使用自己编译或独立验证过的库。原生代码能访问当前进程的资源，声明与真实 C 函数不匹配可能导致崩溃。打包只记录人工提供的声明与本机目标，无法从二进制反推出实际参数类型。
+
+```sh
+(
+set -eu
+work=$(mktemp -d "$HOME/moraine-cabi.XXXXXXXX")
+cc -c examples/cabi/measure.c -o "$work/measure.o"
+ar rcs "$work/measure.a" "$work/measure.o"
+pin=$(./moraine cabi pack --name measure --version 1.0.0 --archive "$work/measure.a" --declarations examples/cabi/measure.mor -o "$work/bundle")
+./moraine cabi verify "$work/bundle" --sha256 "$pin"
+./moraine cabi bind "$work/bundle" --sha256 "$pin" -o "$work/wrapper"
+./moraine package pack --project "$work/wrapper" -o "$work/measure.morpkg"
+app="$work/client"
+./moraine project init --project "$app"
+printf '%s\n' '{"version":1,"name":"client","entry":"main.mor","capabilities":["ffi","unsafe"],"dependencies":{"measure":{"path":"vendor/measure","version":"1.0.0"}}}' > "$app/moraine.json"
+./moraine package install --project "$app" --alias measure "$work/measure.morpkg"
+cp examples/cabi/main.zh "$app/main.zh"
+./moraine zh lower --project "$app" "$app/main.zh" > "$app/main.mor"
+./moraine project lock --project "$app"
+./moraine zh check --project "$app" --locked "$app/main.zh"
+./moraine project build --project "$app" --locked --c-bundle "$work/bundle" --abi-sha256 "$pin"
+"$app/.moraine/client"
+echo "C 调用验证成功。示例目录 $work"
+)
+```
+
+使用已有第三方库时，先核对头文件与 [声明文件](examples/cabi/measure.mor)，固定受信的 `abi.json` 摘要。上面在本机自行编译，直接使用打包输出的摘要。部署时不要从待验证的库包重新计算信任值。一次构建只接入一个标量静态库，函数名使用包名前缀。暂不支持可变参数、结构体传值、指针参数和动态加载。更改中文源码后重新执行 lower、检查生成的 main.mor 并重新锁定，再构建。
+
 ## 0.224.0 · 锁定项目链接静态库
 
 `project build --locked --c-bundle 目录 --abi-sha256 摘要` 要求显式声明 `ffi` 和 `unsafe`，逐项匹配项目及依赖里的外部声明，链接校验后的静态库副本。仅限本机可执行文件。摘要独立于 `moraine.lock`，应由构建配置另行固定。见 `examples/cabi/main.mor`。
@@ -267,13 +299,13 @@ printf '%s\n' '{"version":1,"name":"demo","entry":"main.mor","capabilities":["he
 
 用 `moraine new reply-api --template zh-web --responses` 生成独立项目，在 `公共/响应.zh` 定义统一返回结构。也可使用 zh-admin 或 zh-shop。用 `moraine skill read response-example` 查看实际示例，`moraine skill show --json` 提供内置技能、资料索引与工具参数。具体操作见 [Web 手册第 13 章](BACKEND-TUTORIAL.md#13-用中文函数定义自己的-json-响应01630)。
 
-网络安装提供 0.220.0 源码 SDK，需 Python、Clang、OpenSSL 和 curl。[升级与回退](BACKEND-TUTORIAL.md#11-升级与回退)。Intel Mac 独立工具链预览已公开：[从零安装](https://bayon2025.github.io/moraine-lang/portable.html)；其他平台尚待验证。Intel Mac 新版安装入口自动配置 zsh PATH，工坊与系统终端共用 SDK。重开终端运行 `moraine --version`；SDK 内部在线升级及回退不需要修改 PATH。旧安装可重复执行新版入口修复命令路径。
+网络安装提供 0.225.0 源码 SDK，需 Python、Clang、OpenSSL 和 curl。[升级与回退](BACKEND-TUTORIAL.md#11-升级与回退)。Intel Mac 独立工具链预览已公开：[从零安装](https://bayon2025.github.io/moraine-lang/portable.html)；其他平台尚待验证。Intel Mac 新版安装入口自动配置 zsh PATH，工坊与系统终端共用 SDK。重开终端运行 `moraine --version`；SDK 内部在线升级及回退不需要修改 PATH。旧安装可重复执行新版入口修复命令路径。
 
 **中文团队工作台** · [网络安装](https://bayon2025.github.io/moraine-lang/)后运行 `moraine doctor --web` 和 `moraine web office-demo`。使用 Oracle MySQL 8 与 Nginx，体验多团队权限、审计、文件传输、账号令牌轮换和原生 API 导出。详见[在线手册第 10 章](https://bayon2025.github.io/moraine-lang/web.html#ch10)。
 
 **第一次开发后端？** 直接阅读[从零开发后端 API](BACKEND-TUTORIAL.md)：安装、中文接口、MySQL 模型、登录、分页、事务和本机 HTTPS。
 
-Moraine 是 Apache-2.0 开源、静态类型的系统编程语言及源码 SDK，当前公网版本为 0.220.0 开发者预览。英文核心、中文源码前端、标准库和第三方扩展是不同层次；中文前端没有 AI 模型、Token 或在线依赖。[在线安装](INSTALL.md#网络安装)可获取签名 SDK、中文扩展和包仓库。预览版接口可能变化。
+Moraine 是 Apache-2.0 开源、静态类型的系统编程语言及源码 SDK，当前公网版本为 0.225.0 开发者预览。英文核心、中文源码前端、标准库和第三方扩展是不同层次；中文前端没有 AI 模型、Token 或在线依赖。[在线安装](INSTALL.md#网络安装)可获取签名 SDK、中文扩展和包仓库。预览版接口可能变化。
 
 使用 `moraine web admin-demo` 运行本机 MySQL 团队管理 API，或用 `moraine new admin --template zh-admin` 创建项目。[多账号、多设备、角色权限和有界并行业务示例](examples/web/README.md#中文团队管理后台)
 
@@ -289,7 +321,7 @@ VS Code 启动语言服务后，在商城模板中输入 `设 数据 = 用户资
 
 ## 1. 安装工具链
 
-需要多版本管理时，请先核验离线安装包，再使用 `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.220.0-install.pyz --managed` 并执行打印的 PATH 设置。通过 `moraine versions` 查看，`moraine use 版本号` 切换。[升级、卸载及目录说明](INSTALL.md#多版本安装与切换)
+需要多版本管理时，请先核验离线安装包，再使用 `python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.225.0-install.pyz --managed` 并执行打印的 PATH 设置。通过 `moraine versions` 查看，`moraine use 版本号` 切换。[升级、卸载及目录说明](INSTALL.md#多版本安装与切换)
 
 0.126.0 起，正常使用受信 SDK 目录中的 `moraine` 启动器（也供 IDE/LSP 使用），它和 SDK 自己启动的 Python 子进程忽略 Python 专用环境变量、禁用 site 初始加载及 bytecode 缓存读写。支持 Unix macOS/Linux，使用不可作为目录访问的 /dev/null 路径作为 pycache prefix；不静默删除旧版安装缓存文件。 `moraine versions --verify` 验证已安装收据中的 SDK 清单文件与内容，不声称校验旧缓存内容；旧版缓存仅按文件形状允许兼容，0.126 启动路径不读取这些缓存。直接运行 `python3 moraine.py` 是源码开发者的解释器入口，并不自动获得官方启动器的保障。Python/操作系统/工具链必须受信；同一用户权限的进程仍能修改文件，不是权限沙箱或每次执行都重验签。用户程序和外部工具的正常环境不由此改写。
 
@@ -297,12 +329,12 @@ VS Code 启动语言服务后，在商城模板中输入 `设 数据 = 用户资
 
 准备 Python 3.11/3.12 与本机 Clang/LLVM、C 工具链；macOS 若缺编译器，先由使用者从官方途径准备 Xcode Command Line Tools。Linux 可设置受信 LLVM 动态库 `MORAINE_LLVM_LIBRARY` 的绝对路径。当前测试矩阵及可选依赖见 [安装说明](INSTALL.md) 与 [验证记录](VALIDATION.md)。Windows 尚未验收。
 
-取得可信发布者提供的同版本 `moraine-0.220.0-install.pyz` 后，先核对独立可信渠道给出的 SHA-256，然后执行：
+取得可信发布者提供的同版本 `moraine-0.225.0-install.pyz` 后，先核对独立可信渠道给出的 SHA-256，然后执行：
 
 ~~~sh
-shasum -a 256 moraine-0.220.0-install.pyz
-python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.220.0-install.pyz
-export PATH="$HOME/.local/share/moraine/0.220.0:$PATH"
+shasum -a 256 moraine-0.225.0-install.pyz
+python3 -E -s -S -B -X pycache_prefix=/dev/null moraine-0.225.0-install.pyz
+export PATH="$HOME/.local/share/moraine/0.225.0:$PATH"
 moraine --version
 moraine doctor
 ~~~
@@ -440,7 +472,7 @@ moraine project build --locked
 
 ### 4.2 商城后端 MySQL 示例
 
-0.220.0 商城模板使用 **Web 0.14.0、ORM 0.13.0**。真实验证需已安装的 Oracle MySQL 8.x 客户端开发库与本地服务。自测优先使用 SDK 内置隔离 fixture：
+0.225.0 商城模板使用 **Web 0.14.0、ORM 0.13.0**。真实验证需已安装的 Oracle MySQL 8.x 客户端开发库与本地服务。自测优先使用 SDK 内置隔离 fixture：
 
 ~~~sh
 moraine web demo

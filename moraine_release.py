@@ -32,6 +32,7 @@ examples/zh-systems/single-cancel.zh
 examples/zh-systems/schedule.zh
 examples/zh-systems/generic-owner.zh
 examples/zh-systems/try-owner.zh
+examples/cabi/main.zh
 examples/cabi/main.mor
 examples/cabi/measure.c
 examples/cabi/measure.mor

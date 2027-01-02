@@ -1,0 +1,6 @@
+导入 计量 "pkg:measure"
+
+函数 主() 返回 整数
+    若 计量.call_measure_scale(4, 1.25) != 5.0
+        返回 1
+    返回 0

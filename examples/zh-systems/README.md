@@ -391,3 +391,35 @@ PYTHONPATH=tests python3 -B -m unittest test_zh_systems.Systems.test_records tes
 ## 0.224.0 · 锁定项目链接静态库
 
 `project build --locked --c-bundle 目录 --abi-sha256 摘要` 要求显式声明 `ffi` 和 `unsafe`，逐项匹配项目及依赖里的外部声明，链接校验后的静态库副本。仅限本机可执行文件。摘要独立于 `moraine.lock`，应由构建配置另行固定。见 `examples/cabi/main.mor`。
+
+## 0.225.0 · 中文项目调用 C 静态库
+
+[计量示例](../cabi/main.zh) 调用 [C 函数](../cabi/measure.c) 验证 4 × 1.25 的结果为 5.0。生成的源码包只包含包装函数和声明。静态库另行存放，构建时显式传入清单摘要。普通 `zh run` 不加载原生库。
+
+在 macOS 或 Linux 的仓库或源码 SDK 根目录运行以下命令。需要本机 C 编译器、ar、Clang 和 Python 3。请只使用自己编译或独立验证过的库。原生代码能访问当前进程的资源，声明与真实 C 函数不匹配可能导致崩溃。打包只记录人工提供的声明与本机目标，无法从二进制反推出实际参数类型。
+
+```sh
+(
+set -eu
+work=$(mktemp -d "$HOME/moraine-cabi.XXXXXXXX")
+cc -c examples/cabi/measure.c -o "$work/measure.o"
+ar rcs "$work/measure.a" "$work/measure.o"
+pin=$(./moraine cabi pack --name measure --version 1.0.0 --archive "$work/measure.a" --declarations examples/cabi/measure.mor -o "$work/bundle")
+./moraine cabi verify "$work/bundle" --sha256 "$pin"
+./moraine cabi bind "$work/bundle" --sha256 "$pin" -o "$work/wrapper"
+./moraine package pack --project "$work/wrapper" -o "$work/measure.morpkg"
+app="$work/client"
+./moraine project init --project "$app"
+printf '%s\n' '{"version":1,"name":"client","entry":"main.mor","capabilities":["ffi","unsafe"],"dependencies":{"measure":{"path":"vendor/measure","version":"1.0.0"}}}' > "$app/moraine.json"
+./moraine package install --project "$app" --alias measure "$work/measure.morpkg"
+cp examples/cabi/main.zh "$app/main.zh"
+./moraine zh lower --project "$app" "$app/main.zh" > "$app/main.mor"
+./moraine project lock --project "$app"
+./moraine zh check --project "$app" --locked "$app/main.zh"
+./moraine project build --project "$app" --locked --c-bundle "$work/bundle" --abi-sha256 "$pin"
+"$app/.moraine/client"
+echo "C 调用验证成功。示例目录 $work"
+)
+```
+
+使用已有第三方库时，先核对头文件与 [声明文件](../cabi/measure.mor)，固定受信的 `abi.json` 摘要。上面在本机自行编译，直接使用打包输出的摘要。部署时不要从待验证的库包重新计算信任值。一次构建只接入一个标量静态库，函数名使用包名前缀。暂不支持可变参数、结构体传值、指针参数和动态加载。更改中文源码后重新执行 lower、检查生成的 main.mor 并重新锁定，再构建。
