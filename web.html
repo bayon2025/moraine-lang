@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="在线安装 Moraine 开发者预览版，创建中文项目，从签名仓库获取 Web 和 ORM 扩展。">
-  <title>Web 开发手册 · Moraine 0.215.0 · 开发者预览版</title>
+  <title>Web 开发手册 · Moraine 0.220.0 · 开发者预览版</title>
   <style>
     :root {
       --ink: #132f33;
@@ -139,7 +139,7 @@
       <a href="https://github.com/bayon2025/moraine-lang">GitHub ↗</a>
     </nav>
   </header>
-  <main class="book"><aside><b>Web · v0.215.0</b><a href="#ch1">1. 安装和确认环境</a><a href="#ch2">2. 第一个中文接口（无数据库）</a><a href="#ch3">3. 后台工程组织</a><a href="#ch4">4. 新增事项模型、读写接口</a><a href="#ch5">5. 专用数据库与私有配置</a><a href="#ch6">6. 运行、登录与验收</a><a href="#ch7">7. 本机 HTTPS 和故障诊断</a><a href="#ch8">8. 从签名仓库添加 Web 和 ORM</a><a href="#ch9">9. 维护者可复验的首次使用闭环</a><a href="#ch10">10. 中文团队工作台（0.159.0）</a><a href="#ch11">11. 升级与回退</a><a href="#ch12">12. 从专用开发库到独立 MySQL 服务器（0.162.0）</a><a href="#ch13">13. 用中文函数定义自己的 JSON 响应（0.163.0）</a><a href="#ch14">14. 系统编程与工程检查（0.195.0）</a><a href="#ch15">15. 转交容器与取消单个任务（0.197.0）</a><a href="#ch16">16. 网络安装与超时恢复（0.198.0）</a><a href="#ch17">17. 导入别名重构与任务调度（0.200.0）</a><a href="#ch18">18. 容器借用、集合与调度（0.210.0）</a><a href="#ch19">19. 桌面窗口与控件</a></aside><article><h1>Moraine Web 开发手册</h1>
+  <main class="book"><aside><b>Web · v0.220.0</b><a href="#ch1">1. 安装和确认环境</a><a href="#ch2">2. 第一个中文接口（无数据库）</a><a href="#ch3">3. 后台工程组织</a><a href="#ch4">4. 新增事项模型、读写接口</a><a href="#ch5">5. 专用数据库与私有配置</a><a href="#ch6">6. 运行、登录与验收</a><a href="#ch7">7. 本机 HTTPS 和故障诊断</a><a href="#ch8">8. 从签名仓库添加 Web 和 ORM</a><a href="#ch9">9. 维护者可复验的首次使用闭环</a><a href="#ch10">10. 中文团队工作台（0.159.0）</a><a href="#ch11">11. 升级与回退</a><a href="#ch12">12. 从专用开发库到独立 MySQL 服务器（0.162.0）</a><a href="#ch13">13. 用中文函数定义自己的 JSON 响应（0.163.0）</a><a href="#ch14">14. 系统编程与工程检查（0.195.0）</a><a href="#ch15">15. 转交容器与取消单个任务（0.197.0）</a><a href="#ch16">16. 网络安装与超时恢复（0.198.0）</a><a href="#ch17">17. 导入别名重构与任务调度（0.200.0）</a><a href="#ch18">18. 容器借用、集合与调度（0.210.0）</a><a href="#ch19">19. 桌面窗口与控件</a><a href="#ch20">20. 本机 TCP、WebSocket 与文件传输</a></aside><article><h1>Moraine Web 开发手册</h1>
 <p>从一个返回 JSON 的中文接口开始，再做一个带角色权限的团队事项后台。前两个章节只用 SDK 和本机工具链。第 3 至 7 章使用专用测试数据库，所有练习请在新目录中完成。第 8 章单独演示网络扩展包。</p>
 <div class="scroll"><table>
 <tr><th>想完成的功能</th><th>从哪里开始</th><th>如何确认</th></tr>
@@ -150,11 +150,11 @@
 <tr><td>防止重复扣减</td><td>第 6 章，团队名额事务</td><td>重复创建返回 409，剩余名额不变</td></tr>
 <tr><td>本机 TLS 联调</td><td>第 7 章，HTTPS</td><td>验证证书并检查 /ready</td></tr>
 <tr><td>体验中文团队工作台</td><td>第 10 章，真实 MySQL 和浏览器</td><td>切换团队、管理授权和下载文件</td></tr>
-<tr><td>升级 SDK 和 Web 包</td><td>第 11 章，升级与回退</td><td>验证 0.215.0 并完成锁定构建</td></tr>
+<tr><td>升级 SDK 和 Web 包</td><td>第 11 章，升级与回退</td><td>验证 0.220.0 并完成锁定构建</td></tr>
 <tr><td>从仓库添加依赖</td><td>第 8 章，签名包</td><td>锁定检查通过</td></tr>
 </table></div>
 <h2 id="ch1">1. 安装和确认环境</h2>
-<p>从 0.210.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 <code>moraine versions --verify</code>。旧版项目请先备份，工作台数据库升级步骤见第 10 章。</p>
+<p>从 0.215.0 或更早的网络版升级时，请重新运行安装页的一行命令，再执行 <code>moraine versions --verify</code>。旧版项目请先备份，工作台数据库升级步骤见第 10 章。</p>
 <p>打开<a href="index.html">安装页</a>，复制适合当前版本的安装命令。Intel Mac（macOS 13+）推荐独立安装，工具链自带 Python、Clang 兼容编译器及 OpenSSL；其他支持平台的源码 SDK 需要自行准备 Python 3.11/3.12、Clang、OpenSSL 3 和 curl。安装后在同一个终端检查工具链和中文扩展。</p>
 <pre><code>moraine --version
 moraine doctor
@@ -556,18 +556,18 @@ cd ../office-api
 moraine orm generate selected.json -o selected-models</code></pre>
 <p>条件相当于 <code>team_id = ? AND (id = ? OR name = ?)</code>。--any 需要两个以上本表条件，全部过滤项合计不超过七个。外键关联条件可放在 --where。项目使用新接口前按第 4 章替换模型包并重新锁定。</p>
 <h2 id="ch11">11. 升级与回退</h2>
-<p>从 0.210.0 或更早的网络版升级，请在 <a href="index.html">安装页</a> 重新运行一行安装命令。新版安装器可以复用连接并重试超时请求。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供<a href="https://github.com/bayon2025/moraine-lang/blob/main/INSTALL.md">独立工具链预览</a>，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。</p>
+<p>从 0.215.0 或更早的网络版升级，请在 <a href="index.html">安装页</a> 重新运行一行安装命令。新版安装器可以复用连接并重试超时请求。公开安装提供源码 SDK，需要 Python 3.11 或 3.12、Clang、OpenSSL 3 和 curl。Intel Mac 已提供<a href="https://github.com/bayon2025/moraine-lang/blob/main/INSTALL.md">独立工具链预览</a>，无需自行安装 Python、Clang 和 OpenSSL；其他平台独立发行仍待验证。</p>
 <h3>确认版本和扩展</h3>
 <pre><code>export PATH=&quot;$HOME/.local/share/moraine/sdk/current:$PATH&quot;
 moraine versions --verify
 moraine --version
 moraine registry sync
 moraine search web</code></pre>
-<p>使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.215.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。</p>
+<p>使用已发布的 0.162.0 时，搜索结果包含 Web 0.12.0。0.220.0 随附 Web 0.14.0。SDK 升级会保留已有项目的依赖。在使用 web 别名的项目副本中先预览，再更新并锁定构建。</p>
 <pre><code>moraine update web --online --dry-run
 moraine update web --online
 moraine project build --locked</code></pre>
-<p>需要回退时，先用 <code>moraine versions --verify</code> 确认安装记录。若仍保留 0.151.0，可运行 <code>moraine rollback --version 0.151.0</code>。切回新版请直接运行 <code>&quot;$HOME/.local/share/moraine/sdk/versions/0.215.0/moraine&quot; use 0.215.0</code>。切换 SDK 不会恢复项目文件、锁文件或数据库。</p>
+<p>需要回退时，先用 <code>moraine versions --verify</code> 确认安装记录。若仍保留 0.151.0，可运行 <code>moraine rollback --version 0.151.0</code>。切回新版请直接运行 <code>&quot;$HOME/.local/share/moraine/sdk/versions/0.220.0/moraine&quot; use 0.220.0</code>。切换 SDK 不会恢复项目文件、锁文件或数据库。</p>
 <h3>处理过载和数据库断线</h3>
 <p>启用 <code>MORAINE_WORKER_QUEUE=1</code> 后，可用 <code>MORAINE_QUEUE_MS=50</code> 将等待限制在 50 毫秒。有效范围为 1 至 100，默认 100。Web 0.12.0 在 503 响应中提示等待一秒。遇到写入超时或提交失败先核对业务记录，避免重复提交。</p>
 <p>原生项目可用 <code>std:mysql</code> 的 <code>pool_replace</code> 替换空闲连接池。需提供新凭据并预留新池所需的连接槽，成功后使用返回的新池编号。详情见<a href="https://github.com/bayon2025/moraine-lang/blob/main/USER-MANUAL.md">使用手册</a>。</p>
@@ -625,7 +625,7 @@ moraine project build --locked
 <p>导出目录包含 api、schema.sql、openapi.json 和 manifest.json（目标平台/CPU、权限、支持的数据库连接方式和文件摘要）。可选 --deploy-guide 要求启用 MySQL TLS 的模板及固定端口，同时生成 database.tls.example.json、moraine-api.service.example、nginx-moraine-api.conf.example 和 DEPLOY.md，所有文件均无真实凭据并列入摘要清单。示例需要更换域名、证书路径及账号，不能直接启用。默认不加此选项时保留原来的四个文件。先核对清单，将 api 安装到受控服务目录，另行配置运行用户拥有的私有 JSON 和 CA 文件。固定监听端口的服务可由 Linux systemd 等进程管理器运行。外部 Nginx / 负载均衡器负责公网 HTTPS、安全的 Host 转发、限流、防火墙、监控和证书续期，API 本体只监听回环。没有自动部署或修改任何线上系统的步骤。</p>
 <p>生产验收仍包括目标 Linux 实机、真实云数据库的网络与 CA、备份恢复、监控告警、负载测试、身份安全和增量迁移。不要把本机回环验收等同于完整生产验收。</p>
 <h2 id="ch13">13. 用中文函数定义自己的 JSON 响应（0.163.0）</h2>
-<p>本章使用 SDK 0.215.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 <code>moraine --version</code> 和 <code>moraine new --help</code> 确认本机有 <code>--responses</code>。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。</p>
+<p>本章使用 SDK 0.220.0 和 Web 0.14.0。只用终端即可完成，无需代码工坊、Node 或数据库。先用 <code>moraine --version</code> 和 <code>moraine new --help</code> 确认本机有 <code>--responses</code>。本地开发版可以把源码仓库绝对路径放到 PATH 首位，在仓库外创建项目。</p>
 <h3>13.1 运行第一个示例</h3>
 <pre><code>moraine new reply-api --template zh-web --responses --port 8765
 cd reply-api
@@ -746,8 +746,41 @@ printf &#x27;%s\n&#x27; &#x27;{&quot;version&quot;:1,&quot;name&quot;:&quot;demo
 ./moraine zh lower --project &quot;$app&quot; &quot;$app/main.zh&quot; &gt; &quot;$app/main.mor&quot; &amp;&amp;
 ./moraine project lock --project &quot;$app&quot; &amp;&amp;
 ./moraine zh run --locked --desktop --desktop-seconds 60 --project &quot;$app&quot; &quot;$app/main.zh&quot;</code></pre>
-<p>示例连续空闲约 15 秒后自行退出。中文前端默认运行上限为 5 秒。显式传入 <code>--desktop-seconds</code> 可指定 1～300 秒，仅适用于已锁定且声明桌面权限的 <code>zh run --desktop</code>。达到运行上限会终止进程。控件采用即时绘制，调用方保存选中、焦点和拖动状态，每帧清屏后重新绘制。</p></article></main><footer>
-    <span>Moraine · v0.215.0</span>
+<p>示例连续空闲约 15 秒后自行退出。中文前端默认运行上限为 5 秒。显式传入 <code>--desktop-seconds</code> 可指定 1～300 秒，仅适用于已锁定且声明桌面权限的 <code>zh run --desktop</code>。达到运行上限会终止进程。控件采用即时绘制，调用方保存选中、焦点和拖动状态，每帧清屏后重新绘制。</p>
+<h2 id="ch20">20. 本机 TCP、WebSocket 与文件传输</h2>
+<p>以下接口用于 IPv4 回环连接。所有示例都要求显式锁定工程。</p>
+<h3>0.216.0 · TCP 长度前缀记录</h3>
+<p><code>网络.接收记录(连接, 限期)</code> 读取两字节大端长度和 0～1200 字节载荷，返回长度。<code>网络.发送记录(连接, 限期)</code> 发送当前数据缓冲，成功返回 0。失败后关闭连接。见 <code>examples/zh-systems/records.zh</code>。</p>
+<h3>0.217.0 · WebSocket 文本与二进制消息</h3>
+<p><code>网络.接收消息(连接, 限期)</code> 返回 1 表示 UTF-8 文本，2 表示二进制，负数表示关闭或错误。用 <code>网络.数据长度(连接)</code> 取长度，<code>网络.发送消息(连接, 种类, 限期)</code> 发送当前缓冲。每条最多 1200 字节、64 帧（含控制帧）。见 <code>examples/zh-systems/session.zh</code>。</p>
+<h3>0.218.0 · WebSocket 双向关闭</h3>
+<p><code>网络.关闭会话(连接, 1000, 限期)</code> 发出关闭帧，随后接收对端关闭，返回 -5 时释放 TCP 句柄。对端先关闭则自动应答。关闭后消息接口禁止继续写入。示例 <code>session.zh</code> 回送三条消息后主动关闭，整个会话共用 5 秒限期。</p>
+<h3>0.219.0 · 限长文件接收与原子提交</h3>
+<p><code>文件.接收文件(连接, 目录, 文件名参数序号, 限期)</code> 使用本机参数确定新文件名，不覆盖已有目标。协议为四字节大端长度、最多 1 MiB 原始数据和结束字节 1。返回 0 表示成功，1 表示已提交但临时清理失败，负数表示失败。服务模式传参数需同时授权目录访问。见 <code>receive.zh</code>。</p>
+<h3>0.220.0 · 本机文件传输</h3>
+<p><a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/zh-systems/send.zh">发送端</a> 和 <a href="https://github.com/bayon2025/moraine-lang/blob/main/examples/zh-systems/receive.zh">接收端</a> 只使用 IPv4 回环 TCP。示例仅适用于可信本机测试，接收第一个连接，未提供身份认证、加密或摘要校验。结束字节表示发送端读完且文件元数据复查通过。发送成功不代表对端已经落盘，需要检查接收端退出码和文件内容。</p>
+<p>在仓库根目录的 Bash 或 Zsh 中运行以下命令。示例创建独立临时目录和两个锁定工程，不读取已有业务文件。</p>
+<pre><code>work=$(cd &quot;$(mktemp -d &quot;$HOME/moraine-transfer.XXXXXXXX&quot;)&quot; &amp;&amp; pwd -P)
+prepare_transfer() {
+    app=&quot;$work/$1&quot;
+    ./moraine project init --name &quot;$1&quot; --project &quot;$app&quot; &amp;&amp;
+    cp &quot;examples/zh-systems/$1.zh&quot; &quot;$app/main.zh&quot; &amp;&amp;
+    printf &#x27;{&quot;version&quot;:1,&quot;name&quot;:&quot;%s&quot;,&quot;entry&quot;:&quot;main.mor&quot;,&quot;capabilities&quot;:%s}\n&#x27; &quot;$1&quot; &quot;$2&quot; &gt; &quot;$app/moraine.json&quot; &amp;&amp;
+    ./moraine zh lower --project &quot;$app&quot; &quot;$app/main.zh&quot; &gt; &quot;$app/main.mor&quot; &amp;&amp;
+    ./moraine project lock --project &quot;$app&quot;
+}
+prepare_transfer receive &#x27;[&quot;args&quot;,&quot;fs.directory&quot;,&quot;file.write&quot;,&quot;stdout&quot;,&quot;stderr&quot;,&quot;net.loopback&quot;]&#x27; &amp;&amp;
+prepare_transfer send &#x27;[&quot;args&quot;,&quot;fs.directory&quot;,&quot;file.read&quot;,&quot;net.loopback&quot;]&#x27; &amp;&amp;
+printf &#x27;中文文件传输\n&#x27; &gt; &quot;$work/input.txt&quot;</code></pre>
+<p>在同一终端启动接收端，等待输出端口后立即发送。接收端有 20 秒总限期，发送端有 5 秒网络限期。文件名来自各自本地参数，只允许单级名称。目标已存在时拒绝覆盖。</p>
+<pre><code>./moraine zh run --locked --serve --directory --file-write --project &quot;$work/receive&quot; --arg=&quot;$work&quot; --arg=copy.txt &quot;$work/receive/main.zh&quot; &gt; &quot;$work/port&quot; &amp;
+receiver=$!
+while [ ! -s &quot;$work/port&quot; ] &amp;&amp; kill -0 &quot;$receiver&quot; 2&gt;/dev/null; do sleep 0.1; done
+./moraine zh run --locked --serve --directory --project &quot;$work/send&quot; --arg=&quot;$work&quot; --arg=input.txt --arg=&quot;$(cat &quot;$work/port&quot;)&quot; &quot;$work/send/main.zh&quot; &amp;&amp;
+wait &quot;$receiver&quot; &amp;&amp; cmp &quot;$work/input.txt&quot; &quot;$work/copy.txt&quot; &amp;&amp; echo &#x27;传输完成，内容一致&#x27;</code></pre>
+<p>若要验证 TCP 连续记录、WebSocket 文本分片、控制帧和关闭握手，可在源码仓库运行以下集成测试。WebSocket 握手仅接受本机工具客户端，路径为 /，不接收 Origin 请求头。</p>
+<pre><code>PYTHONPATH=tests python3 -B -m unittest test_zh_systems.Systems.test_records test_zh_systems.Systems.test_session test_zh_systems.Systems.test_close_session</code></pre></article></main><footer>
+    <span>Moraine · v0.220.0</span>
     <a href="https://github.com/bayon2025/moraine-lang">GitHub 源码与文档 ↗</a>
   </footer>
   <script>
