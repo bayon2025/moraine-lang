@@ -118,6 +118,8 @@ int32_t moraine_desktop_poll(int32_t h,int32_t timeout){
 }
 int32_t moraine_desktop_event_value(int32_t h,int32_t field){
     if(!active(h))return -1;
+    if(field==4)return width;
+    if(field==5)return height;
     if(kind==2||kind==3)return field==0?key:-1;
     if(kind==4||kind==5)return field==1?x:field==2?y:field==3?button:-1;
     return -1;

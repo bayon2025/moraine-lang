@@ -291,3 +291,23 @@ pub fn button_bar(window:i32,x:i32,y:i32,width:i32,height:i32,count:i32,selected
     }
     return 0;
 }
+
+pub fn width(window:i32)->i32 {
+    unsafe {return moraine_desktop_event_value(window,4);}
+}
+pub fn height(window:i32)->i32 {
+    unsafe {return moraine_desktop_event_value(window,5);}
+}
+fn fits(window:i32,left:i32,top:i32,w:i32,h:i32)->bool {
+    if left<0 || top<0 || w<1 || h<1 {return false;}
+    let cw:i32=width(window);
+    let ch:i32=height(window);
+    if w>cw || h>ch {return false;}
+    return left<=cw-w && top<=ch-h;
+}
+pub fn outline(window:i32,left:i32,top:i32,w:i32,h:i32,color:u32)->i32 {
+    if w<2 || h<2 || !fits(window,left,top,w,h) {return -1;}
+    if rect(window,left,top,w,1,color)!=0 || rect(window,left,top+h-1,w,1,color)!=0 {return -2;}
+    if rect(window,left,top,1,h,color)!=0 || rect(window,left+w-1,top,1,h,color)!=0 {return -2;}
+    return 0;
+}

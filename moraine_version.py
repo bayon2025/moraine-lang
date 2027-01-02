@@ -1,4 +1,4 @@
 """Versioned SDK metadata shared by the CLI and editor protocol."""
-VERSION = "0.210.0"
+VERSION = "0.211.0"
 SDK_FORMAT = 1
 STABILITY = "preview"

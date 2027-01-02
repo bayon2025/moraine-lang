@@ -51,6 +51,17 @@ export fn moraine_main(argc:i32)->i32 {
         c.change(f,2,{'text':source.replace('borrow title','title')});self.assertTrue(any('borrow' in d['message'] for d in c.diag(f,2)))
 @unittest.skipUnless(available(),'requires existing SDL2 runtime / macOS SDL2 development ABI; no install')
 class DesktopNative(Base):
+    def run_panel(self,name,source):
+        from test_zh_stdlib import ChineseStdlibTests
+        app,path=ChineseStdlibTests.project(self,name,source,['heap','ui.desktop'])
+        self.cmd(CLI,'zh','run','--desktop','--project',app,'--locked',path)
+
+    def test_window_layout(self):
+        source=(ROOT/'examples/zh-systems/buttons.zh').read_text()
+        self.run_panel('layout',source.replace('    若 桌面.像素',"""    若 桌面.边框(窗口, 319, 1, 2, 10, 0u32) == 0 或 桌面.像素(窗口, 8, 112) != 4294967295i64
+        返回 8
+    若 桌面.像素"""))
+
     def test_locked_english_and_chinese(self):
         app=self.install('app')
         self.cmd(CLI,'project','build','--locked','--project',app)

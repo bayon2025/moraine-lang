@@ -48,7 +48,7 @@ MEMBERS = {
                   "归还连接":"release", "关闭连接池":"pool_close", "加密连接":"open_tls",
                   "创建加密连接池":"pool_open_tls", "开始事务":"begin", "提交":"commit", "回滚":"rollback",
                   "绑定无符号长整数":"bind_u64", "读取无符号长整数":"read_u64", "影响行数":"affected"},
-    "std:desktop": {"打开":"open","关闭":"close","清屏":"clear","矩形":"rect","呈现":"present",
+    "std:desktop": {"窗口宽度":"width","窗口高度":"height","边框":"outline","打开":"open","关闭":"close","清屏":"clear","矩形":"rect","呈现":"present",
                     "像素":"pixel","等待事件":"poll","按键":"key","横坐标":"x","纵坐标":"y",
                     "按钮组":"button_bar","命中按钮":"bar_hit","点击按钮":"bar_click",
                     "文本输入":"text_input","读取文本":"read_text","绘制图片":"blit_png"},
