@@ -666,3 +666,11 @@ export fn main()->i32{
                     source.replace('using y=priority::<i32>', 'using y=priority::<u32>')):
             path.write_text(bad)
             self.cmd(CLI,'check',path,code=1)
+
+    def test_append_all(self):
+        path=EX/'batch.zh'
+        self.assertEqual(self.cmd(CLI,'zh','run',path).stdout,'张三\n李四\n'.encode())
+        bad=self.root/'bad.zh'
+        for arg in ('名单','未知'):
+            bad.write_text(path.read_text().replace('追加全部(来源)','追加全部('+arg+')'))
+            self.cmd(CLI,'zh','check',bad,code=1)

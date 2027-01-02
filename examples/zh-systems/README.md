@@ -268,3 +268,7 @@ prepare_zh schedule '["task.parallel"]'
 ## 0.205.0 · 容器可变借用
 
 形参 `队列: 借用 可变 优先队列<整数>` 可修改队列，调用时传 `借用 可变 待办`。独占盒同理。一次调用中，同一容器只能有一个可变借用且不能同时只读借用。运行 `./moraine zh run examples/zh-systems/borrow-owner.zh`。
+
+## 0.206.0 · 同类型列表批量追加
+
+`名单.追加全部(来源)` 按顺序复制整数、文本或结构体列表。清空来源不会影响名单。禁止追加自身和修改正在遍历的目标。运行 `./moraine zh run examples/zh-systems/batch.zh`。

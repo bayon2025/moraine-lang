@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.206.0 · 同类型列表批量追加
+
+Intel Mac 实测通过，覆盖结构体文本复制、自追加拒绝、跨函数列表与删除，共 4 项。
+
 ## 0.205.0 · 容器可变借用
 
 Intel Mac 通过 mutable_containers、readonly_containers、container_module、container_widths、try_generic_container，含二次借用、互斥、禁止释放和移动。

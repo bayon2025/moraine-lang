@@ -1078,6 +1078,16 @@ class Frontend:
             raise ZhError(self.current(),"列表操作需要主函数、列表函数或返回字节错误的结果函数")
         return "using __zh_error="+self.list_types[self.list_return.text]+"_error(); return move __zh_error;"
 
+    @staticmethod
+    def copy_column(emit,src,slot,col,native,index,fail):
+        ix=index
+        emit(f"var {ix}:u32=0u32; while {ix}<len({slot}) {{",src)
+        if native=="string_utf8":
+            emit(f"using copy=string_utf8(); if !textvec_copy_at({slot},{ix},copy) || !textvec_push_move({col},copy) {{{fail}}}",src)
+        else:
+            emit(f"if !vec_push({col},{slot}[{ix}]) {{{fail}}}",src)
+        emit(f"{ix}={ix}+1u32; }}",src)
+
     def list_call(self,line,depth,prefix):
         name=line.name();line.need("=");fn=line.name();line.need("(")
         params,ret=self.list_functions[fn.text]
@@ -1100,13 +1110,7 @@ class Frontend:
                 col=dest+"_c"+str(j)
                 columns.append("move "+col)
                 emit(f"using {col}=vec::<{native}>();",src)
-                ix=col+"_index"
-                emit(f"var {ix}:u32=0u32; while {ix}<len({slot}) {{",src)
-                if native=="string_utf8":
-                    emit(f"using copy=string_utf8(); if !textvec_copy_at({slot},{ix},copy) || !textvec_push_move({col},copy) {{{fail}}}",src)
-                else:
-                    emit(f"if !vec_push({col},{slot}[{ix}]) {{{fail}}}",src)
-                emit(f"{ix}={ix}+1u32; }}",src)
+                self.copy_column(emit,src,slot,col,native,col+"_index",fail)
             emit(f"using {dest}={self.list_types[ty.text]}(false,"+",".join(columns)+");",src)
             args.append([("move "+dest,src)])
         line.need(")");line.done()
@@ -1800,6 +1804,16 @@ class Frontend:
                 self.iterating.pop()
                 self.loop_depth-=1
             emit("}")
+        elif not lookup and len(tokens)>2 and tokens[2].text=="追加全部":
+            line.need(".");line.need("追加全部");line.need("(")
+            src=line.name();line.need(")");line.done()
+            other=self.binding_kind(src.text)
+            if kind[0]!="列表" or not isinstance(other,tuple) or kind[:2]!=other[:2]:
+                raise ZhError(src,"追加全部需要相同元素类型的列表")
+            if kind[2]==other[2] or kind[2] in self.iterating or kind[2] in self.includes or other[2] in self.includes:
+                raise ZhError(src,"不能追加自身、修改遍历中的列表或合并关联查询结果")
+            for i,((slot,native),(col,_)) in enumerate(zip(other[3],kind[3])):
+                self.copy_column(emit,src,slot,col,native,prefix+"_index"+str(i),fail)
         elif not lookup and len(tokens)>2 and tokens[2].text=="删除":
             if kind[2] in self.includes:raise ZhError(t,"包含关联的列表为只读")
             if kind[2] in self.iterating:raise ZhError(t,"遍历期间不能修改当前列表")
