@@ -1,5 +1,9 @@
 # Moraine 开发者使用手册
 
+## 0.221.0 · 浮点标量跨 C ABI
+
+在受支持的 64 位目标上，`extern "C" fn factor(x:f32)->f64;` 对应 C 的 `double factor(float)`。调用仍需 `unsafe`。导出、头文件和标量库支持 f32 与 f64。内核及用户态受限配置仍禁止浮点。
+
 ## 0.220.0 · 本机文件传输
 
 [发送端](examples/zh-systems/send.zh) 和 [接收端](examples/zh-systems/receive.zh) 只使用 IPv4 回环 TCP。示例仅适用于可信本机测试，接收第一个连接，未提供身份认证、加密或摘要校验。结束字节表示发送端读完且文件元数据复查通过。发送成功不代表对端已经落盘，需要检查接收端退出码和文件内容。

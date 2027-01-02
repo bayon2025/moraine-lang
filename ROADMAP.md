@@ -1,5 +1,9 @@
 # Moraine 1.0 核心验收路线（计划，不是当前能力）
 
+## 0.221.0 · 浮点标量跨 C ABI
+
+在受支持的 64 位目标上，`extern "C" fn factor(x:f32)->f64;` 对应 C 的 `double factor(float)`。调用仍需 `unsafe`。导出、头文件和标量库支持 f32 与 f64。内核及用户态受限配置仍禁止浮点。
+
 ## 0.220.0 · 本机文件传输
 
 发送与接收示例见 `examples/zh-systems/send.zh` 和 `receive.zh`。支持最多 1 MiB 的普通文件，目标存在时拒绝覆盖。仅用于可信本机，详见手册第 20 章。

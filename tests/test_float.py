@@ -98,7 +98,7 @@ export fn main()->i32 {
         for ty,raw,bits in cases:self.assertIn(("0x"+bits).encode(),ir)
         for text in ("let x:f32=1.0;", "let x:f64=1;", "let x:f64=1.0%2.0;", "let x:f64=1.0f32+2.0;", "let x:f64=1.0e1001;", "let x:f32=1.0e39f32;", "let x:f64=1.0e309;", "let x:i32=to_i32(1);", "let x:f32=to_f32(true);", "let x:[f32;2]=[1.0f32,2.0f32];"):
             self.cmd(CLI,"check",self.source("export fn main()->i32 { "+text+" return 0;}"),code=1)
-        self.cmd(CLI,"check",self.source("export fn wrong(x:f32)->i32 {return 0;}"),code=1)
-        self.cmd(CLI,"check",self.source("extern \"C\" fn wrong()->f64; export fn main()->i32 {return 0;}"),code=1)
+        self.cmd(CLI,"check",self.source("export fn roundtrip(x:f32)->f32 {return x;}"))
+        self.cmd(CLI,"check",self.source("extern \"C\" fn sample()->f64; export fn main()->i32 {return 0;}"))
         p=self.source("export fn main()->i32 { let x:f64=1.0; return 0; }")
         for profile in ("kernel","user"):self.cmd(CLI,"check",p,"--profile",profile,code=1)

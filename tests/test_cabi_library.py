@@ -89,3 +89,15 @@ int main(void) {
             self.cmd(CLI,'project','lock','--project',project)
             self.assertIn(b'explicit empty capabilities',self.cmd(CLI,'project','build','--library','--locked','--project',project,code=1))
             self.assertTrue(result.is_file())
+
+    def test_float_bridge(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=pathlib.Path(td).resolve()
+            src=root/'scale.mor'
+            src.write_text('extern "C" fn factor(x:f32)->f64; export fn scale(x:f32,y:f64)->f64 {unsafe{return factor(x)*y;}}')
+            (root/'scale.h').write_bytes(self.cmd(CLI,'header',src))
+            self.cmd(CLI,'obj',src,'-o',root/'scale.o')
+            (root/'main.c').write_text('#include "scale.h"\ndouble factor(float x){return x+0.5;}\nint main(void){return scale(1.25f,-2.0)!=-3.5;}')
+            self.cmd('cc','-Wall','-Werror','main.c','scale.o','-o','demo',cwd=root)
+            self.cmd(root/'demo')
+            self.cmd(CLI,'check',src,'--target','i386-unknown-none-elf',code=1)

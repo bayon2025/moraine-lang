@@ -375,3 +375,7 @@ wait "$receiver" && cmp "$work/input.txt" "$work/copy.txt" && echo '传输完成
 ```sh
 PYTHONPATH=tests python3 -B -m unittest test_zh_systems.Systems.test_records test_zh_systems.Systems.test_session test_zh_systems.Systems.test_close_session
 ```
+
+## 0.221.0 · 浮点标量跨 C ABI
+
+在受支持的 64 位目标上，`extern "C" fn factor(x:f32)->f64;` 对应 C 的 `double factor(float)`。调用仍需 `unsafe`。导出、头文件和标量库支持 f32 与 f64。内核及用户态受限配置仍禁止浮点。

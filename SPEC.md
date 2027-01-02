@@ -415,7 +415,7 @@ std:bytes 通过既有借用slice实现有界整数LE/BE与严格ASCII hex编解
 
 ## 0.60：原生 IEEE 浮点标量
 
-- f32 (binary32)、f64 (binary64) 支持普通局部 let/var、内部函数（含 pub）参数/返回、运算/比较；暂不支持浮点数组/切片、结构字段、enum/outcome、泛型、并行 worker 参数/返回或 C ABI。只允许 x86_64/ARM64 目标（ARM64 尚未实机验收）；i386 kernel/user 禁止，未支持 FPU 上下文。
+- f32 (binary32)、f64 (binary64) 支持普通局部 let/var、内部函数（含 pub）参数/返回、运算/比较；暂不支持浮点数组/切片、结构字段、enum/outcome、泛型、并行 worker 参数/返回。0.221.0 起允许浮点标量跨 C ABI。只允许 x86_64/ARM64 目标（ARM64 尚未实机验收）；i386 kernel/user 禁止，未支持 FPU 上下文。
 
 - 字面量语法 `digits.digits([eE][+-]?digits)?(f32|f64)?`，默认 f64；整数字面量规则不变。负号是一元运算，含负零。最多256字符、显式指数绝对值最多1000；按目标精度由精确十进制有理数就近舍入，ties-to-even，允许 subnormal/下溢到带符号零，溢出字面量拒绝。无隐式精度或整数转换。
 

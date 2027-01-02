@@ -1079,7 +1079,6 @@ class Compiler:
             if n.text in self.funcs or n.text in self.structs or n.text in self.enums or n.text in self.owned_records: raise Error(n,'duplicate function or struct name')
             for where,typ in [(n,ret),*args]:
                 self.validate_type(where,typ,signature=True)
-                if mode and typ in FLOATS: raise Error(where,'floating point is not yet supported at the C ABI boundary')
                 if mode and typ not in TYPES: raise Error(where,'aggregate values are not supported at the C ABI boundary')
             if any(t in self.owned_records or self.is_owned_outcome(t) for _,t in args) and any(borrowed_type(t) for _,t in args):raise Error(n,'owned struct parameters cannot be mixed with borrowed parameters')
             if ret.endswith('[]'):raise Error(n,'slices cannot be returned')
@@ -1089,7 +1088,7 @@ class Compiler:
                 if param.text in seen: raise Error(param,'duplicate parameter')
                 seen.add(param.text)
             if mode and (ret=='bool' or any(t=='bool' for _,t in args)):
-                raise Error(n,'C ABI currently supports i32/u32/i64/u64/ptr and unit return only')
+                raise Error(n,'C ABI currently supports i32/u32/i64/u64/f32/f64/ptr and unit return only')
             if mode and any(t in ('i8','u8','i16','u16') for t in [ret]+[t for _,t in args]):
                 raise Error(n,'C ABI narrow integers are not yet supported')
             if any(t=='ptr' for _,t in args) or ret=='ptr':
@@ -1189,7 +1188,7 @@ class Compiler:
         if info:return info[0],self.spill(ty,val),str(info[1])
         raise Error(expr[1],'expected a fixed array or slice')
     def header(self):
-        ctypes={'i32':'int32_t','u32':'uint32_t','i64':'int64_t','u64':'uint64_t','ptr':'void *','unit':'void'}
+        ctypes={'f32':'float','f64':'double','i32':'int32_t','u32':'uint32_t','i64':'int64_t','u64':'uint64_t','ptr':'void *','unit':'void'}
         c_words=set(("alignas alignof asm auto bool char const constexpr double enum float goto inline int long "
                      "register restrict short signed sizeof static static_assert switch typedef typeof typeof_unqual "
                      "union unsigned void volatile Thread_local class template namespace new delete operator "
@@ -2816,13 +2815,13 @@ def build_c_library(root,source,config,package_graph,shared=False):
     parsed=modules.parse(source);compiler=Compiler(parsed,target);ir=compiler.compile()
     enforce(modules,parsed,package_graph);check_profile(compiler,'core')
     exports=[]
-    scalar={'i32','u32','i64','u64'}
+    scalar={'i32','u32','i64','u64','f32','f64'}
     for symbol,(_,args,ret,_,mode) in compiler.funcs.items():
         if mode!='export':continue
         if not symbol.startswith(prefix+'_') or symbol==prefix+'_':
             raise ValueError('C library export must use project prefix '+prefix+'_: '+symbol)
         if ret not in scalar|{'unit'} or any(ty not in scalar for _,ty in args):
-            raise ValueError('C library exports support only i32/u32/i64/u64 and unit result: '+symbol)
+            raise ValueError('C library exports support only i32/u32/i64/u64/f32/f64 and unit result: '+symbol)
         exports.append({'name':symbol,'parameters':[ty for _,ty in args],'result':ret})
     if not exports:raise ValueError('C library requires at least one export')
     guard='MORAINE_'+prefix.upper()+'_CABI_H'
