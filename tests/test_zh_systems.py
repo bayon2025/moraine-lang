@@ -159,3 +159,21 @@ class Systems(unittest.TestCase):
                 client.sendall(data)
                 client.shutdown(socket.SHUT_WR)
                 self.assertEqual(stream.read(),b'')
+
+    @staticmethod
+    def frame(op,data):
+        mask=b'abcd'
+        return bytes([op,128+len(data)])+mask+bytes(v^mask[i%4] for i,v in enumerate(data))
+
+    def test_session(self):
+        run=self.locked('session',['stdout','stderr','net.loopback'])
+        with self.peer(run,ws=True) as (client,stream):
+            msg='你好🙂'.encode()
+            client.sendall(self.frame(1,msg[:2])+self.frame(137,b'x')+self.frame(128,msg[2:]))
+            self.assertEqual(stream.read(3),b'\x8a\x01x')
+            self.assertEqual(stream.read(len(msg)+2),bytes([129,len(msg)])+msg)
+            client.sendall(self.frame(130,b'\xff')+self.frame(129,b''))
+            self.assertEqual(stream.read(5),b'\x82\x01\xff\x81\0')
+        with self.peer(run,4,ws=True) as (client,stream):
+            client.sendall(self.frame(129,b'\xed\xa0\x80'))
+            self.assertEqual(stream.read(),b'')

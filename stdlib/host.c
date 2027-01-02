@@ -1535,18 +1535,39 @@ int32_t moraine_net_udp_send(int32_t t,int32_t port) {
 }
 /* Binary messages on a server-side, upgraded stream. Validate the entire
  * message before publishing any bytes, including across control frames. */
-int32_t moraine_net_ws_receive(int32_t t,uint64_t until) {
+/* Validate the reassembled message; a code point can span frames. */
+static int ws_utf8(const unsigned char *data,uint32_t n) {
+    for(uint32_t i=0;i<n;) {
+        unsigned b=data[i++];
+        if(b<128)continue;
+        if(b<194 || b>244)return 0;
+        unsigned extra=b<224?1:b<240?2:3;
+        if(n-i<extra)return 0;
+        if((b==224 && data[i]<160) || (b==237 && data[i]>=160) ||
+           (b==240 && data[i]<144) || (b==244 && data[i]>=144))return 0;
+        for(unsigned j=0;j<extra;j++)if((data[i++]&192)!=128)return 0;
+    }
+    return 1;
+}
+static int32_t ws_receive_message(int32_t t,uint64_t until,int mixed) {
     if (!net_lookup(t,NET_STREAM)) return NET_INVALID;
     struct packet *p=packet_for(t);
     p->size=0;
     uint32_t used=0;
-    int fragmented=0;
+    int fragmented=0,message=0;
     for (int frames=0;frames<64;frames++) {
         uint64_t first=moraine_net_read_byte(t,until);
         if (first>255 || (first&112)) return NET_INVALID;
         int final=(first&128)!=0, op=(int)(first&15);
         int control=op>=8;
-        if (control ? (!final || op>10) : (op!=(fragmented ? 0 : 2))) return NET_INVALID;
+        if(control) {
+            if(!final || op>10)return NET_INVALID;
+        } else if(fragmented) {
+            if(op!=0)return NET_INVALID;
+        } else {
+            if(op!=2 && !(mixed && op==1))return NET_INVALID;
+            message=op;
+        }
         uint64_t header=moraine_net_read_byte(t,until);
         if (header<128 || header>254) return NET_INVALID;
         uint32_t n=(uint32_t)header-128;
@@ -1577,15 +1598,27 @@ int32_t moraine_net_ws_receive(int32_t t,uint64_t until) {
             continue;
         }
         used+=n;
-        if (final) {p->size=used;return (int32_t)used;}
+        if(final) {
+            if(message==1 && !ws_utf8(p->data,used))return NET_INVALID;
+            p->size=used;
+            return mixed?message:(int32_t)used;
+        }
         fragmented=1;
     }
     return NET_LIMIT;
 }
-int32_t moraine_net_ws_send(int32_t t,uint64_t until) {
+int32_t moraine_net_ws_receive(int32_t t,uint64_t until) {return ws_receive_message(t,until,0);}
+int32_t moraine_net_ws_message(int32_t t,uint64_t until) {return ws_receive_message(t,until,1);}
+int32_t moraine_net_packet_size(int32_t t) {
+    struct packet *p=packet_for(t);
+    return p?(int32_t)p->size:NET_INVALID;
+}
+int32_t moraine_net_ws_write(int32_t t,int32_t kind,uint64_t until) {
     struct packet *p=packet_for(t);
     if (!p || !net_lookup(t,NET_STREAM)) return NET_INVALID;
-    unsigned char frame[PACKET_LIMIT+4]={130,(unsigned char)p->size};
+    if(kind!=1 && kind!=2)return NET_INVALID;
+    if(kind==1 && !ws_utf8(p->data,p->size))return NET_INVALID;
+    unsigned char frame[PACKET_LIMIT+4]={(unsigned char)(128+kind),(unsigned char)p->size};
     uint32_t prefix=2;
     if (p->size>125) {
         frame[1]=126;frame[2]=(unsigned char)(p->size>>8);frame[3]=(unsigned char)p->size;
@@ -1641,3 +1674,5 @@ int32_t moraine_net_send_record(int32_t t,uint64_t until) {
     memcpy(frame+2,p->data,p->size);
     return net_write(t,frame,p->size+2,until);
 }
+
+int32_t moraine_net_ws_send(int32_t t,uint64_t until) {return moraine_net_ws_write(t,2,until);}

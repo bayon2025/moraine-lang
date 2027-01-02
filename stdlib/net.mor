@@ -263,3 +263,10 @@ extern "C" fn moraine_net_receive_record(socket:i32,before:u64)->i32;
 extern "C" fn moraine_net_send_record(socket:i32,before:u64)->i32;
 pub fn receive_record(socket:i32,before:u64)->i32 {unsafe {return moraine_net_receive_record(socket,before);}}
 pub fn send_record(socket:i32,before:u64)->i32 {unsafe {return moraine_net_send_record(socket,before);}}
+
+extern "C" fn moraine_net_ws_message(socket:i32,before:u64)->i32;
+extern "C" fn moraine_net_ws_write(socket:i32,kind:i32,before:u64)->i32;
+extern "C" fn moraine_net_packet_size(socket:i32)->i32;
+pub fn ws_message(socket:i32,before:u64)->i32 {unsafe {return moraine_net_ws_message(socket,before);}}
+pub fn ws_write(socket:i32,kind:i32,before:u64)->i32 {unsafe {return moraine_net_ws_write(socket,kind,before);}}
+pub fn packet_size(socket:i32)->i32 {unsafe {return moraine_net_packet_size(socket);}}

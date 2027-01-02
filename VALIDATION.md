@@ -1,5 +1,9 @@
 # Validation ledger / 验证记录
 
+## 0.217.0 · WebSocket 文本与二进制消息
+
+Intel Mac 实测通过，中文跨帧、Ping、空消息、二进制和非法 UTF-8，原有二进制接口复测。
+
 ## 0.216.0 · TCP 长度前缀记录
 
 Intel Mac 实测通过，records 与 network，覆盖连续记录、空载荷、截断和超限。
