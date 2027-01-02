@@ -1834,6 +1834,31 @@ class Frontend:
                     self.out.emit(depth,[(f"if !map_put({slot},",op)]+key+[( ",",op)]+value+[(f") {{{fail}}}",op)])
                 else:raise ZhError(op,"集合或字典操作不支持")
             line.need(")");line.done()
+        elif not lookup and len(tokens)>2 and tokens[2].text in ("过滤","映射","排序"):
+            line.need(".");op=line.take();line.need("(")
+            if kind[0]!="列表" or kind[1] in self.records or kind[1]=="文本":
+                raise ZhError(op,"需要整数列表")
+            if kind[2] in self.iterating or kind[2] in self.includes:
+                raise ZhError(op,"不能修改遍历中或只读的列表")
+            slot,native=kind[3][0]
+            ix=prefix+"_i";out=prefix+"_out"
+            emit(f"var {ix}:u32=0u32;")
+            if op.text=="排序":
+                emit(f"using {out}=priority::<{native}>();")
+                emit(f"while {ix}<len({slot}) {{if !heap_push({out},{slot}[{ix}]) {{{fail}}} {ix}={ix}+1u32;}}")
+                emit(f"{ix}=0u32; while {ix}<len({slot}) {{")
+                emit(f"match heap_take({out}) {{ok(v) {{{slot}[{ix}]=v;}} err(e) {{{fail}}}}} {ix}={ix}+1u32;}}")
+            else:
+                fn=line.name()
+                if fn.text not in self.signatures:raise ZhError(fn,"需要本地函数")
+                call=f"{encoded(fn.text)}({slot}[{ix}])"
+                if op.text=="映射":
+                    emit(f"while {ix}<len({slot}) {{{slot}[{ix}]={call}; {ix}={ix}+1u32;}}",fn)
+                else:
+                    emit(f"var {out}:u32=0u32; while {ix}<len({slot}) {{",fn)
+                    emit(f"if {call} {{{slot}[{out}]={slot}[{ix}]; {out}={out}+1u32;}} {ix}={ix}+1u32;}}",fn)
+                    emit(f"while len({slot})>{out} {{match vec_take({slot}) {{ok(v) {{}} err(e) {{{fail}}}}}}}")
+            line.need(")");line.done()
         elif not lookup and len(tokens)>2 and tokens[2].text=="追加全部":
             line.need(".");line.need("追加全部");line.need("(")
             src=line.name();line.need(")");line.done()

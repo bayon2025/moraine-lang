@@ -683,3 +683,15 @@ export fn main()->i32{
         for bad in (source.replace('42u32','42i64',1),source.replace('集合<无符号整数>','集合<整数>')):
             path.write_text(bad)
             self.cmd(CLI,'zh','check',path,code=1)
+
+    def test_transform(self):
+        source=(EX/'transform.zh').read_text()
+        path=self.root/'transform.zh'
+        for src,expected in [(source,b'-2\n6\n6\n'),(source.replace('!= 0','== 99'),b''),
+                             (source.replace('    数列.排序()',''),b'6\n-2\n6\n')]:
+            path.write_text(src)
+            self.assertEqual(self.cmd(CLI,'zh','run',path).stdout,expected)
+        for src in (source.replace('过滤(保留)','过滤(加倍)'),source.replace('映射(加倍)','映射(保留)'),
+                    source.replace('输出 值','数列.排序()')):
+            path.write_text(src)
+            self.cmd(CLI,'zh','check',path,code=1)
