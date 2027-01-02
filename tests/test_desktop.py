@@ -56,6 +56,18 @@ class DesktopNative(Base):
         app,path=ChineseStdlibTests.project(self,name,source,['heap','ui.desktop'])
         self.cmd(CLI,'zh','run','--desktop','--project',app,'--locked',path)
 
+    def test_checkbox(self):
+        source=(ROOT/'examples/zh-systems/controls.zh').read_text()
+        self.run_panel('checks',source.replace('    若 桌面.呈现',"""    若 !桌面.命中复选框(24, 144, 32, 24, 144) 或 桌面.命中复选框(24, 144, 32, 56, 145)
+        返回 9
+    若 桌面.切换焦点(0, 3, 真) != 2 或 桌面.切换焦点(2, 3, 假) != 0
+        返回 10
+    若 桌面.像素(窗口, 40, 160) != 1022081791i64 或 桌面.像素(窗口, 24, 144) != 1022081791i64
+        返回 11
+    若 桌面.复选框(窗口, 24, 144, 32, 假, 假, 859985919u32, 1022081791u32) != 0 或 桌面.像素(窗口, 40, 160) != 859985919i64
+        返回 12
+    若 桌面.呈现"""))
+
     def test_window_layout(self):
         source=(ROOT/'examples/zh-systems/buttons.zh').read_text()
         self.run_panel('layout',source.replace('    若 桌面.像素',"""    若 桌面.边框(窗口, 319, 1, 2, 10, 0u32) == 0 或 桌面.像素(窗口, 8, 112) != 4294967295i64

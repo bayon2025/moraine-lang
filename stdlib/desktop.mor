@@ -317,3 +317,24 @@ pub fn outline(window:i32,left:i32,top:i32,w:i32,h:i32,color:u32)->i32 {
 pub fn poll_ui(window:i32,timeout_ms:i32)->i32 {
     unsafe {return moraine_desktop_poll_ui(window,timeout_ms);}
 }
+
+// Focus and interaction state belong to the caller, not a global registry.
+pub fn next_focus(current:i32,count:i32,backward:bool)->i32 {
+    if count<1 || count>256 || current<0 || current>=count {return -1;}
+    if backward {return (current+count-1)%count;}
+    return (current+1)%count;
+}
+pub fn check_hit(left:i32,top:i32,size:i32,px:i32,py:i32)->bool {
+    if size<12 || size>256 || left<0 || top<0 || left>1280 || top>960 {return false;}
+    return px>=left && px<left+size && py>=top && py<top+size;
+}
+pub fn checkbox(window:i32,left:i32,top:i32,size:i32,checked:bool,focused:bool,base:u32,accent:u32)->i32 {
+    if size<12 || size>256 || !fits(window,left,top,size,size) {return -1;}
+    if rect(window,left,top,size,size,base)!=0 {return -2;}
+    if focused && outline(window,left,top,size,size,accent)!=0 {return -2;}
+    if checked {
+        let inset:i32=size/4;
+        return rect(window,left+inset,top+inset,size-2*inset,size-2*inset,accent);
+    }
+    return 0;
+}

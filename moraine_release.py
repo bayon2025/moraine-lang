@@ -53,6 +53,7 @@ tests/test_language_stage.py
 examples/zh-systems/rules.zh
 examples/zh-systems/rules.mor
 examples/zh-systems/buttons.zh
+examples/zh-systems/controls.zh
 examples/zh-systems/network.zh
 examples/zh-systems/tasks.zh
 examples/zh-systems/options.zh
