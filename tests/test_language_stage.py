@@ -674,3 +674,12 @@ export fn main()->i32{
         for arg in ('名单','未知'):
             bad.write_text(path.read_text().replace('追加全部(来源)','追加全部('+arg+')'))
             self.cmd(CLI,'zh','check',bad,code=1)
+
+    def test_sets(self):
+        path=self.root/'sets.zh'
+        source=(EX/'batch.zh').read_text().replace('集合<文本>', '集合<无符号整数>').replace('"试用"','4294967295u32').replace('字典<文本,','字典<无符号整数,').replace('("张三", 42u32)','(0u32, 1u32)\n    积分.写入(0u32, 42u32)').replace('读取("张三")','读取(0u32)').replace('    返回 0','    积分.清空()\n    若 积分.包含键(0u32) 或 标签.数量() != 0\n        返回 5\n    返回 0')
+        path.write_text(source)
+        self.cmd(CLI,'zh','run',path)
+        for bad in (source.replace('42u32','42i64',1),source.replace('集合<无符号整数>','集合<整数>')):
+            path.write_text(bad)
+            self.cmd(CLI,'zh','check',path,code=1)

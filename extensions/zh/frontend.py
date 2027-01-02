@@ -157,7 +157,7 @@ def scan(source):
 
 def format_line(raw,items,stack):
     # Copy the original spelling, including full-width punctuation and JSON escapes.
-    generic={"独占盒","优先队列","可选","有值","无值","结果","向量","列表","字典","成功","失败","解析为","严格解析为","反序列化"}
+    generic={"独占盒","优先队列","可选","有值","无值","结果","向量","列表","字典","集合","成功","失败","解析为","严格解析为","反序列化"}
     prefix={"若","当","返回","输出","且","或","匹配","否则","尝试"}
     pieces=[];prev="";tight=False;was_angle=False
     for i,t in enumerate(items):
@@ -347,9 +347,16 @@ class Line:
             info=self.binding_kind(t.text)
             self.need(".");op=self.take();self.need("(")
             table=info[0]=="字典"
-            slot=info[2]+"_keys" if table else info[3][0][0]
+            direct=info[0] in ("集合","数值字典")
+            slot=info[2] if direct else info[2]+"_keys" if table else info[3][0][0]
             if op.text=="数量":
                 out=[(f"to_i32(to_f64(len({slot})))",t)]
+            elif direct:
+                key=[(self.text_key(),op)] if info[1]=="文本" else self.expr(1,depth+1)
+                if op.text==("包含" if info[0]=="集合" else "包含键"):method="map_contains"
+                elif info[0]=="数值字典" and op.text=="读取":method="map_get"
+                else:raise ZhError(op,"不支持的集合或字典操作")
+                out=[(method+"("+slot+",",op)]+key+[(")",op)]
             elif table and op.text=="包含键":
                 key=self.text_key()
                 out=[(f"map_contains({slot},{key})",op)]
@@ -1705,10 +1712,10 @@ class Frontend:
         tokens=line.tokens
         kind=self.binding_kind(t.text)
         declaration=(t.text=="设" and len(tokens)>4 and tokens[2].text=="=" and
-                     tokens[3].text in ("列表","字典") and tokens[4].text=="<")
+                     tokens[3].text in ("列表","字典","集合") and tokens[4].text=="<")
         fallback=(t.text=="设" and len(tokens)>6 and tokens[2].text=="=" and
                   tokens[4].text=="." and tokens[5].text=="读取" and
-                  isinstance(self.binding_kind(tokens[3].text),tuple))
+                  isinstance(self.binding_kind(tokens[3].text),tuple) and self.binding_kind(tokens[3].text)[0]=="字典")
         lookup=fallback or (t.text in ("设","输出") and any(x.text=="[" for x in tokens))
         loop=t.text=="遍历" and len(tokens)>2 and tokens[2].text=="于"
         call=t.text=="设" and len(tokens)>4 and tokens[2].text=="=" and tokens[3].text in self.list_functions
@@ -1748,6 +1755,15 @@ class Frontend:
         elif declaration:
             name=line.name();line.need("=");ctor=line.take();line.need("<")
             ty=line.take()
+            if ctor.text=="集合" or (ctor.text=="字典" and line.i+1<len(tokens) and tokens[line.i+1].text=="无符号整数"):
+                if ty.text not in ("文本","无符号整数"):raise ZhError(ty,"键需要文本或无符号整数")
+                if ctor.text=="字典":line.need(",");line.need("无符号整数")
+                line.need(">");line.need("(");line.need(")");line.done()
+                native="map_utf8_u32" if ty.text=="文本" else "map_u32_u32"
+                emit(f"using {prefix}={native}();")
+                self.frames[-1][name.text]=("集合" if ctor.text=="集合" else "数值字典",ty.text,prefix,())
+                self.has_text=True
+                return True
             if ctor.text=="字典":
                 if ty.text!="文本":raise ZhError(ty,"字典键需要文本")
                 line.need(",");line.need("文本")
@@ -1804,6 +1820,20 @@ class Frontend:
                 self.iterating.pop()
                 self.loop_depth-=1
             emit("}")
+        elif not lookup and kind[0] in ("集合","数值字典"):
+            slot=kind[2]
+            line.need(".");op=line.take();line.need("(")
+            if op.text=="清空":emit(f"map_clear({slot});")
+            else:
+                key=[(line.text_key(),op)] if kind[1]=="文本" else line.expr()
+                if op.text=="删除":
+                    self.out.emit(depth,[(f"match map_remove({slot},",op)]+key+[(f") {{ok(value) {{}} err(reason) {{if reason!=1u8 {{{fail}}}}}}}",op)])
+                elif op.text==("添加" if kind[0]=="集合" else "写入"):
+                    value=[("1u32",op)]
+                    if kind[0]=="数值字典":line.need(",");value=line.expr()
+                    self.out.emit(depth,[(f"if !map_put({slot},",op)]+key+[( ",",op)]+value+[(f") {{{fail}}}",op)])
+                else:raise ZhError(op,"集合或字典操作不支持")
+            line.need(")");line.done()
         elif not lookup and len(tokens)>2 and tokens[2].text=="追加全部":
             line.need(".");line.need("追加全部");line.need("(")
             src=line.name();line.need(")");line.done()
