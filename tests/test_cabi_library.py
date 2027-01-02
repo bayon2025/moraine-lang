@@ -116,3 +116,26 @@ int main(void) {
                 self.cmd(*verify,'--sha256','0'*64,code=1)
                 lib.write_bytes(lib.read_bytes()+b'!')
                 self.assertIn(b'mismatch',self.cmd(*verify,code=1))
+
+    def measure_bundle(self,root):
+        sample=ROOT/'examples/cabi'
+        self.cmd('cc','-c',sample/'measure.c','-o',root/'measure.o')
+        self.cmd('ar','rcs',root/'measure.a',root/'measure.o')
+        pack=[CLI,'cabi','pack','--archive',root/'measure.a','--name','measure','--version','1.0.0',
+              '-o',root/'bundle','--declarations']
+        pin=self.cmd(*pack,sample/'measure.mor').decode().strip()
+        return pack,pin
+
+    def test_external_pack(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=pathlib.Path(td).resolve()
+            pack,pin=self.measure_bundle(root)
+            self.cmd(CLI,'cabi','verify',root/'bundle','--sha256',pin)
+            self.cmd(*pack,ROOT/'examples/cabi/measure.mor',code=1)
+            for decl in ('extern "C" fn measure_ptr(p:ptr)->unit;',
+                         'extern "C" fn unrelated()->i32;', 'fn fake()->i32{return 1;}'):
+                (root/'bad.mor').write_text(decl)
+                self.cmd(*pack,root/'bad.mor',code=1)
+            (root/'test.c').write_text('#include "bundle/measure.h"\nint main(void){return measure_scale(4,1.25)!=5.0;}')
+            self.cmd('cc','test.c','bundle/libmeasure.a','-o','test',cwd=root)
+            self.cmd(root/'test')

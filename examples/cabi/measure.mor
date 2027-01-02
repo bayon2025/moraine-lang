@@ -1,0 +1,1 @@
+extern "C" fn measure_scale(count:i32,rate:f64)->f64;

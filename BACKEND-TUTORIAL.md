@@ -1078,3 +1078,7 @@ PYTHONPATH=tests python3 -B -m unittest test_zh_systems.Systems.test_records tes
 ### 0.222.0 · 核验 C ABI 库包
 
 `./moraine cabi verify 目录` 检查目标平台、标量签名、文件清单和内容摘要，输出 `abi_sha256`。用 `--sha256` 对照独立留存的清单摘要。校验不会加载库，也不能证明库的来源或真实机器码签名。
+
+### 0.223.0 · 打包第三方静态库
+
+`cabi pack --archive measure.a --declarations examples/cabi/measure.mor --name measure --version 1.0.0 -o bundle` 生成头文件、静态库与清单并打印清单摘要。声明须由开发者对照 C 头文件审核，函数名使用包名前缀。只接受普通静态归档，使用本机目标。见 `examples/cabi/measure.c`。

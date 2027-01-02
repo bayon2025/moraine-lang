@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import re
 import sys
+import shutil
+from moraine_version import VERSION as SDK_VERSION
 
 from moraine_packages import NAME, VERSION, canonical, decode_json, digest, require, safe_read
 
@@ -36,7 +38,7 @@ def inspect_bundle(root, target, pin=None):
     fields = {'format','abi','sdk_version','package','package_version','target','source_sha256','exports','files'}
     require(isinstance(info, dict) and set(info) == fields and raw == canonical(info),
             'expected canonical abi.json')
-    require(type(info['format']) is int and info['format'] == 1 and info['abi'] == 'moraine-c-scalar-preview',
+    require(type(info['format']) is int and info['format'] == 1 and info['abi'] in ('moraine-c-scalar-preview', 'external-c-scalar-preview'),
             'unsupported C ABI bundle')
     require(info['target'] == target, 'bundle target does not match host')
     for key, pattern in [('package', NAME), ('package_version', VERSION), ('sdk_version', VERSION),
@@ -62,14 +64,58 @@ def inspect_bundle(root, target, pin=None):
     return info, checksum, library, data
 
 
+def pack(args, target):
+    from moraine import Parser, Compiler, Error
+    require(NAME.fullmatch(args.name) and VERSION.fullmatch(args.version), 'invalid package name or version')
+    prefix = args.name.replace('-', '_')
+    raw = safe_read(args.declarations.parent, args.declarations.name, 256 * 1024)
+    try:
+        parser = Parser(raw.decode('utf8'))
+        functions, *rest = parser.file()
+        require(not any(rest) and not parser.public_traits and all(f[4] == 'extern' for f in functions),
+                'expected only extern "C" functions')
+        exports = [{'name': n.text, 'parameters': [t for _, t in params], 'result': ret}
+                   for n, params, ret, _, _ in functions]
+        validate_exports(exports, prefix)
+        header = Compiler.render_header((*f[:4], 'export') for f in functions).encode()
+    except Error as err:
+        raise ValueError('invalid C declarations: ' + str(err)) from None
+    library = safe_read(args.archive.parent, args.archive.name, MAX_LIBRARY)
+    require(library.startswith(b'!<arch>\n') and len(library)>8, 'expected regular static archive')
+    files = {prefix+'.h': header, 'lib'+prefix+'.a': library}
+    info = dict(format=1, abi='external-c-scalar-preview', sdk_version=SDK_VERSION, target=target,
+                package=args.name, package_version=args.version, source_sha256=digest(raw),
+                exports=exports, files={k:digest(v) for k,v in files.items()})
+    files['abi.json'] = canonical(info)
+    require(len(files['abi.json'])<=1024*1024, 'manifest too large')
+    args.output.mkdir(mode=0o700)
+    try:
+        for name, data in files.items():
+            with (args.output/name).open('xb') as f:
+                f.write(data)
+    except OSError:
+        shutil.rmtree(args.output)
+        raise
+    print(digest(files['abi.json']))
+    return 0
+
+
 def main(argv, target):
     parser = argparse.ArgumentParser(prog='moraine cabi')
     commands = parser.add_subparsers(dest='action', required=True)
     verify = commands.add_parser('verify')
     verify.add_argument('bundle', type=Path)
     verify.add_argument('--sha256')
+    bundle = commands.add_parser('pack', help='package a trusted local archive and reviewed extern declarations')
+    bundle.add_argument('--archive', required=True, type=Path)
+    bundle.add_argument('--declarations', required=True, type=Path)
+    bundle.add_argument('--name', required=True)
+    bundle.add_argument('--version', required=True)
+    bundle.add_argument('-o','--output', required=True, type=Path)
     args = parser.parse_args(argv)
     try:
+        if args.action == 'pack':
+            return pack(args, target)
         info, checksum, library, _ = inspect_bundle(args.bundle, target, args.sha256)
         print(json.dumps(dict(info, abi_sha256=checksum, library=library), sort_keys=True))
         return 0
