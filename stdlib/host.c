@@ -1594,3 +1594,50 @@ int32_t moraine_net_ws_send(int32_t t,uint64_t until) {
     memcpy(frame+prefix,p->data,p->size);
     return net_write(t,frame,p->size+prefix,until);
 }
+
+/* A record is a two-byte network-order size followed by that many bytes.
+   Consume the stream's existing read-ahead before touching the socket. */
+static int32_t stream_exact(int32_t t,unsigned char *out,size_t n,uint64_t until) {
+    struct net_slot *s=net_lookup(t,NET_STREAM);
+    if(!s)return NET_INVALID;
+    while(n) {
+        int status=remaining_ms(until);
+        if(status<0)return status;
+        if(s->position<s->length) {
+            size_t copy=s->length-s->position;
+            if(copy>n)copy=n;
+            memcpy(out,s->input+s->position,copy);
+            s->position+=copy;out+=copy;n-=copy;
+            continue;
+        }
+        status=wait_socket(s->fd,POLLIN,until);
+        if(status<0)return status;
+        s->touched=1;
+        ssize_t got=recv(s->fd,out,n,0);
+        if(got<0 && (errno==EINTR || errno==EAGAIN || errno==EWOULDBLOCK))continue;
+        if(got<=0)return NET_IO;
+        out+=got;n-=(size_t)got;
+    }
+    return 0;
+}
+int32_t moraine_net_receive_record(int32_t t,uint64_t until) {
+    struct packet *p=packet_for(t);
+    if(!p || !net_lookup(t,NET_STREAM))return NET_INVALID;
+    p->size=0;
+    unsigned char header[2];
+    int status=stream_exact(t,header,2,until);
+    if(status)return status;
+    uint32_t n=header[0]*256u+header[1];
+    if(n>PACKET_LIMIT)return NET_LIMIT;
+    status=stream_exact(t,p->data,n,until);
+    if(status)return status;
+    p->size=n;
+    return (int32_t)n;
+}
+int32_t moraine_net_send_record(int32_t t,uint64_t until) {
+    struct packet *p=packet_for(t);
+    if(!p || !net_lookup(t,NET_STREAM))return NET_INVALID;
+    unsigned char frame[PACKET_LIMIT+2]={(unsigned char)(p->size>>8),(unsigned char)p->size};
+    memcpy(frame+2,p->data,p->size);
+    return net_write(t,frame,p->size+2,until);
+}

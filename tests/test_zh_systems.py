@@ -1,4 +1,5 @@
 """End-to-end Chinese system programming examples."""
+import contextlib, socket, subprocess
 import unittest
 import test_zh_stdlib as std
 
@@ -127,3 +128,34 @@ class Systems(unittest.TestCase):
                 bad.write_text(source.read_text().replace(old,new))
                 error = self.cmd(CLI,'zh','check',bad,code=1).stderr.decode()
                 self.assertIn(why,error)
+
+    @contextlib.contextmanager
+    def peer(self, run, code=0, ws=False):
+        with subprocess.Popen([*run,'--serve'],stdout=subprocess.PIPE) as proc:
+            try:
+                port=int(proc.stdout.readline())
+                with socket.create_connection(('127.0.0.1',port),timeout=6) as client, client.makefile('rb') as stream:
+                    if ws:
+                        request=(f'GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\n'
+                                 'Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n'
+                                 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n')
+                        client.sendall(request.encode())
+                        self.assertIn(b' 101 ',stream.readline())
+                        while (line:=stream.readline())!=b'\r\n':self.assertTrue(line)
+                    yield client,stream
+                self.assertEqual(proc.wait(timeout=8),code)
+            finally:
+                if proc.poll() is None:proc.terminate()
+
+    def test_records(self):
+        run=self.locked('records',['stdout','stderr','net.loopback'])
+        with self.peer(run) as (client,stream):
+            data=b'\0\0\0\x03a\0b'+(1200).to_bytes(2,'big')+b'z'*1200
+            client.sendall(data[:1])
+            client.sendall(data[1:])
+            self.assertEqual(stream.read(len(data)),data)
+        for data in (b'\x04\xb1',b'\x00\x04abc'):
+            with self.peer(run,3) as (client,stream):
+                client.sendall(data)
+                client.shutdown(socket.SHUT_WR)
+                self.assertEqual(stream.read(),b'')

@@ -1,5 +1,9 @@
 # 中文编程前端（开发者预览）
 
+## 0.216.0 · TCP 长度前缀记录
+
+`网络.接收记录(连接, 限期)` 读取两字节大端长度和 0～1200 字节载荷，返回长度。`网络.发送记录(连接, 限期)` 发送当前数据缓冲，成功返回 0。失败后关闭连接。见 `examples/zh-systems/records.zh`。
+
 ## 0.215.0 · 交互灯光面板
 
 示例见 `examples/zh-systems/controls.zh`，锁定工程后运行 `zh run --desktop --desktop-seconds 60`。详见使用手册。

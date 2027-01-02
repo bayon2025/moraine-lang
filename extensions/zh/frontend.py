@@ -56,7 +56,7 @@ MEMBERS = {
     "std:net": {"绑定数据报":"udp_bind","接收数据报":"udp_receive","发送数据报":"udp_send",
                 "对方端口":"udp_peer","数据字节":"packet_byte","追加字节":"packet_push",
                 "清空数据":"packet_reset","接收二进制帧":"ws_receive","发送二进制帧":"ws_send",
-                "监听":"listen", "本机端口":"local_port", "接受连接":"accept",
+                "接收记录":"receive_record","发送记录":"send_record","监听":"listen", "本机端口":"local_port", "接受连接":"accept",
                 "轮换工作进程":"worker_rotate", "下一工作请求":"worker_next",
                 "分派请求":"worker_dispatch", "结束工作进程":"worker_finish",
                 "等待工作进程":"worker_drain", "记录请求":"worker_log",
